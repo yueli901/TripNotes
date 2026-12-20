@@ -11,5 +11,5 @@ First public release.
 - Layout: catalogue and tiles styles, four theme presets or colours derived per city, single pages at 210 × 285 mm and reader spreads at 420 × 285 mm.
 - Checks: every build renders its PDFs back and stops on missing photographs, unmatched quotes, overflow, embedded metadata, cropped people or inconsistent spreads.
 - Review: `review.html`, `adjustments.html` and `audit.html`, repeatable projects, partial proofs and rebuilds.
-- Licences: PDF handling moved to pypdf and pypdfium2, HEIF decoding to pi-heif, so that no GPL or AGPL library is required.
+- Licences: PDF handling uses pypdf and pypdfium2 and HEIF decoding uses pi-heif, so no GPL or AGPL library is required.
 - Documentation in English and Chinese, editable draw.io workflow diagrams in both languages, tests and continuous integration.
