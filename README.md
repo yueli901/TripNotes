@@ -42,6 +42,10 @@ tripnotes example
 
 ## What it does
 
+The full workflow, with every threshold, is in the diagram below. [Open it at full size](docs/workflow.en.svg) to read it region by region: **B** shows the four-way orientation vote and the vision models, **H** details levelling and how it protects people, **I** opens out the tone curve and colour, and **K** lists the checks before delivery. Its [draw.io source](docs/workflow.en.drawio) is editable, and a [Chinese version](docs/workflow.zh-CN.svg) is also available.
+
+![The full Tripnotes workflow: orientation, vision models, photo selection, quotes from voice memos, geometric correction, tone curves, layout and PDF proofs](docs/workflow.en.svg)
+
 1. **Import.** Reads JPEG, HEIC, HEIF and PNG from one folder, or from one sub-folder per device with `--roll`. Capture times are converted to the trip's time zone and the device timelines are merged. When a camera's clock was reset, its frames keep their order and the gaps between them, and are dated by their neighbours on the same roll. Tripnotes never invents a capture time.
 2. **Orientation and features.** TinyLens votes on orientation after seeing each photograph at 0°, 90°, 180° and 270°, and a photograph is turned only when the averaged confidence reaches 0.80. YOLOX finds whole people. DINOv2-small embeds every frame for similarity.
 3. **Scenes and bursts.** A new scene starts after a 25-minute gap or a 320 m move. Near-duplicates are confirmed by DINOv2 cosine similarity, dHash, SIFT matching with a RANSAC homography and Lucas–Kanade optical flow. Each burst keeps its sharpest and best-exposed frame, preferring frames in which people are whole. Screenshots are set aside as reserves.
@@ -55,8 +59,6 @@ tripnotes example
   <img src="docs/images/before-after.jpg" alt="The same Lisbon street photograph as shot, slightly tilted, and as printed, levelled with straight verticals" width="100%">
 </p>
 <p align="center"><sub>Photograph 1 of the example, as shot and as printed: a 1.70° roll correction, a keystone correction and a trim by a factor of 1.055, chosen automatically.</sub></p>
-
-The full workflow, with every threshold, is in the [workflow diagram](docs/workflow.en.svg). Its [draw.io source](docs/workflow.en.drawio) is editable, and a [Chinese version](docs/workflow.zh-CN.svg) is also available.
 
 ### From voice to page
 
