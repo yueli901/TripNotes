@@ -28,7 +28,8 @@ MUTED = (74, 70, 63)
 FONTS = Path(__file__).parents[1] / "src" / "tripnotes" / "fonts"
 OUT = Path(__file__).with_name("images")
 HIGHLIGHTS = (0, 1, 2, 6, 8)
-STILLS = (7, 16, 17, 18, 19, 20, 26, 27)
+PAGES = (0, 7, 8)
+STILLS = (7, 16, 17, 19, 20, 26, 27)
 THEMES = ("auto", "catalogue", "lisboa", "porto", "sevilla")
 
 
@@ -90,9 +91,11 @@ def site(book, themes, out):
         image = spread(spreads, i, 2400)
         for width in (1200, 2400):
             webp(image, img / f"spread-{i:02d}-{width}.webp", width)
-    page = spread(pdfium.PdfDocument(str(book / "album.pdf")), 7, 1600)
-    for width in (800, 1600):
-        webp(page, img / f"page-08-{width}.webp", width)
+    album = pdfium.PdfDocument(str(book / "album.pdf"))
+    for i in PAGES:
+        page = spread(album, i, 1600)
+        for width in (800, 1600):
+            webp(page, img / f"page-{i + 1:02d}-{width}.webp", width)
     for n in STILLS:
         still = Image.open(book / "stills" / f"{n:04d}.jpg").convert("RGB")
         for width in (480, 960):

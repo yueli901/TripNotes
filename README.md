@@ -54,7 +54,7 @@ tripnotes example
 <p align="center">
   <img src="docs/images/before-after.jpg" alt="The same Lisbon street photograph as shot, slightly tilted, and as printed, levelled with straight verticals" width="100%">
 </p>
-<p align="center"><sub>Photograph 1 of the example, as shot and as printed: a 1.70° roll correction, a keystone correction and a trim by a factor of 1.05, chosen automatically.</sub></p>
+<p align="center"><sub>Photograph 1 of the example, as shot and as printed: a 1.70° roll correction, a keystone correction and a trim by a factor of 1.055, chosen automatically.</sub></p>
 
 The full workflow, with every threshold, is in the [workflow diagram](docs/workflow.en.svg). Its [draw.io source](docs/workflow.en.drawio) is editable, and a [Chinese version](docs/workflow.zh-CN.svg) is also available.
 

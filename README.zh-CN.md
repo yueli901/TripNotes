@@ -60,7 +60,7 @@ tripnotes example
 <p align="center">
   <img src="docs/images/before-after.jpg" alt="同一张里斯本街景，左边是略微倾斜的原片，右边是校平、竖线拉直后的成书效果" width="100%">
 </p>
-<p align="center"><sub>示例第 1 张照片的原片与成书效果：程序自动选择了 1.70° 的旋转校正、透视校正和 1.05 倍裁切。</sub></p>
+<p align="center"><sub>示例第 1 张照片的原片与成书效果：程序自动选择了 1.70° 的旋转校正、透视校正和 1.055 倍裁切。</sub></p>
 
 ### 从录音到纸面
 
