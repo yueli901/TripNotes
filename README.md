@@ -1,0 +1,201 @@
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="An opening spread of the example book: the Lisbon chapter title over a street of red roofs, and a seafood lunch with the spoken memo printed beneath it" width="100%">
+</p>
+
+# Tripnotes
+
+**Take photos as you travel. Say a few words along the way. Come home to a travel book that feels handmade.**
+
+Tripnotes turns the photographs from one trip, and optionally a few voice memos, into a print-ready travel book. It is a local Python command-line tool. It merges the originals from several phones and cameras into one timeline, keeps the best frame of every burst, straightens and develops each photograph, and lays the pages out like an exhibition catalogue. When there are recordings, it finds what was said near each photograph and prints those words, verbatim, beside it.
+
+The printed book is the product. There is no feed, no account and no cloud service. Recordings are never played back or embedded in the book. They exist only to recover the traveller's own words for the page.
+
+[Interactive demo](https://yueli.dev/labs/tripnotes/) · [中文说明](README.zh-CN.md) · [Workflow diagram](docs/workflow.en.svg) · [Example trip](examples/lisboa-porto/)
+
+## Try it
+
+You need Python 3.10, 3.11 or 3.12 on macOS or Linux, and curl.
+
+```sh
+git clone https://github.com/yueli901/TripNotes.git
+cd TripNotes
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[punctuation]"
+tripnotes example
+```
+
+`tripnotes example` builds an 18-page book from the bundled trip: 41 photographs from two phones and a camera, and 11 short voice memos, over four days in Lisbon and Porto. The first run downloads about 620 MB of model weights into `~/.cache/tripnotes/models` and checks each file against a pinned SHA-256. After that the build takes about a minute on the CPU of an Apple M2 laptop. The book lands in `output/lisboa-porto/`:
+
+| File | Contents |
+| --- | --- |
+| `album.pdf` | Single pages, 210 × 285 mm, at full resolution for printing |
+| `spreads.pdf` | Facing pages, 420 × 285 mm, with chapter bookmarks, for reading on screen |
+| `review.html` | Contact sheet of every photograph, its scene and why it was kept or set aside. Swap, skip, rotate or choose a new cover, then export the choices |
+| `adjustments.html` | The original and the printed version of every photograph, page by page |
+
+`tripnotes example --lite` downloads nothing and builds the same trip in about ten seconds using heuristics only. Without the orientation model, the one photograph stored sideways stays sideways.
+
+<p align="center">
+  <img src="docs/images/spreads.jpg" alt="Three spreads of the example book: the front and back covers, a dark spread with a Lisbon sunset, and the Porto chapter opener" width="100%">
+</p>
+
+## What it does
+
+1. **Import.** Reads JPEG, HEIC, HEIF and PNG from one folder, or from one sub-folder per device with `--roll`. Capture times are converted to the trip's time zone and the device timelines are merged. When a camera's clock was reset, its frames keep their order and the gaps between them, and are dated by their neighbours on the same roll. Tripnotes never invents a capture time.
+2. **Orientation and features.** TinyLens votes on orientation after seeing each photograph at 0°, 90°, 180° and 270°, and a photograph is turned only when the averaged confidence reaches 0.80. YOLOX finds whole people. DINOv2-small embeds every frame for similarity.
+3. **Scenes and bursts.** A new scene starts after a 25-minute gap or a 320 m move. Near-duplicates are confirmed by DINOv2 cosine similarity, dHash, SIFT matching with a RANSAC homography and Lucas–Kanade optical flow. Each burst keeps its sharpest and best-exposed frame, preferring frames in which people are whole. Screenshots are set aside as reserves.
+4. **Words.** faster-whisper large-v3 transcribes each recording once into a cache keyed by the recording's SHA-256. Neighbouring speech is joined (gaps up to 5 s, at most 165 characters), screened, and paired with a photograph taken within 12 minutes. With the optional CLIP model, a memo can also find the photograph it talks about, taken up to 36 hours earlier, when its subject is named in the speech.
+5. **Punctuation.** The recogniser's own marks are kept, because it heard the voice. Every pause between segments receives a mark. The CT-Transformer model only chooses which mark, and the printed characters must match the transcript exactly.
+6. **Development.** Each original is re-read and converted to sRGB. Levelling votes on long vertical lines found by OpenCV's line segment detector and corrects a tilt between 0.38° and 4.6°, plus moderate keystone. It backs off whenever the correction would cut into a person. A tone curve with eleven control points, local contrast and a natural vibrance step follow, estimated per photograph with reference to its scene.
+7. **Layout.** Dynamic programming splits each chapter into pages of one to five photographs, respecting time gaps and scenes. Every page is a tree of cuts on a 10 pt gutter. Facing pages share a grid where they can, and a photograph spans the fold only if no person sits in it. Chinese text is set in Noto Serif SC, subset for each book. Titles use DM Serif Display and Bodoni Moda at two optical sizes.
+8. **Checks.** Both PDFs are rendered back and inspected before delivery. Every photograph and every quote must be accounted for, with no text overflow, no metadata in any embedded image, no person cropped, and spreads that match the single pages. Any error stops the build and leaves the last good edition untouched.
+
+<p align="center">
+  <img src="docs/images/before-after.jpg" alt="The same Lisbon street photograph as shot, slightly tilted, and as printed, levelled with straight verticals" width="100%">
+</p>
+<p align="center"><sub>Photograph 1 of the example, as shot and as printed: a 1.70° roll correction, a keystone correction and a 1.05× trim, chosen automatically.</sub></p>
+
+The full workflow, with every threshold, is in the [workflow diagram](docs/workflow.en.svg). Its [draw.io source](docs/workflow.en.drawio) is editable, and a [Chinese version](docs/workflow.zh-CN.svg) is also available.
+
+### From voice to page
+
+One memo from the example, recognised as four unpunctuated segments:
+
+| Time | Recognised segment |
+| --- | --- |
+| 0.81–4.57 s | 这里就是欧洲大陆最西边的地方了 |
+| 4.57–7.53 s | 再往前就只有大西洋 |
+| 7.53–11.52 s | 红顶的灯塔站在草坡上 |
+| 11.52–14.26 s | 风吹得眼睛都睁不开 |
+
+It is printed on the page with the lighthouse photograph, taken four minutes after the memo, as:
+
+> 这里就是欧洲大陆最西边的地方了，再往前，就只有大西洋，红顶的灯塔站在草坡上，风吹得眼睛都睁不开。
+>
+> *This is the westernmost point of mainland Europe. Beyond it there is only the Atlantic. The red-roofed lighthouse stands on the grassy slope, and the wind makes it hard to keep your eyes open.*
+
+The example memos are illustrative. Their text was written for this repository and voiced by a speech synthesiser. See the [example README](examples/lisboa-porto/README.md).
+
+## What is implemented
+
+Implemented and tested: everything described above, the HTML review pages, repeatable projects, partial proofs, the bundled example, and English and Chinese documentation.
+
+Not implemented, or deliberately left to a person:
+
+- **Printing.** The PDFs are sRGB proofs at trim size. Bleed, spine and CMYK conversion follow each printer's specification and must still be added.
+- **Languages.** Speech handling is tuned for Mandarin Chinese, and text screening expects Chinese characters. Books without recordings work for any trip.
+- **Video.** Video clips are ignored.
+- **Judgement.** Automatic quote matching can pair a memo with the wrong meal or miss an implied reference. Proofs should be read before printing.
+- **Interface.** There is no mobile or desktop app. Review happens in the local HTML pages and editing happens in the story file.
+
+## Your own trip
+
+**Photographs only.** Folders are read one level deep. Originals are never modified.
+
+```sh
+tripnotes build --photos ~/Pictures/porto --zone Europe/Lisbon \
+  --city Porto --title "Porto in winter" --country Portugal --out porto-book
+```
+
+**Several devices.** Put each device's photographs in its own sub-folder and name each one with `--roll`. A story file sets the trip window and the day titles. The example's [`story.json`](examples/lisboa-porto/story.json) is a template.
+
+```sh
+tripnotes build --photos trip --roll phone-a --roll phone-b --roll camera \
+  --zone Europe/Lisbon --story story.json --insights ~/.cache/tripnotes/models/extra \
+  --city "Lisboa · Porto" --title "Lisbon and Porto" --out book
+```
+
+`tripnotes models --insights` fetches the optional CLIP, aesthetic and face models used by `--insights`.
+
+**Voice memos.** Transcribe once, ideally on a machine with a CUDA GPU, then build with the transcript cache. Recording times come from the last date and time in each file name, such as `2025-12-02_13-52-10.m4a`, or from the M4A container when `--zone` is given. `--shift` corrects a recorder's clock in minutes.
+
+```sh
+pip install -e ".[voice]"
+tripnotes voice recordings/ transcripts/              # or: --device cpu --batch 2
+tripnotes models --punctuation
+tripnotes build --photos trip --audio recordings --cache transcripts \
+  --punctuation ~/.cache/tripnotes/models/punct.onnx \
+  --city Porto --title "Porto in winter" --out book
+```
+
+**Projects.** `--project my-book` in place of `--out` registers the inputs once, so the book can be rebuilt after each round of edits. Choices exported from `review.html` or `adjustments.html` come back as a story file.
+
+| Command | Use it when |
+| --- | --- |
+| `tripnotes render my-book --story edited.json` | Photographs were swapped, kept or skipped, or development switches changed |
+| `tripnotes reflow my-book` | Only the theme or the text changed. Developed photographs are reused |
+| `tripnotes make my-book` | Originals, rotations or devices changed. Starts again from the originals |
+| `tripnotes sample my-book proof 12 40-58` | Proof a few photograph ranges through the full engine, leaving the book alone |
+| `tripnotes audit my-book` | Write `book/audit.html`: sources, swaps, similar pairs and where each quote came from |
+| `tripnotes clean my-book` | Delete the work cache. Finished editions are kept |
+
+Each successful build moves the previous edition into a timestamped folder. A failed build never replaces a good one.
+
+**Story file.** Every choice is keyed by photograph number, so a person's edits survive any rebuild.
+
+| Key | Meaning |
+| --- | --- |
+| `window` | First and last day of the trip, inclusive |
+| `days` | Per date: `title`, `latin` subtitle, `city` group and `theme` |
+| `chapters` | Chapter starts by photograph number, with titles and hand-picked quotes such as `{"range": "1.4-8", "with": 3}` |
+| `cover` | Cover photograph |
+| `keep`, `omit`, `reserve` | Always print, never print (with a reason), or hold as a backup |
+| `rotate` | Quarter turns, counter-clockwise, per photograph |
+| `develop` | Per photograph switches for `tone`, `level` and `zoom` |
+| `clippings`, `feature` | Print as an untouched clipping, or favour as a large image |
+| `theme` | `catalogue`, `sevilla`, `lisboa`, `porto`, `auto`, or an object with a `base` and overrides |
+
+`tripnotes lines` searches transcripts and prints the range ids used in `quotes`. `tripnotes <command> --help` documents every option.
+
+## Models
+
+`tripnotes models` downloads only what is asked for into `$TRIPNOTES_MODELS`, or `~/.cache/tripnotes/models` by default. Every file is checked against a SHA-256 pinned in the source before use. Licences and sources are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+| Role | Model | Size | Licence | Needed for |
+| --- | --- | --- | --- | --- |
+| Orientation | TinyLens image-orientation-small | 22 MB | Apache-2.0 | default build |
+| Similarity | DINOv2-small | 88 MB | Apache-2.0 | default build |
+| People | YOLOX, OpenCV Zoo | 36 MB | Apache-2.0 | default build |
+| Topics | CLIP ViT-B/32, quantised | 156 MB | MIT | `--insights` |
+| Aesthetic score | LAION aesthetic predictor | 3 KB | MIT | `--insights` |
+| Faces | YuNet and SFace, OpenCV Zoo | 39 MB | MIT, Apache-2.0 | `--insights` |
+| Punctuation | CT-Transformer zh-en, sherpa-onnx | 294 MB | Apache-2.0 | `--punctuation` |
+| Speech | Whisper large-v3, faster-whisper | about 3 GB | MIT | `tripnotes voice` |
+
+Every model runs on the CPU, apart from speech recognition, which prefers a CUDA GPU.
+
+## Privacy
+
+- Everything runs on your machine. Nothing is uploaded and there is no telemetry. The network is used only to download model weights.
+- Originals are never modified. Derived JPEGs carry no EXIF, and the delivery check fails if any image embedded in a PDF still has metadata.
+- Files named `*.private.*` hold personal material such as transcripts, selections and local paths. The `.gitignore` excludes them. Share the PDFs, never a project folder.
+- Face vectors exist only in memory, to notice faces that recur across a trip. Tripnotes never tries to identify anyone.
+- The example material was prepared for publication: faces covered in the pixels, metadata rebuilt, dates shifted and memos synthesised. See the [example README](examples/lisboa-porto/README.md).
+
+## Repository layout
+
+```
+src/tripnotes/          the package: one module per stage of the workflow diagram
+  fonts/                OFL fonts with their licence texts
+  themes.json           theme presets
+tests/                  unit tests and an end-to-end build of the example
+examples/lisboa-porto/  photographs, synthetic memos, cached transcripts, story.json
+docs/                   workflow diagrams (draw.io and SVG, English and Chinese), README images
+```
+
+## Development
+
+```sh
+pip install -e ".[dev,punctuation]"
+pytest
+ruff check src tests docs
+```
+
+GitHub Actions runs the tests on Python 3.10, 3.11 and 3.12 and builds the example both without models and with the full model set. `python docs/render_images.py output/lisboa-porto` regenerates the images in this README from a fresh example build. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The bundled fonts are under the SIL Open Font License 1.1. The example photographs, memos and transcripts are under CC BY-NC 4.0. Model weights keep their own licences and are downloaded from their publishers. Details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Made by [Yue Li](https://yueli.dev).

@@ -1,0 +1,1 @@
+{"engine": "faster-whisper", "model": "large-v3", "language": "zh", "duration": 14.291, "segments": [{"start": 0.9, "end": 13.24, "text": "从修道院这边看过去,整个老城都在对岸,天空从橘色一点点变成粉色,钟楼的影子越来越暗。", "logp": -0.067, "no_speech": 0.078, "confidence": 0.985}], "sha256": "83f9873a0146239d0f90beb7387bb3d619e3163d51f7b37e57663ed8cbf35c71"}

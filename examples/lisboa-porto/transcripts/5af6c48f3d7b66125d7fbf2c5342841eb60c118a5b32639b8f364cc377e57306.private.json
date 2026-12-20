@@ -1,0 +1,1 @@
+{"engine": "faster-whisper", "model": "large-v3", "language": "zh", "duration": 20.861, "segments": [{"start": 1.0, "end": 19.59, "text": "晚上的街道特别安静,餐厅的桌子一直摆到台阶上面,路灯是暖黄色的,刚才在海边还看到有人用沙子堆了一整排睡着的动物。好了,我们回去吧。", "logp": -0.055, "no_speech": 0.026, "confidence": 0.998}], "sha256": "5af6c48f3d7b66125d7fbf2c5342841eb60c118a5b32639b8f364cc377e57306"}

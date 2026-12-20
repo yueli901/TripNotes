@@ -1,0 +1,1 @@
+{"engine": "faster-whisper", "model": "large-v3", "language": "zh", "duration": 16.68, "segments": [{"start": 0.77, "end": 15.48, "text": "太阳快落山了,整个老城的屋顶都变成了橘红色,远处的河面一直亮到海口那边,我们在观景台站了快半个小时,谁都不想走。", "logp": -0.037, "no_speech": 0.211, "confidence": 0.997}], "sha256": "d541b47acdc228d866c866c3eca55c185bc6bec7dcb59ea1d2318ca39794c699"}

@@ -1,0 +1,288 @@
+"""Group nearby exposures and select representatives without modifying the roll."""
+from datetime import datetime
+from math import sin,cos,asin,sqrt,radians
+import json
+import cv2
+import numpy as np
+from PIL import Image
+
+from .stills import fingerprints,overlap,similarity
+
+
+def metres(a,b):
+    if not (a and b):
+        return None
+    lat1,lon1,lat2,lon2=map(radians,a+b)
+    k=sin((lat2-lat1)/2)**2+cos(lat1)*cos(lat2)*sin((lon2-lon1)/2)**2
+    return round(12742000*asin(sqrt(min(1,k))))
+
+
+def elapsed(a,b):
+    if a.get("clock")==b.get("clock")=="outlier" and a["roll"]==b["roll"]:
+        return abs((datetime.fromisoformat(a["local_time"])-datetime.fromisoformat(b["local_time"])).total_seconds())
+    if a["time"] and b["time"]:
+        return abs((datetime.fromisoformat(a["time"])-datetime.fromisoformat(b["time"])).total_seconds())
+
+
+def subject(row):
+    return next(iter(row.get("topics",{})),None)
+
+
+def reserve(photos,story):
+    forced=set(story.get("keep",[])+story.get("clippings",[])+story.get("feature",[])+[story.get("cover")])
+    choices=set(story.get("reserve",[]))
+    for row in photos:
+        n=row["number"]
+        if n in forced or str(n) in story.get("omit",{}) or "file" not in row:
+            continue
+        aspect=max(row["ratio"],1/row["ratio"])
+        screenshot=(not row.get("device") and
+                    ((row["name"].lower().endswith(".png") and 1.7<=aspect<=2.35)
+                    or (subject(row)=="screen" and aspect>1.6)))
+        reason=("手机截图" if screenshot else "指定备选" if n in choices else
+                "无拍摄时间" if row.get("roll") and row.get("day")=="undated" and row.get("clock")!="outlier" else None)
+        if reason:
+            row.update(backup=reason,omitted=reason)
+            row.pop("file")
+
+
+def cluster(photos,minutes=25,radius=320):
+    index=0
+    prev=anchor=timed=None
+    for row in photos:
+        if "error" in row:
+            continue
+        # A frame without a clock joins the scene before it, so it must not hide the gap after it.
+        t=elapsed(row,timed if row.get("time") and timed else prev) if prev else None
+        delta=metres(row.get("gps"),anchor)
+        jump=metres(row.get("gps"),prev.get("gps")) if prev else None
+        reason=None
+        if prev is None:
+            reason="first"
+        elif subject(row)==subject(prev)=="flight" and t is not None and t<3*3600:
+            anchor=row.get("gps")
+        elif (row.get("clock")=="outlier")!=(prev.get("clock")=="outlier"):
+            reason="reset"
+        elif t is not None and t>minutes*60:
+            reason="time"
+        elif jump is not None and jump>radius or delta is not None and delta>radius*1.5:
+            reason="location"
+        elif t is None and prev["day"]!=row["day"]:
+            reason="unplaced"
+        if reason:
+            index+=1
+            row["boundary"]=reason
+            anchor=row.get("gps")
+        if anchor is None:
+            anchor=row.get("gps")
+        row["scene"]=index
+        prev=row
+        if row.get("time"):
+            timed=row
+
+
+def measure(folder,r):
+    with Image.open(folder/r["file"]) as f:
+        f.draft("RGB",(384,384))
+        f.thumbnail((480,480))
+        fp=fingerprints(f)
+        im=np.array(f)
+    gray=cv2.cvtColor(im,cv2.COLOR_RGB2GRAY)
+    clipped=np.mean((gray<8)|(gray>247))
+    r["highlights"]=round(float(np.mean(gray>=245)),3)
+    sharp=cv2.Laplacian(gray,cv2.CV_32F).var()
+    contrast=gray.std()
+    human=max(((c-a)*(d-b)*s for a,b,c,d,s in r.get("people",[])),default=0)
+    r["quality"]=round(float(np.log1p(sharp)*.18+min(1,contrast/65)-clipped*1.6+min(1.1,human*2.5)),3)
+    r["human_share"]=round(human,3)
+    sift=cv2.SIFT_create(nfeatures=420)
+    pts,desc=sift.detectAndCompute(gray,None)
+    return fp,np.float32([p.pt for p in pts]),desc
+
+
+def geometry(one,two):
+    _,pts1,desc1=one
+    _,pts2,desc2=two
+    n=min(len(pts1),len(pts2))
+    if n<12:
+        return 0
+    good=[a for a,b in cv2.BFMatcher().knnMatch(desc1,desc2,k=2) if a.distance<.76*b.distance]
+    if len(good)<10:
+        return 0
+    a=pts1[[m.queryIdx for m in good]]
+    b=pts2[[m.trainIdx for m in good]]
+    _,mask=cv2.findHomography(a,b,cv2.RANSAC,3)
+    return round(float(mask.sum()/n),3) if mask is not None else 0
+
+
+def measurements(rows,folder):
+    fp={r["number"]:measure(folder,r) for r in rows}
+    archive=folder/"features.private.npz"
+    vectors={}
+    if archive.exists():
+        with np.load(archive) as vec:
+            vectors={int(k):vec[k] for k in vec.files}
+    pairs=[]
+    for j,b in enumerate(rows):
+        for a in rows[max(0,j-20):j]:
+            diff=elapsed(a,b)
+            if diff is None or diff>300:
+                continue
+            i,k=a["number"],b["number"]
+            left,right=fp[i][0],fp[k][0]
+            ham=bin(left[1]^right[1]).count("1")
+            mad,rms=similarity(left[0],right[0])
+            shared,residual=overlap(left[2],right[2]) if diff<60 else (0,255)
+            score=round(float(vectors[i]@vectors[k]),5) if vectors else 0
+            geo=geometry(fp[i],fp[k])
+            pairs.append(dict(a=i,b=k,dt=diff,cos=score,sift=geo,ham=ham,mad=mad,rms=rms,
+                              shared=shared,residual=residual))
+    return pairs
+
+
+def similar(p):
+    if p["dt"]>130:
+        return False
+    if p["cos"]<.90 and (p.get("pose_change") or
+            (p["sift"]<.01 and p["mad"]>64 and p["shared"]<.65 and not p.get("washed_out"))):
+        return False
+    return (p["cos"]>.85 and p["dt"]<=20 or p["cos"]>.70 and p["dt"]<=10
+            or p["cos"]>.61 and p.get("washed_out",False) and p["dt"]<70
+            or p["cos"]>.65 and p["dt"]<=9 and p["sift"]>.01
+            or p["cos"]>.68 and p["dt"]<=5
+            or p["sift"]>.22 or p["shared"]>=.85 and p["residual"]<15
+            or p["ham"]<12 and p["mad"]<14 and p["rms"]<25)
+
+
+def same_view(a,b,pair):
+    if a.get("clock")==b.get("clock")=="outlier" and a.get("roll")==b.get("roll"):
+        return pair["dt"]<=300 and pair["cos"]>.80 and pair["mad"]<43 and pair.get("sift",0)>.025
+    if (a.get("topics") and b.get("topics") and a["scene"]==b["scene"] and
+            abs(a["ratio"]-b["ratio"])<.03 and pair["dt"]<=175 and not pair.get("pose_change") and
+            len(a.get("recurring",[]))==len(b.get("recurring",[])) and
+            abs(a["human_share"]-b["human_share"])<.03 and pair["cos"]>.91 and
+            pair["mad"]<29 and pair["rms"]<44):
+        return True
+    if (pair["dt"]<=90 and pair["cos"]>=.93 and pair["mad"]<40 and a["scene"]==b["scene"]
+            and abs(a["ratio"]-b["ratio"])<.025 and not pair.get("pose_change")
+            and max(a["human_share"],b["human_share"])<.015):
+        return True
+    return (20<pair["dt"]<=90 and pair["cos"]>.92 and pair["mad"]<23 and pair["rms"]<38
+            and a["scene"]==b["scene"] and abs(a["ratio"]-b["ratio"])<.025
+            and max(a["human_share"],b["human_share"])<.015)
+
+
+def representative(candidates,by_id):
+    def score(k):
+        row=by_id[k]
+        return (row["quality"]-2.2*row["highlights"]+.19*(row.get("aesthetic",5)-5)
+                +.42*min(2,len(row.get("recurring",[]))),-k)
+    best=max(candidates,key=score)
+    if by_id[best]["human_share"]>=.01:
+        return best
+    # Repeated, well-contained figures are stronger evidence of a portrait than a lone passerby.
+    portraits={k for k in candidates if any(
+        s>=.75 and .02<a<c<.98 and .02<b<d<.98 and d-b>=.25 and (c-a)*(d-b)*s>=.025
+        for a,b,c,d,s in by_id[k].get("people",[]))}
+    if len({by_id[k]["sha256"] for k in portraits})>=2:
+        portrait=max(portraits,key=score)
+        if score(portrait)[0]>=score(best)[0]-.15:
+            return portrait
+    return best
+
+
+def select(rows,folder,story):
+    items=[r for r in rows if "file" in r and "error" not in r]
+    cluster(sorted(items,key=lambda r:r["time"]) if all(r.get("time") for r in items) else items)
+    reserve(items,story)
+    items=[r for r in items if "file" in r]
+    pairs=measurements(items,folder)
+    groups={r["number"]:{r["number"]} for r in items}
+    by_id={r["number"]:r for r in items}
+    def join(a,b):
+        members=groups[a]|groups[b]
+        for i in members:
+            groups[i]=members
+    identical={}
+    for r in items:
+        j=identical.setdefault(r["sha256"],r["number"])
+        join(j,r["number"])
+    evidence={(p["a"],p["b"]):p for p in pairs}
+    for pair in sorted(pairs,key=lambda item:-item["cos"]):
+        left,right=by_id[pair["a"]],by_id[pair["b"]]
+        sizes=left["human_share"],right["human_share"]
+        if pair["cos"]<.965 and left.get("recurring") and right.get("recurring") and len(left["recurring"])!=len(right["recurring"]):
+            pair["pose_change"]=True
+            continue
+        pair["pose_change"]=min(sizes)>.2 and abs(sizes[0]-sizes[1])>.13
+        pair["washed_out"]=abs(by_id[pair["a"]]["highlights"]-by_id[pair["b"]]["highlights"])>.155
+        if similar(pair):
+            a,b=pair["a"],pair["b"]
+            links=[evidence.get(tuple(sorted((i,j))),{}) for i in groups[a] for j in groups[b] if i!=a or j!=b]
+            if any(x.get("cos",1)<.68 or x.get("pose_change") for x in links):
+                continue
+            join(a,b)
+    protected=set(story.get("keep",[])) | set(story.get("clippings",[])) | set(story.get("feature",[]))
+    if story.get("cover"):
+        protected.add(story["cover"])
+    for i,group in groups.items():
+        if len(group)<2 or i!=min(group):
+            continue
+        keep=group & protected
+        omitted=set(map(int,story.get("omit",{})))
+        winner=representative(keep or (group-omitted) or group,by_id)
+        for j in sorted(group-keep-{winner}):
+            r=by_id[j]
+            r["duplicate"]=dict(of=by_id[winner]["name"],reason="same view",group=sorted(group))
+            r.pop("file")
+    for p in sorted(pairs,key=lambda item:-item["cos"]):
+        a,b=by_id[p["a"]],by_id[p["b"]]
+        if ("file" not in a or "file" not in b or not same_view(a,b,p)
+                or a["number"] in protected or b["number"] in protected
+                or any(str(r["number"]) in story.get("omit",{}) for r in (a,b))):
+            continue
+        winner=by_id[representative([a["number"],b["number"]],by_id)]
+        other=b if winner is a else a
+        for row in items:
+            if row.get("duplicate",{}).get("of")==other["name"]:
+                row["duplicate"]["of"]=winner["name"]
+        other["duplicate"]=dict(of=winner["name"],reason="stationary view",group=[p["a"],p["b"]])
+        other.pop("file")
+    for r in items:
+        if "file" in r and (r["human_share"]>.09 or r.get("recurring")):
+            r["feature"]=True
+    journeys={}
+    for r in items:
+        if "file" in r and subject(r)=="flight" and not r.get("recurring") and str(r["number"]) not in story.get("omit",{}):
+            journeys.setdefault(r["scene"],[]).append(r)
+    for group in journeys.values():
+        if len(group)<=3:
+            continue
+        def variation(row):
+            gap=min(elapsed(row,group[0]) or 0,elapsed(row,group[-1]) or 0)
+            return row.get("aesthetic",0)+.2*row["quality"]+min(1.4,gap/330)
+        middle=max(group[1:-1],key=variation)
+        for r in group[1:-1]:
+            if r!=middle and r["number"] not in protected:
+                r.update(backup="同一航程",omitted="同一航程")
+                r.pop("file")
+    return pairs
+
+
+def main(argv=None):
+    import argparse
+    from pathlib import Path
+    from .review import contact_sheet
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder",type=Path)
+    args=parser.parse_args(argv)
+    folder=args.folder
+    rows=json.loads((folder/"photos.private.json").read_text(encoding="utf8"))
+    pairs=select(rows,folder,{})
+    (folder/"pairs.private.json").write_text(json.dumps(pairs),encoding="utf8")
+    (folder/"candidates.private.json").write_text(json.dumps(rows),encoding="utf8")
+    contact_sheet(folder,"candidates")
+
+
+if __name__ == "__main__":
+    main()

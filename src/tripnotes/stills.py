@@ -1,0 +1,200 @@
+"""Read stills into a local proof store and keep a reversible duplicate ledger."""
+import argparse
+import hashlib
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+import cv2
+import numpy as np
+
+from PIL import Image, ImageChops, ImageOps, ImageStat
+from pi_heif import register_heif_opener
+
+register_heif_opener(thumbnails=False)
+cv2.setNumThreads(1)
+FORMATS = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
+
+
+def ordered_name(p):
+    return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", p.name)]
+
+
+def photograph_time(im):
+    tags = im.getexif()
+    exif = tags.get_ifd(34665)
+    for kind, value in (("original", exif.get(36867)), ("digitized", exif.get(36868)),
+                        ("original", tags.get(36867))):
+        try:
+            return datetime.strptime(str(value)[:19], "%Y:%m:%d %H:%M:%S").isoformat(), kind
+        except ValueError:
+            continue
+    return None, "unplaced"
+
+
+def fingerprints(image):
+    ic = image.resize((48, 48), Image.Resampling.LANCZOS)
+    values = ic.convert("L").resize((10, 9)).tobytes()
+    bits = sum((values[i] < values[i+1]) << i for i in range(89) if i % 10 < 9)
+    return ic, bits, np.asarray(image.convert("L").resize((288, 288)), dtype=np.uint8)
+
+
+def overlap(ref, cur):
+    # A small camera movement can flip many hash bits, especially on a facade.
+    corners = cv2.goodFeaturesToTrack(ref, 180, .014, 8)
+    if corners is None or len(corners) < 25:
+        return 0, 255
+    moved, status, err = cv2.calcOpticalFlowPyrLK(ref, cur, corners, None, winSize=(17, 17), maxLevel=2)
+    valid = (status.ravel() == 1) & (err.ravel() < 24)
+    if valid.sum() < 20:
+        return 0, 255
+    mat, support = cv2.estimateAffinePartial2D(corners[valid], moved[valid], ransacReprojThreshold=2.5)
+    if mat is None or support.sum() < len(corners) * .35 or abs(mat[0,0] - 1) > .09 or abs(mat[0,1]) > .10:
+        return 0, 255
+    mask = cv2.warpAffine(np.ones_like(ref), mat, (288, 288)).astype(bool)
+    registered = cv2.warpAffine(ref, mat, (288, 288))
+    if mask.mean() < .83:
+        return 0, 255
+    residual = cur.astype(np.float32)[mask] - registered.astype(np.float32)[mask]
+    return round(float(mask.mean()), 3), round(float(np.mean(np.abs(residual-np.median(residual)))), 2)
+
+
+def similarity(a, b):
+    diff = ImageStat.Stat(ImageChops.difference(a, b))
+    return round(sum(diff.mean)/3, 2), round(sum(diff.rms)/3, 2)
+
+
+def duplicate(photo, known, fp, pinned):
+    if photo["name"] in pinned:
+        return None
+    for past in reversed(known):
+        if past.get("sha256") == photo["sha256"]:
+            return {"of": past["name"], "reason": "identical bytes"}
+        if not (photo["time"] and past["time"]) or abs(past["ratio"] - photo["ratio"]) > .035:
+            continue
+        delta = abs((datetime.fromisoformat(photo["time"]) - datetime.fromisoformat(past["time"])).total_seconds())
+        if delta > 90:
+            continue
+        a, b = fp[photo["name"]], fp[past["name"]]
+        distance = bin(a[1] ^ b[1]).count("1")
+        mad, rms = similarity(a[0], b[0])
+        if (distance <= 6 and mad < 8 and rms < 17) or (distance <= 12 and delta <= 9 and mad < 12 and rms < 21):
+            return dict(of=past["name"], reason="near repeat", seconds=delta,
+                        hash_distance=distance, mean_difference=mad, rms=rms)
+        if delta <= 16:
+            shared, residual = overlap(b[2], a[2])
+            if shared >= .85 and residual < 14:
+                return dict(of=past["name"], reason="aligned burst", seconds=delta,
+                            overlap=shared, residual=residual)
+    return None
+
+
+def position(im):
+    try:
+        tags=im.getexif().get_ifd(34853)
+        def coordinate(key,ref):
+            a,b,c=map(float,tags[key])
+            return (a+b/60+c/3600)*(-1 if str(tags[key-1]).strip("b'")==ref else 1)
+        lat,lon=coordinate(2,"S"),coordinate(4,"W")
+        if abs(lat)<=90 and abs(lon)<=180 and (lat or lon):
+            return [round(lat,6),round(lon,6)]
+    except (AttributeError,TypeError,KeyError,ValueError,ZeroDivisionError):
+        pass
+
+
+def decode(src,edge):
+    if src.format=="JPEG":
+        # Decode large camera originals at the nearest native scale above the target.
+        scale=edge/max(src.size)
+        src.draft("RGB",tuple(max(1,round(v*scale)) for v in src.size))
+    oriented=ImageOps.exif_transpose(src)
+    oriented.thumbnail((edge,edge),Image.Resampling.LANCZOS)
+    if "A" in oriented.getbands():
+        bg=Image.new("RGB",oriented.size,"white")
+        bg.paste(oriented,mask=oriented.getchannel("A"))
+        oriented=bg
+    im=oriented.convert("RGB")
+    im.info.clear()
+    return im
+
+
+def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory=None):
+    dest.mkdir(mode=0o700, parents=True, exist_ok=False)
+    rows, known, fp = [], [], {}
+    if models:
+        from .vision import Upright,People,describe
+        orient=Upright(models)
+        detect=People(models)
+    if inventory is None:
+        inventory=[dict(name=p.name) for p in sorted(folder.iterdir(),key=ordered_name)
+                   if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS]
+    for record in inventory:
+        p=folder/record["name"]
+        row=dict(record,number=len(rows)+1)
+        rows.append(row)
+        try:
+            if "sha256" not in row:
+                row["sha256"]=hashlib.sha256(p.read_bytes()).hexdigest()
+            with Image.open(p) as src:
+                when, origin = photograph_time(src)
+                row["gps"]=position(src)
+                im=decode(src,min(edge,1440) if row.get("roll") and models else edge)
+                if row.get("roll") and models:
+                    row["render_edge"]=edge
+            if models:
+                im,row["rotation"]=orient(im,(rotate or {}).get(str(row["number"])))
+                row["people"]=detect(im)
+            row.update(time=row.get("time",when),clock=row.get("clock",origin),width=im.width,height=im.height,ratio=im.width/im.height)
+            if not models:
+                fp[row["name"]]=fingerprints(im)
+            repeat = None if models else duplicate(row, known, fp, pinned)
+            if repeat:
+                row["duplicate"] = repeat
+                continue
+            row["file"] = f"{row['number']:04}.jpg"
+            im.save(dest / row["file"],quality=88,optimize=not row.get("roll"),subsampling=0)
+            known.append(row)
+            if len(rows)%25==0:
+                print("Processed",len(rows),flush=True)
+        except (OSError, ValueError, TypeError, SyntaxError, KeyError, IndexError, Image.DecompressionBombError) as err:
+            row["error"] = type(err).__name__
+    if not known:
+        raise ValueError("No readable photographs")
+    if not set(pinned).issubset({r["name"] for r in known}):
+        raise ValueError("Missing pinned photo")
+    # A screenshot between two frames has an order, but no fabricated capture time.
+    for i, row in enumerate(known):
+        if row.get("clock")=="outlier":
+            # The roll order survives a reset clock: date the frame by the neighbour it was filed beside.
+            nearest=next((r for r in known[i+1:]+known[:i][::-1] if r.get("roll")==row.get("roll") and r["time"]),None)
+            row["day"]=nearest["time"][:10] if nearest else "undated"
+            continue
+        if row["time"]:
+            row["day"] = row["time"][:10]
+            continue
+        before = next((r for r in reversed(known[:i]) if r["time"]), None)
+        after = next((r for r in known[i+1:] if r["time"]), None)
+        row["day"] = "undated"
+        if before and after and before["time"][:10] == after["time"][:10]:
+            row.update(day=before["time"][:10], clock="neighbours")
+    if models:
+        describe(rows,dest,models)
+    (dest/"photos.private.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf8")
+    print("Stills", len(rows), "kept", len(known), "duplicates", sum("duplicate" in r for r in rows),
+          "unreadable", sum("error" in r for r in rows), flush=True)
+    return rows
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("dest", type=Path)
+    parser.add_argument("--pin", action="append", default=[])
+    parser.add_argument("--edge", type=int, default=1900)
+    parser.add_argument("--models",type=Path)
+    args = parser.parse_args(argv)
+    scan(args.folder, args.dest, args.pin, args.edge,args.models)
+
+
+if __name__ == "__main__":
+    main()

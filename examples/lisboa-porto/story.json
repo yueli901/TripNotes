@@ -1,0 +1,9 @@
+{
+  "window": ["2025-12-02", "2025-12-05"],
+  "days": {
+    "2025-12-02": {"title": "屋顶上的晚霞", "latin": "Lisboa", "city": "Lisboa"},
+    "2025-12-03": {"title": "走到大陆的尽头", "latin": "Atlântico", "city": "Lisboa"},
+    "2025-12-04": {"title": "杜罗河两岸", "latin": "Porto", "city": "Porto"},
+    "2025-12-05": {"title": "最后一个黄昏", "latin": "A última luz", "city": "Porto"}
+  }
+}

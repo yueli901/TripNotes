@@ -1,0 +1,1 @@
+{"engine": "faster-whisper", "model": "large-v3", "language": "zh", "duration": 13.736, "segments": [{"start": 0.65, "end": 12.62, "text": "这家瓷砖店里有好多陶瓷做的小沙丁鱼,每一条花纹都不一样,我挑了两条蓝色的,准备带回去挂在厨房里。", "logp": -0.047, "no_speech": 0.098, "confidence": 0.994}], "sha256": "d83122aa50eaa986356dad7207fca8f5ecf06b04900affcc72cd20ae923673de"}

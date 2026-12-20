@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tripnotes"
+dynamic = ["version"]
+description = "Local-first pipeline that turns travel photographs and optional voice memos into a printable, magazine-style travel book."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/tripnotes/fonts/*-license.txt"]
+authors = [{ name = "Yue Li" }]
+keywords = ["photo book", "computational photography", "editorial layout", "pdf", "travel", "onnx", "speech recognition"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "Natural Language :: Chinese (Simplified)",
+  "Natural Language :: English",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Multimedia :: Graphics",
+  "Topic :: Printing",
+]
+dependencies = [
+  "numpy>=1.24",
+  "Pillow>=10.3",
+  "pi-heif>=0.18",
+  "opencv-python-headless>=4.9,<5",
+  "onnxruntime>=1.17",
+  "reportlab>=4.1",
+  "fonttools>=4.47",
+  "pypdf>=5",
+  "pypdfium2>=5",
+  "opencc-python-reimplemented>=0.1.7",
+]
+
+[project.optional-dependencies]
+punctuation = ["sherpa-onnx>=1.10"]
+voice = ["faster-whisper>=1.0", "av>=12", "huggingface_hub>=0.23"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+tripnotes = "tripnotes.cli:main"
+
+[project.urls]
+Homepage = "https://yueli.dev/labs/tripnotes/"
+Source = "https://github.com/yueli901/TripNotes"
+Issues = "https://github.com/yueli901/TripNotes/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tripnotes.__version__" }
+
+[tool.setuptools.package-data]
+tripnotes = ["themes.json", "fonts/*.ttf", "fonts/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+extend-exclude = ["archive", ".private"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "W6", "B006", "B008"]

@@ -1,0 +1,211 @@
+"""Build an illustrated book and its local source map."""
+import argparse
+import json
+from pathlib import Path
+
+from .passages import load_tracks,punctuate,trip_tracks
+from .press import Press, faces, spreads
+from .curate import cluster, select
+from .contact import board
+from .develop import develop, intact
+from .retime import apply_alignment
+from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
+from .sequence import sequence
+from .stills import scan
+from .voice import digest
+from .paths import model_dir
+
+
+def write(path,data):
+    path.write_text(json.dumps(data,indent=2,ensure_ascii=False,default=str),encoding="utf8")
+
+
+def prepare(args,folder,story,cached=False):
+    index=None
+    if getattr(args,"theme",None):
+        from .themes import resolve
+        story["theme"]=resolve(json.loads(args.theme.read_text(encoding="utf8")))
+    if getattr(args,"roll",None) and not args.stills:
+        from .rolls import inventory,extend
+        index=inventory(args.photos,args.roll,args.zone,story.get("window"))
+        hashes=[p["sha256"] for p in index]
+        if "sources" in story and story["sources"]["photos"]!=hashes:
+            if not args.extend:
+                raise ValueError("Different source roll. Use --extend only for an additive import.")
+            story=extend(story,index)
+        print("Merged",len(index),"photographs from",len(args.roll),"rolls",flush=True)
+    if cached:
+        photos=json.loads((folder/"photos.private.json").read_text(encoding="utf8"))
+        def keys(rows):
+            return [(r["name"],r["time"],r["sha256"]) for r in rows]
+        if index and keys(index)!=keys(photos):
+            raise ValueError("Source rolls changed. Run make.")
+        if cached and not args.stills:
+            if any(not r.get("sha256") or (not index and digest(args.photos/r["name"])!=r["sha256"]) for r in photos):
+                raise ValueError("Source changed. Run make.")
+            if not index:
+                from .stills import FORMATS
+                names={p.name for p in args.photos.iterdir() if p.suffix.lower() in FORMATS and p.is_file() and not p.is_symlink()}
+                if names!={r["name"] for r in photos}:
+                    raise ValueError("Source files changed. Run make.")
+        if any(photos[int(n)-1].get("rotation",{}).get("ccw")!=angle for n,angle in story.get("rotate",{}).items()):
+            raise ValueError("Rebuild new rotation choices from the original --photos")
+    else:
+        photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,story.get("rotate"),index)
+        contact_sheet(folder)
+    if getattr(args,"insights",None):
+        from .insight import inspect
+        inspect(photos,folder,args.insights,folder/"insights.private.json")
+    return photos,story
+
+
+def build(args,work=None,cached=False,sample=None,reflow=False):
+    out=args.out
+    work=work or out
+    out.mkdir(parents=True,mode=0o700,exist_ok=False)
+    story=json.loads(args.story.read_text(encoding="utf8")) if args.story else {}
+    tracks=load_tracks(args.audio,args.cache,args.shift,getattr(args,"zone",None)) if args.audio else []
+    tracks=trip_tracks(tracks,story.get("window"))
+    folder=args.stills or work/"stills"
+    photos,story=prepare(args,folder,story,cached or bool(args.stills))
+    fingerprint=dict(photos=[p.get("sha256") for p in photos],audio=[t["sha"] for t in tracks])
+    if story.get("sources",fingerprint)!=fingerprint:
+        raise ValueError("Source order or content has changed, check the selection against the new roll.")
+    story["sources"]=fingerprint
+    if sample:
+        from .sample import subset
+        photos,story=subset(photos,story,sample)
+        for r in photos:
+            if "render_edge" in r:
+                r["render_edge"]=min(1440,r["render_edge"])
+    write(out/"story.private.json",story)
+    settings={k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in vars(args).items()
+              if k not in ("out","story","project","embed_audio")}
+    write(out/"rebuild.private.json",settings)
+    if (folder/"features.private.npz").is_file():
+        write(out/"pairs.private.json",select(photos,folder,story))
+    else:
+        from .curate import reserve
+        cluster(photos)
+        reserve(photos,story)
+    pages=sequence(photos,folder,tracks,story,args.minutes)
+    from .themes import attach
+    attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
+    board(photos,folder,out,story)
+    punctuate(pages,tracks,args.punctuation)
+    apply_alignment(pages,tracks,args.alignment)
+    faces(photos,folder)
+    develop(photos,args.photos,folder,work,story,getattr(args,"disable",[]),reflow=reflow)
+    print("Composing",len(pages),"pages",flush=True)
+    single=out/"album.pdf"
+    from .museum import Catalogue
+    renderer=Catalogue if args.style=="catalogue" else Press
+    renderer(single,pages,work,args.city,args.title,args.country).run()
+    spreads(single,out/"spreads.pdf",pages)
+    write(out/"book.private.json",dict(photos=photos,pages=pages,story=story,tracks=[
+        {k:v for k,v in t.items() if k!="rows"} for t in tracks]))
+    report=pdf_review(single,pages,photos,tracks,out,work)
+    kept=[r for r in photos if "file" in r]
+    report["developed"]=sum(bool(r["development"]["curve"]) for r in kept)
+    report["leveled"]=[r["number"] for r in kept if any(r["development"]["framing"][k] for k in ("roll","convergence"))]
+    report["enlarged"]=[r["number"] for r in kept if r["development"]["framing"]["subject"]]
+    report["protected_boxes"]=sum(r["development"]["protected"] for r in kept)
+    report["profile_warnings"]=[r["number"] for r in kept if r["development"]["profile"]=="unreadable profile"]
+    report["scenes"]=len({p.get("scene") for p in photos})
+    report["backup"]=[p["number"] for p in photos if p.get("backup")]
+    report["recurring_photos"]=sum(bool(p.get("recurring")) for p in kept)
+    report["geotagged"]=sum(bool(p.get("gps")) for p in photos)
+    if getattr(args,"roll",None):
+        from .rolls import contributions
+        report["rolls"]=contributions(photos,pages)
+    report["rotations"]=sum(bool(r.get("rotation",{}).get("ccw")) for r in photos)
+    report["orientation_review"]=[r["number"] for r in photos if "file" in r and r.get("rotation",{}).get("review")]
+    report["people_in_print"]=sum("file" in r and bool(r.get("people")) for r in photos)
+    report["cropped_people"]=[r["number"] for r in kept if not intact(r) or
+                              ((r.get("people") or r.get("faces")) and r["crop"]>0)]
+    if report["cropped_people"]:
+        report["errors"].append("person frame cropped")
+    report["rechecked"]=sum("match" in q for p in pages for q in p["quotes"])
+    report["rejected_excerpts"]=sum(len(p.get("rejected_quotes",[])) for p in pages)
+    report["excluded_tracks"]=[t["id"] for t in tracks if t.get("excluded")]
+    check_spreads(out,pages,report)
+    if args.photos:
+        reject_sheet(folder,photos,out/"rejected.jpg",args.photos)
+    report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
+    write(out/"review.private.json",report)
+    print(report,flush=True)
+    if report["errors"]:
+        raise ValueError("Proof did not pass preflight: "+", ".join(report["errors"][:6]))
+    from .proofs import publish
+    publish(work,out)
+
+
+def main(argv=None):
+    import sys
+    argv=sys.argv[1:] if argv is None else list(argv)
+    if argv[:1]==["rebuild"]:
+        parser=argparse.ArgumentParser(prog="tripnotes rebuild",usage="%(prog)s [-h] EDITION OUT",
+                                       description="Replay a saved edition with its own settings and story.")
+        parser.add_argument("rebuild",help=argparse.SUPPRESS)
+        parser.add_argument("edition",type=Path,help="output folder of an earlier build (holds rebuild.private.json)")
+        parser.add_argument("out",type=Path,help="new output folder")
+        args=parser.parse_args(argv)
+        options=json.loads((args.edition/"rebuild.private.json").read_text(encoding="utf8"))
+        for k in ("photos","stills","audio","cache","alignment","punctuation","models","insights","theme"):
+            if options.get(k):
+                options[k]=Path(options[k])
+        build(argparse.Namespace(**options,out=args.out,story=args.edition/"story.private.json"))
+        return
+    parser=argparse.ArgumentParser(prog="tripnotes build",description=__doc__,epilog=(
+        "example: tripnotes build --photos trip/ --zone Europe/Lisbon --out trip-book "
+        "--city Lisboa --title 'December in Lisbon'"))
+    source=parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--photos",type=Path,help="folder of original photos: JPEG, HEIC, HEIF or PNG")
+    source.add_argument("--stills",type=Path,help="reuse the stills folder of an earlier build instead of scanning")
+    parser.add_argument("--audio",type=Path,help="folder of voice memos (needs --cache)")
+    parser.add_argument("--cache",type=Path,help="transcript cache written by 'tripnotes voice'")
+    parser.add_argument("--punctuation",type=Path,help="punct.onnx from 'tripnotes models --punctuation'")
+    parser.add_argument("--alignment",type=Path,help="second-pass timings from 'tripnotes retime run'")
+    vision=parser.add_mutually_exclusive_group()
+    vision.add_argument("--models",type=Path,default=model_dir(),
+                        help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+    vision.add_argument("--lite",dest="models",action="store_const",const=None,
+                        help="no models: heuristic orientation and pixel-level duplicate checks")
+    parser.add_argument("--style",choices=["catalogue","tiles"],default="catalogue",help="page style (default: catalogue)")
+    parser.add_argument("--story",type=Path,help="story JSON: trip window, day titles, chapters, cover, keep, omit, quotes")
+    parser.add_argument("--roll",action="append",default=[],
+                        help="sub-folder of --photos holding one device's photos; repeat for each device")
+    parser.add_argument("--zone",help="IANA time zone of the trip, such as Europe/Lisbon")
+    parser.add_argument("--insights",type=Path,help="folder of the optional CLIP, aesthetic and face models")
+    parser.add_argument("--theme",type=Path,
+                        help="theme JSON: a preset name or an object with base and overrides (see themes.json)")
+    parser.add_argument("--extend",action="store_true",help="with --roll: carry earlier choices over to added photos")
+    parser.add_argument("--prepare",action="store_true",help="with --project: scan and pre-select, compose nothing")
+    dest=parser.add_mutually_exclusive_group(required=True)
+    dest.add_argument("--out",type=Path,help="new output folder")
+    dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom"],default=[],
+                        help="switch off one photo adjustment; repeatable")
+    parser.add_argument("--city",required=True,help="large place name on the cover")
+    parser.add_argument("--title",required=True,help="book title, set under the place name")
+    parser.add_argument("--country",default="",help="small line at the top of the cover")
+    parser.add_argument("--shift",type=float,default=0,help="minutes added to every recording time")
+    parser.add_argument("--minutes",type=float,default=12,
+                        help="largest gap in minutes for pairing a memo with a photo by time (default: 12)")
+    parser.add_argument("--edge",type=int,default=3000,help="long edge of the analysis stills in pixels (default: 3000)")
+    args=parser.parse_args(argv)
+    if (args.roll and not args.photos) or (args.prepare and not args.project):
+        parser.error("--roll requires --photos and --prepare requires --project")
+    stage=vars(args).pop("prepare")
+    if args.audio and not args.cache:
+        parser.error("Use voice.py first and supply --cache with --audio")
+    if args.project:
+        from . import project
+        project.create(args.project,args)
+        project.run(args.project,"prepare" if stage else "make")
+    else:
+        build(args)
+
+
+if __name__=="__main__":
+    main()

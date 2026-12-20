@@ -1,0 +1,1 @@
+{"engine": "faster-whisper", "model": "large-v3", "language": "zh", "duration": 16.851, "segments": [{"start": 0.84, "end": 15.65, "text": "午饭在悬崖边上的小餐厅吃,窗外就是海,烤鱼只放了盐和橄榄油,配一杯热红茶,晒着太阳特别舒服,你冷不冷?", "logp": -0.067, "no_speech": 0.117, "confidence": 0.99}], "sha256": "599bf084bcbad98a45b1d5c972def3a5f8a71eb9bd6c2582d5f029569c0b0a8e"}

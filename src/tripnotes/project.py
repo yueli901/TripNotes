@@ -1,0 +1,153 @@
+"""Repeatable local production with a separate disposable work directory."""
+import argparse
+from contextlib import contextmanager
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+import shlex
+import shutil
+import sys
+from uuid import uuid4
+
+
+ACTIONS=("make","clean","prepare","render","reflow")
+PATHS=("photos","audio","cache","models","punctuation","alignment","stills","insights","theme")
+
+
+def create(root,args):
+    if not args.photos:
+        raise ValueError("A reusable project needs --photos")
+    root=root.resolve()
+    settings={k:str(v.resolve()) if isinstance(v,Path) else v for k,v in vars(args).items()
+              if k not in ("story","project","out")}
+    story=args.story.read_text(encoding="utf8") if args.story else "{}"
+    json.loads(story)
+    root.mkdir(mode=0o700,parents=True,exist_ok=False)
+    (root/"project.private.json").write_text(json.dumps(dict(id=uuid4().hex,settings=settings),
+                                             ensure_ascii=False,indent=2),encoding="utf8")
+    (root/"story.private.json").write_text(story,encoding="utf8")
+    for cmd in ("make","clean"):
+        launcher=root/(cmd+".command")
+        launch=shlex.join([sys.executable,"-B","-m","tripnotes",cmd])
+        launcher.write_text('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec '+launch+' .\n',encoding="utf8")
+        launcher.chmod(0o700)
+
+
+@contextmanager
+def locked(root):
+    file=root/".running"
+    with file.open("x"):
+        try:
+            yield
+        finally:
+            file.unlink()
+
+
+def clear(work,token,only_scenes=False,validate_only=False):
+    marker=work/".tripnotes"
+    if work.is_symlink() or marker.is_symlink():
+        raise ValueError("Refusing a linked workspace")
+    if not work.exists():
+        return
+    if not marker.is_file() or marker.read_text()!=token:
+        raise ValueError("Unrecognized workspace")
+    for path in work.rglob("*"):
+        name=path.relative_to(work).as_posix()
+        if path.is_symlink():
+            raise ValueError("Linked cache entry "+name)
+        if path.name==".DS_Store" or name==".tripnotes":
+            continue
+        if path.is_dir() and (name in ("stills","scenes") or re.fullmatch(r"scenes/\d+_[\dT-]+|scenes/\d+_undated",name)):
+            continue
+        if path.is_file() and re.fullmatch(
+                r"stills/(\d+\.jpg|photos\.private\.json|features\.private\.npz|insights\.private\.json|contact\.jpg|selection\.private\.json)"
+                r"|scenes/[^/]+/(\d+\.jpg|compare-\d+\.jpg|scene\.private\.json)",name):
+            continue
+        raise ValueError("Unexpected file in cache "+name)
+    if validate_only:
+        return
+    if only_scenes:
+        if (work/"scenes").exists():
+            shutil.rmtree(work/"scenes")
+    else:
+        shutil.rmtree(work)
+
+
+def run(root,cmd,selection=None):
+    root=root.resolve()
+    info=json.loads((root/"project.private.json").read_text(encoding="utf8"))
+    token=info["id"]
+    if not re.fullmatch(r"[0-9a-f]{32}",token):
+        raise ValueError("Invalid project identifier")
+    work=root/"work"
+    book=root/"book"
+    if selection and (cmd not in ("make","render","reflow") or work in selection.resolve().parents):
+        raise ValueError("Use an external story file with make, render or reflow")
+    settings=info["settings"]
+    if not settings.get("photos") or settings.get("stills"):
+        raise ValueError("Use original photographs for project builds")
+    if book.is_symlink() or (book.exists() and not (book/"review.private.json").is_file()):
+        raise ValueError("Unexpected output directory")
+    for key in PATHS:
+        if settings.get(key):
+            value=Path(settings[key]).resolve()
+            if value in (work,book) or work in value.parents or book in value.parents:
+                raise ValueError("Keep source data outside work and book")
+            settings[key]=value
+    with locked(root):
+        if cmd not in ACTIONS:
+            raise ValueError("Unknown project command")
+        if cmd in ("render","reflow"):
+            if work.is_symlink() or (work/".tripnotes").read_text()!=token or not (work/"stills"/"photos.private.json").is_file():
+                raise ValueError("Run prepare or make first")
+            clear(work,token,only_scenes=True,validate_only=cmd=="reflow")
+        else:
+            clear(work,token)
+            print("Work cache cleared. Transcripts, models and editions retained.",flush=True)
+        if cmd=="clean":
+            return
+        from .book import build,prepare,write
+        if cmd not in ("render","reflow"):
+            work.mkdir(mode=0o700)
+            (work/".tripnotes").write_text(token)
+        draft=root/(".proof-"+uuid4().hex[:10])
+        story=root/"story.private.json"
+        args=argparse.Namespace(**settings,story=selection or story,out=draft)
+        if cmd=="prepare":
+            original=json.loads(story.read_text(encoding="utf8"))
+            _,revised=prepare(args,work/"stills",original)
+            write(work/"stills"/"selection.private.json",revised)
+            return
+        build(args,work=work,cached=cmd in ("render","reflow"),reflow=cmd=="reflow")
+        if selection or "sources" not in json.loads(story.read_text(encoding="utf8")) or settings.get("extend"):
+            updated=root/(".story-"+uuid4().hex[:10]+".private.json")
+            shutil.copyfile(draft/"story.private.json",updated)
+            updated.replace(story)
+        previous=root/("book-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        if book.exists():
+            book.rename(previous)
+        try:
+            draft.rename(book)
+        except OSError:
+            if previous.exists():
+                previous.rename(book)
+            raise
+        print("Ready",book/"spreads.pdf",flush=True)
+
+
+def main(argv=None):
+    from .cli import COMMANDS
+    argv=sys.argv[1:] if argv is None else list(argv)
+    action=argv[0] if argv and argv[0] in ACTIONS else "make"
+    parser=argparse.ArgumentParser(prog=f"tripnotes {action}",usage="%(prog)s [-h] PROJECT [--story STORY]",
+                                   description=COMMANDS[action][2])
+    parser.add_argument("action",choices=ACTIONS,help=argparse.SUPPRESS)
+    parser.add_argument("project",type=Path,help="project folder created by 'tripnotes build --project'")
+    parser.add_argument("--story",type=Path,help="edited story JSON to import (make, render and reflow)")
+    args=parser.parse_args(argv)
+    run(args.project,args.action,args.story)
+
+
+if __name__ == "__main__":
+    main()

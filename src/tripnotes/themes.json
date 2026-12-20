@@ -1,0 +1,6 @@
+{
+  "catalogue": {"paper":"#fbf9f3","ink":"#211f1b","accent":"#873822","dark":"#271f1b","foil":"#edd1b1","cover":"classic","heading":"italic","interval":12},
+  "sevilla": {"paper":"#fcf6e9","ink":"#37271e","accent":"#952f19","dark":"#53211a","foil":"#f2c579","cover":"arch","heading":"italic","interval":14},
+  "lisboa": {"paper":"#f4f8f9","ink":"#172f49","accent":"#154d99","dark":"#103e79","foil":"#f4dba2","cover":"coast","heading":"roman","interval":10},
+  "porto": {"paper":"#faf6f0","ink":"#302325","accent":"#7b2344","dark":"#421c32","foil":"#f1c584","cover":"cellar","heading":"smallcaps","interval":16}
+}

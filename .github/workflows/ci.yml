@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests · Python ${{ matrix.python }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12"]
+        include:
+          - os: macos-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests docs
+      - run: pytest
+      - run: tripnotes --help
+
+  example:
+    name: Example book with every model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: constraints.txt
+      - run: pip install -e ".[punctuation]" -c constraints.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/tripnotes/models
+          key: models-${{ hashFiles('src/tripnotes/vision.py', 'src/tripnotes/insight.py', 'src/tripnotes/fetch_punctuation.py') }}
+      - run: tripnotes example
+      - name: Check the book
+        run: |
+          python - <<'EOF'
+          import json
+          review = json.load(open("output/lisboa-porto/review.private.json"))
+          print({k: review[k] for k in ("pages", "images", "excerpts", "duplicates", "rotations", "scenes")})
+          assert review["errors"] == []
+          assert review["rotations"] >= 1, "the sideways frame was not turned"
+          assert review["excerpts"] >= 9, "memos went missing"
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: example-book
+          path: |
+            output/lisboa-porto/album.pdf
+            output/lisboa-porto/spreads.pdf
+          retention-days: 14
