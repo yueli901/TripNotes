@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
+from .clock import PLACED
 from .voice import digest
 
 
@@ -20,7 +21,7 @@ def normalized(stamp,offset,zone):
     return clock.astimezone(zone).replace(tzinfo=None).isoformat()
 
 
-def inventory(root,rolls,zone=None,window=None):
+def inventory(root,rolls,zone=None,window=None,recovery=None):
     from .stills import FORMATS, ordered_name, photograph_time
     if len(set(rolls))!=len(rolls):
         raise ValueError("Repeated roll")
@@ -29,7 +30,7 @@ def inventory(root,rolls,zone=None,window=None):
         start,end=(datetime.strptime(v,"%Y-%m-%d").date().isoformat() for v in window)
         if start>end:
             raise ValueError("Invalid trip window")
-    result=[]
+    batches=[]
     for roll in rolls:
         folder=root/roll
         if Path(roll).name!=roll or roll in ("",".","..") or folder.is_symlink() or not folder.is_dir():
@@ -51,6 +52,11 @@ def inventory(root,rolls,zone=None,window=None):
         for r in batch:
             if window and r["time"] and not start<=r["time"][:10]<=end:
                 r.update(time=None,clock="outlier")
+        batches.append((roll,batch))
+    if recovery:
+        recovery([r for _,batch in batches for r in batch])
+    result=[]
+    for roll,batch in batches:
         for i,r in enumerate(batch):
             key=r["time"]
             if not key:
@@ -140,6 +146,7 @@ def contributions(rows,pages):
                          cross_roll_duplicates=sum("duplicate" in r and names[r["duplicate"]["of"]]!=name for r in batch),
                          omitted=sum("omitted" in r for r in batch),zone_changes=sum(r["clock"]=="zone" for r in batch),
                          missing_clock=[r["number"] for r in batch if not r.get("time")],
+                         recovered_clock=sum(r.get("clock") in PLACED for r in batch),
                          people=sum(bool(r.get("people")) for r in kept),
                          unique_scenes=len({r["scene"] for r in kept}-{r["scene"] for r in rows if r.get("file") and r["roll"]!=name}))
     return dict(cameras=stats,mixed_pages=sum(len({r["roll"] for r in p["photos"]})>1 for p in pages))

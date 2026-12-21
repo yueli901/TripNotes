@@ -1,0 +1,105 @@
+from datetime import datetime, timedelta
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+from tripnotes.clock import PLACED, limits, recover, seconds
+from tripnotes.rolls import inventory
+
+START = datetime(2026, 6, 3, 9)
+
+
+def scene(k):
+    v = np.zeros(16)
+    v[k % 16], v[(k + 1) % 16] = 1, .3
+    return v / np.linalg.norm(v)
+
+
+def trip(camera_stamp=None):
+    """A phone every 30 minutes and a camera every 15 minutes that sees the same twelve scenes."""
+    rows, vectors, truth = [], {}, {}
+    for k in range(12):
+        t = (START + timedelta(minutes=30 * k)).isoformat()
+        rows.append(dict(roll="phone", name=f"phone/IMG_{k}.HEIC", sha256=f"p{k}", device="iPhone",
+                         time=t, local_time=t, clock="original"))
+        vectors[f"p{k}"] = scene(k)
+    for k in range(24):
+        t = START + timedelta(minutes=15 * k + 1)
+        local = camera_stamp(t) if camera_stamp else None
+        rows.append(dict(roll="cam", name=f"cam/P{k:04}.JPG", sha256=f"c{k}", device="Camera",
+                         time=local, local_time=local, clock="original"))
+        vectors[f"c{k}"] = scene(k // 2)
+        truth[f"cam/P{k:04}.JPG"] = t
+    return rows, vectors, truth
+
+
+class ClockTest(unittest.TestCase):
+    def errors(self, rows, truth):
+        cam = [r for r in rows if r["roll"] == "cam"]
+        self.assertTrue(all(r["time"] and r["clock"] in PLACED for r in cam))
+        times = [r["time"] for r in cam]
+        self.assertEqual(times, sorted(times))
+        return [abs(seconds(r["time"]) - seconds(truth[r["name"]].isoformat())) / 60 for r in cam]
+
+    def test_camera_without_clock_follows_the_phone(self):
+        rows, vectors, truth = trip()
+        report = recover(rows, lambda rs: vectors)
+        self.assertLessEqual(max(self.errors(rows, truth)), 16)
+        self.assertEqual(report["groups"][0]["still_untimed"], 0)
+
+    def test_camera_set_to_another_year_gets_one_offset(self):
+        rows, vectors, truth = trip(lambda t: (t - timedelta(days=9650)).isoformat())
+        report = recover(rows, lambda rs: vectors)
+        self.assertLessEqual(max(self.errors(rows, truth)), 16)
+        self.assertEqual({r["clock"] for r in rows if r["roll"] == "cam"}, {"offset"})
+        self.assertEqual(report["groups"][0]["offsets"][0]["matches"], 24)
+
+    def test_copy_in_another_folder_takes_its_twin_time(self):
+        rows, vectors, truth = trip()
+        rows.append(dict(roll="phone", name="phone/IMG_99.JPG", sha256="copy", device="Camera",
+                         time=None, local_time=None, clock="original"))
+        vectors["copy"] = vectors["c7"]
+        recover(rows, lambda rs: vectors)
+        twin = next(r for r in rows if r["name"] == "cam/P0007.JPG")
+        copy = rows[-1]
+        self.assertEqual((copy["time"], copy["clock"]), (twin["time"], "copy"))
+
+    def test_nothing_to_place_loads_no_model(self):
+        rows, vectors, truth = trip(lambda t: t.isoformat())
+
+        def refuse(rs):
+            raise AssertionError("no vectors needed")
+        self.assertIsNone(recover(rows, refuse))
+
+    def test_folder_dates_bound_the_frames(self):
+        lo, hi = limits("100MEDIA_20250602_20250604")
+        self.assertEqual((lo, hi), (seconds("2025-06-02T00:00:00"), seconds("2025-06-05T04:00:00")))
+        self.assertEqual(limits("DCIM"), (-np.inf, np.inf))
+        self.assertEqual(limits("100MEDIA_20250602_20250604", ("2025-06-03", "2025-06-03")),
+                         (seconds("2025-06-03T00:00:00"), seconds("2025-06-04T04:00:00")))
+
+    def test_inventory_orders_by_recovered_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for roll, stamps in (("phone", ["10:00", "12:00"]), ("cam", [None, None])):
+                (base / roll).mkdir()
+                for j, s in enumerate(stamps):
+                    tags = Image.Exif()
+                    tags[272] = "Cam" if roll == "cam" else "Phone"
+                    if s:
+                        tags[36867] = "2026:06:03 " + s + ":00"
+                    Image.new("RGB", (32, 24), (j * 90, 40, 80)).save(base / roll / f"{j}.jpg", exif=tags)
+
+            def clock(rows):
+                cam = [r for r in rows if r["roll"] == "cam"]
+                for r, t in zip(cam, ["2026-06-03T13:00:00", "2026-06-03T11:00:00"]):
+                    r.update(time=t, clock="matched")
+            rows = inventory(base, ["phone", "cam"], recovery=clock)
+        self.assertEqual([r["name"] for r in rows], ["phone/0.jpg", "cam/1.jpg", "phone/1.jpg", "cam/0.jpg"])
+        self.assertEqual([r["number"] for r in rows], [1, 2, 3, 4])
+
+
+if __name__ == "__main__":
+    unittest.main()

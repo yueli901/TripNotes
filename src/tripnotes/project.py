@@ -61,7 +61,8 @@ def clear(work,token,only_scenes=False,validate_only=False):
         if path.is_dir() and (name in ("stills","scenes") or re.fullmatch(r"scenes/\d+_[\dT-]+|scenes/\d+_undated",name)):
             continue
         if path.is_file() and re.fullmatch(
-                r"stills/(\d+\.jpg|photos\.private\.json|features\.private\.npz|insights\.private\.json|contact\.jpg|selection\.private\.json)"
+                r"stills/(\d+\.jpg|photos\.private\.json|features\.private\.npz|insights\.private\.json|contact\.jpg|selection\.private\.json"
+                r"|clock\.private\.json|clock\.private\.npz)"
                 r"|scenes/[^/]+/(\d+\.jpg|compare-\d+\.jpg|scene\.private\.json)",name):
             continue
         raise ValueError("Unexpected file in cache "+name)

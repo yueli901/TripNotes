@@ -21,13 +21,16 @@ def write(path,data):
 
 
 def prepare(args,folder,story,cached=False):
-    index=None
+    index=recovery=None
     if getattr(args,"theme",None):
         from .themes import resolve
         story["theme"]=resolve(json.loads(args.theme.read_text(encoding="utf8")))
     if getattr(args,"roll",None) and not args.stills:
         from .rolls import inventory,extend
-        index=inventory(args.photos,args.roll,args.zone,story.get("window"))
+        if args.models and "clock" not in getattr(args,"disable",[]):
+            from .clock import Recovery
+            recovery=Recovery(args.photos,args.models,folder/"clock.private.npz" if cached else None,story.get("window"))
+        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery)
         hashes=[p["sha256"] for p in index]
         if "sources" in story and story["sources"]["photos"]!=hashes:
             if not args.extend:
@@ -52,6 +55,8 @@ def prepare(args,folder,story,cached=False):
             raise ValueError("Rebuild new rotation choices from the original --photos")
     else:
         photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,story.get("rotate"),index)
+        if recovery:
+            recovery.save(folder)
         contact_sheet(folder)
     if getattr(args,"insights",None):
         from .insight import inspect
@@ -184,8 +189,8 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom"],default=[],
-                        help="switch off one photo adjustment; repeatable")
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock"],default=[],
+                        help="switch off one photo adjustment, or clock recovery; repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
     parser.add_argument("--title",required=True,help="book title, set under the place name")
     parser.add_argument("--country",default="",help="small line at the top of the cover")

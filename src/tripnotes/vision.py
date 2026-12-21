@@ -66,6 +66,13 @@ class Upright:
             review=bool(override is None and prob[vote]<.80),override=override is not None)
 
 
+def scene_vector(net,image):
+    data=np.asarray(image.resize((224,224),Image.Resampling.BICUBIC),np.float32)/255.
+    data=((data-[.485,.456,.406])/[.229,.224,.225]).astype(np.float32)
+    vec=net.run(None,{"pixel_values":data.transpose(2,0,1)[None]})[0][0,0]
+    return vec/max(1e-7,np.linalg.norm(vec))
+
+
 def describe(rows,folder,models):
     net=session(str(weights(models,"scene")))
     vectors={}
@@ -74,11 +81,7 @@ def describe(rows,folder,models):
             continue
         with Image.open(folder/row["file"]) as image:
             image.draft("RGB",(256,256))
-            data=np.asarray(image.resize((224,224),Image.Resampling.BICUBIC),np.float32)/255.
-        data=((data-[.485,.456,.406])/[.229,.224,.225]).astype(np.float32)
-        tokens=net.run(None,{"pixel_values":data.transpose(2,0,1)[None]})[0]
-        vec=tokens[0,0]
-        vectors[str(row["number"])]=vec/max(1e-7,np.linalg.norm(vec))
+            vectors[str(row["number"])]=scene_vector(net,image)
     np.savez_compressed(folder/"features.private.npz",**vectors)
 
 

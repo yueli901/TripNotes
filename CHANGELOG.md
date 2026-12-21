@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Clock recovery. When a camera's clock is wrong or was never set, DINOv2 matches its frames with the timed photographs from the other devices. A clock off by a constant gets one offset, a frame found with a time on another roll from the same camera takes that time, and the remaining frames are laid in order along the photographs they resemble. On a test trip, a wrong camera clock was recovered within 10 minutes for every frame. With the camera's times removed, the median error was 12 minutes and 96.5% of frames landed on the right day. It needs the models, and `--disable clock` switches it off.
+- Near-duplicates whose times are estimated are judged by likeness alone and must be closer, so a long camera run no longer chains into one group.
+- Estimated times are marked in `review.html` and `audit.html`. The book prints only their date, and quotes are not paired with them by time.
+
 ## 0.1.0 · 2026-12-20
 
 First public release.

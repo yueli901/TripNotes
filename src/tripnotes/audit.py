@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from .clock import ESTIMATED
 
 
 def read(p):
@@ -127,7 +128,7 @@ def audit(root,prior=None):
             img=f'<img alt="{n}" src="{encoded(im)}">'
         if not old_page:
             img=f'<a href="album.pdf#page={order[n]}">{img}</a>'
-        stamp=(r.get("time") or "")[5:19].replace("T"," ")
+        stamp=(r.get("time") or "")[5:19].replace("T"," ")+("　估计" if r.get("clock") in ESTIMATED else "")
         return f'<figure>{img}<figcaption>{label} · {n:03}　{escape(r.get("roll",""))}　{stamp}</figcaption></figure>'
     html=HEAD+"<h1>印后复看</h1>"
     html+=f'<p>{report["pages"]} 页　{report["photos"]} 张　<a href="spreads.pdf">跨页版</a>　<a href="review.html">选片底稿</a>　<a href="adjustments.html">调整对照</a></p>'

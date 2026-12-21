@@ -4,6 +4,7 @@ from html import escape
 from base64 import b64encode
 import io
 from PIL import Image
+from .clock import ESTIMATED
 
 
 def board(rows,folder,out,story):
@@ -35,7 +36,7 @@ def board(rows,folder,out,story):
         if row.get("number")==story.get("cover"):
             status="封面"
         detail=" · ".join(word for word in [row.get("roll",""),status, f"转正 {angle}°" if angle else "",
-                "未记录拍摄时间" if not row.get("time") else "",
+                "未记录拍摄时间" if not row.get("time") else "", "估计时间" if row.get("clock") in ESTIMATED else "",
                 "方向待核" if rotation.get("review") else "", "有人物" if row.get("people") else "",
                 "无 GPS" if not row.get("gps") else ""] if word)
         tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}">

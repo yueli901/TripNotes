@@ -7,6 +7,7 @@ import re
 from PIL import Image, ImageStat
 import numpy as np
 
+from .clock import ESTIMATED
 from .editor import excerpt
 from .passages import assign, letters
 
@@ -205,7 +206,7 @@ def edited(pages, spec, tracks):
                 raise ValueError("Only punctuation can change " + choice["range"])
             q["text"] = q["punctuation"] = choice["punctuation"]
         def distance(page):
-            return min((abs((q["time"]-when(r)).total_seconds()) for r in page["photos"] if r["time"]), default=1e8)
+            return min((abs((q["time"]-when(r)).total_seconds()) for r in page["photos"] if r["time"] and r.get("clock") not in ESTIMATED), default=1e8)
         if "with" in choice:
             page=min(pages,key=lambda p:min((abs(r["number"]-choice["with"]) for r in p["photos"]),default=1e8))
             q["association"]="editor"

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .clock import ESTIMATED
 from .stills import fingerprints,overlap,similarity
 
 
@@ -22,6 +23,10 @@ def elapsed(a,b):
         return abs((datetime.fromisoformat(a["local_time"])-datetime.fromisoformat(b["local_time"])).total_seconds())
     if a["time"] and b["time"]:
         return abs((datetime.fromisoformat(a["time"])-datetime.fromisoformat(b["time"])).total_seconds())
+
+
+def rough(row):
+    return row.get("clock") in ESTIMATED
 
 
 def subject(row):
@@ -126,13 +131,16 @@ def measurements(rows,folder):
     for j,b in enumerate(rows):
         for a in rows[max(0,j-20):j]:
             diff=elapsed(a,b)
-            if diff is None or diff>300:
+            # A clock read off other photographs orders frames but cannot tell seconds apart.
+            if rough(a) or rough(b):
+                diff=None
+            elif diff is None or diff>300:
                 continue
             i,k=a["number"],b["number"]
             left,right=fp[i][0],fp[k][0]
             ham=bin(left[1]^right[1]).count("1")
             mad,rms=similarity(left[0],right[0])
-            shared,residual=overlap(left[2],right[2]) if diff<60 else (0,255)
+            shared,residual=overlap(left[2],right[2]) if diff is None or diff<60 else (0,255)
             score=round(float(vectors[i]@vectors[k]),5) if vectors else 0
             geo=geometry(fp[i],fp[k])
             pairs.append(dict(a=i,b=k,dt=diff,cos=score,sift=geo,ham=ham,mad=mad,rms=rms,
@@ -141,6 +149,9 @@ def measurements(rows,folder):
 
 
 def similar(p):
+    if p["dt"] is None:
+        return (p["cos"]>.93 and not p.get("pose_change") or p["sift"]>.22
+                or p["shared"]>=.85 and p["residual"]<15 or p["ham"]<12 and p["mad"]<14 and p["rms"]<25)
     if p["dt"]>130:
         return False
     if p["cos"]<.90 and (p.get("pose_change") or
@@ -157,17 +168,18 @@ def similar(p):
 def same_view(a,b,pair):
     if a.get("clock")==b.get("clock")=="outlier" and a.get("roll")==b.get("roll"):
         return pair["dt"]<=300 and pair["cos"]>.80 and pair["mad"]<43 and pair.get("sift",0)>.025
+    known=pair["dt"] is not None
     if (a.get("topics") and b.get("topics") and a["scene"]==b["scene"] and
-            abs(a["ratio"]-b["ratio"])<.03 and pair["dt"]<=175 and not pair.get("pose_change") and
+            abs(a["ratio"]-b["ratio"])<.03 and (not known or pair["dt"]<=175) and not pair.get("pose_change") and
             len(a.get("recurring",[]))==len(b.get("recurring",[])) and
             abs(a["human_share"]-b["human_share"])<.03 and pair["cos"]>.91 and
             pair["mad"]<29 and pair["rms"]<44):
         return True
-    if (pair["dt"]<=90 and pair["cos"]>=.93 and pair["mad"]<40 and a["scene"]==b["scene"]
+    if ((not known or pair["dt"]<=90) and pair["cos"]>=.93 and pair["mad"]<40 and a["scene"]==b["scene"]
             and abs(a["ratio"]-b["ratio"])<.025 and not pair.get("pose_change")
             and max(a["human_share"],b["human_share"])<.015):
         return True
-    return (20<pair["dt"]<=90 and pair["cos"]>.92 and pair["mad"]<23 and pair["rms"]<38
+    return (known and 20<pair["dt"]<=90 and pair["cos"]>.92 and pair["mad"]<23 and pair["rms"]<38
             and a["scene"]==b["scene"] and abs(a["ratio"]-b["ratio"])<.025
             and max(a["human_share"],b["human_share"])<.015)
 
@@ -197,6 +209,15 @@ def select(rows,folder,story):
     reserve(items,story)
     items=[r for r in items if "file" in r]
     pairs=measurements(items,folder)
+    archive=folder/"features.private.npz"
+    vectors={}
+    if archive.exists():
+        with np.load(archive) as vec:
+            vectors={int(k):vec[k] for k in vec.files}
+    def link(i,j):
+        # Every pair in a merged group must look alike, measured or not, so groups do not chain.
+        found=evidence.get(tuple(sorted((i,j))))
+        return found or (dict(cos=float(vectors[i]@vectors[j])) if i in vectors and j in vectors else {})
     groups={r["number"]:{r["number"]} for r in items}
     by_id={r["number"]:r for r in items}
     def join(a,b):
@@ -218,8 +239,9 @@ def select(rows,folder,story):
         pair["washed_out"]=abs(by_id[pair["a"]]["highlights"]-by_id[pair["b"]]["highlights"])>.155
         if similar(pair):
             a,b=pair["a"],pair["b"]
-            links=[evidence.get(tuple(sorted((i,j))),{}) for i in groups[a] for j in groups[b] if i!=a or j!=b]
-            if any(x.get("cos",1)<.68 or x.get("pose_change") for x in links):
+            links=[link(i,j) for i in groups[a] for j in groups[b] if i!=a or j!=b]
+            # A short exact gap makes a burst; without one, only close likeness does.
+            if any(x.get("cos",1)<(.68 if x.get("dt") is not None else .85) or x.get("pose_change") for x in links):
                 continue
             join(a,b)
     protected=set(story.get("keep",[])) | set(story.get("clippings",[])) | set(story.get("feature",[]))

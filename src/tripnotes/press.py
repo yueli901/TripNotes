@@ -15,6 +15,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab import rl_config
 
+from .clock import ESTIMATED
 from .layout import options
 
 W,H = 210*mm, 285*mm
@@ -261,7 +262,7 @@ class Press:
         if opener:
             self.chapter(p,dark,accent)
         else:
-            times=[r["time"][11:16] for r in p["photos"] if r["time"]]
+            times=[r["time"][11:16] for r in p["photos"] if r["time"] and r.get("clock") not in ESTIMATED]
             self.txt(M,31,cdays(p),"Helvetica-Bold",9.3,accent)
             self.txt(W-M,31,"   –   ".join(dict.fromkeys(times[::max(1,len(times)-1)])),"Helvetica-Bold",9.3,accent,"right")
             self.star(W/2,27,8,accent,bg)
@@ -340,7 +341,7 @@ class Press:
             width=min(164,286*r["ratio"])
             height=width/r["ratio"]
             self.plate(r,(x+82-width/2,y+143-height/2,width,height))
-            self.txt(x+82,y+307,(r["time"] or "")[5:16].replace("T","   /   "),"D",10,BLUE,"center")
+            self.txt(x+82,y+307,(r["time"] or "")[5:10 if r.get("clock") in ESTIMATED else 16].replace("T","   /   "),"D",10,BLUE,"center")
 
     def index(self,p,i):
         self.box(0,0,W,H,CREAM)

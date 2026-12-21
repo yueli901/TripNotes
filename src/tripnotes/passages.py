@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from opencc import OpenCC
+from .clock import ESTIMATED
 from .voice import digest, sources, audio_clock
 from zoneinfo import ZoneInfo
 import struct
@@ -206,7 +207,7 @@ def assign(pages, tracks, minutes, reserved=()):
         for i, page in enumerate(pages):
             if page["kind"] != "photos" or len(page["quotes"]) != turn:
                 continue
-            times = [datetime.fromisoformat(r["time"]) for r in page["photos"] if r["time"]]
+            times = [datetime.fromisoformat(r["time"]) for r in page["photos"] if r["time"] and r.get("clock") not in ESTIMATED]
             if not times:
                 continue
             for j, item in enumerate(items):
