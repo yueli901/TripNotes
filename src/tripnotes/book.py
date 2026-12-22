@@ -147,7 +147,12 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
     lap("themes")
-    board(photos,folder,out,story)
+    from . import doubts
+    found=doubts.questions(photos,halts,pages,story)
+    if not sample:
+        record.save(kept,dict(doubts=found))
+    lap("doubts")
+    board(photos,folder,out,story,[d for d in found if d["asked"]])
     lap("board")
     punctuate(pages,tracks,args.punctuation)
     lap("punctuation")
@@ -206,6 +211,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         write(out/"diary.private.json",journal["days"])
         report["diary"]=journal["counts"]
         report["errors"]+=journal["errors"]
+    report["doubts"]=doubts.counts(found)
     report["lost_choices"]=story.get("lost",[])
     if report["lost_choices"]:
         report["errors"].append(f'{len(story["lost"])} choices without their photograph or recording, listed under lost in the story file')

@@ -20,6 +20,7 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | Devices | `record/devices.private.json` | Observed and inferred. `carrier` is decided |
 | Photographs and recordings | `record/assets.private.json` | Observed and inferred |
 | Trails | `record/trails.private.json` | Observed |
+| Doubts | `record/doubts.private.json` | Inferred. A person settles one in the story file |
 | Words | The transcript cache, one file for each recording and recogniser | Inferred |
 | Choices and corrections | `story.private.json` | Decided |
 | Open conflicts | `lost` in the story file | Waits for a person |
@@ -94,3 +95,21 @@ Reserved, and empty for a trip made from photographs alone. A phone records one 
 | `device` | The `id` of the phone |
 | `fields` | `["time", "latitude", "longitude", "accuracy", "altitude", "speed", "motion"]` |
 | `points` | One list for each fix, in order of time, with its values in the order of `fields`. `time` is ISO 8601 with a zone offset. `accuracy` and `altitude` are in metres and `speed` in metres a second. `motion` is the state the phone reports, such as `walking` |
+
+## `doubts`
+
+What the build is unsure of, in the order a person is asked about it. The list goes by day, and within a day by the kinds below in their order. Among doubts of one kind, the stop with more photographs in print and the photograph the model was less sure of come first. Every build writes the list again. An answer goes into the story file, so the next build lists one doubt fewer.
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `unnamed`, a stop printed without a name. `upright`, a printed photograph that the model would turn another way, though not surely enough to turn it. A rotation in the story file settles it. `rival`, a proposed name with another landmark within 150 m. `town`, a stop that prints the name of the settlement around it because no landmark lies within 150 m. `proposed`, any other name the build proposed |
+| `day` | The date of the day, which runs from 03:00 to 03:00, or `undated` |
+| `asked` | Whether the selection board asks it. Each day asks at most three |
+| `printed` | How many photographs of the stop are in print, or how many times the photograph is |
+| `settle` | The key of the story file that settles it: `places` for a stop, `rotate` for a photograph |
+| `order`, `name`, `start`, `end`, `centre` | For a stop: its number on the day page, the name it prints, its first and last time, and its position |
+| `proposals` | For a stop: up to three names near it, the likeliest first. Each has its `name`, its distance in `metres`, its `kind` (`landmark` or `settlement`), whether it is `close` enough to print, and under `also` the other names its place file lists |
+| `photographs` | For a stop: up to three of its printed photographs |
+| `photograph`, `angle`, `suggested`, `confidence` | For a photograph: which one it is, the angle it is turned by now, the angle the model would turn it by, both counter-clockwise in degrees, and how sure the model was of its suggestion, from 0 to 1 |
+
+A photograph is named by its number, which is its place in `assets`, counted from 1.

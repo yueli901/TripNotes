@@ -75,6 +75,7 @@ def propose(point, entries, count=3):
         distance, name = found[:2]
         if name not in [n["name"] for n in names]:
             names.append(dict(name=name, metres=distance, close=found in spot + town,
+                              kind="settlement" if found[2] == "P" else "landmark",
                               also=sorted({a for n in near if n[1] == name for a in n[3].split(",") if a and a != name})))
     return names[:count]
 

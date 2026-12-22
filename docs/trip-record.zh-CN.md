@@ -20,6 +20,7 @@
 | 设备 | `record/devices.private.json` | 观测值和推断值，`carrier` 是人的决定 |
 | 照片和录音 | `record/assets.private.json` | 观测值和推断值 |
 | 轨迹 | `record/trails.private.json` | 观测值 |
+| 疑问 | `record/doubts.private.json` | 推断值，人在故事文件里作答 |
 | 文字 | 转写缓存，每段录音、每个识别模型各一个文件 | 推断值 |
 | 选择和更正 | `story.private.json` | 人的决定 |
 | 待处理的冲突 | 故事文件里的 `lost` | 等人处理 |
@@ -94,3 +95,21 @@
 | `device` | 手机的 `id` |
 | `fields` | `["time", "latitude", "longitude", "accuracy", "altitude", "speed", "motion"]` |
 | `points` | 每个定位点一个列表，按时间先后排列，各值的顺序与 `fields` 相同。`time` 为带时区偏移的 ISO 8601 时间。`accuracy` 和 `altitude` 以米为单位，`speed` 以米每秒为单位。`motion` 是手机报告的运动状态，比如 `walking` |
+
+## `doubts`
+
+成书时没有把握的地方，按问人的顺序排列。先按日期，同一天里按下表 `kind` 所列的顺序。同一类里，入册照片多的停留点在前，模型把握小的照片在前。每次成书都重新写出这份清单。回答写进故事文件，下一次成书就少一个疑问。
+
+| 字段 | 含义 |
+| --- | --- |
+| `kind` | `unnamed`，印出来没有名字的停留点。`upright`，模型想转、但把握不够因而没有转的入册照片。故事文件里有了它的旋转，就不再问。`rival`，150 米内还有另一处地标的候选地名。`town`，150 米内没有地标，因而印了周围城镇名字的停留点。`proposed`，其他由程序提出的地名 |
+| `day` | 所属的日子，从凌晨三点算到次日凌晨三点。没有时间的照片是 `undated` |
+| `asked` | 选片底稿是否提问。每天最多问三个 |
+| `printed` | 停留点有几张照片入册，或这张照片印了几次 |
+| `settle` | 回答写进故事文件的哪一项：停留点是 `places`，照片是 `rotate` |
+| `order`、`name`、`start`、`end`、`centre` | 用于停留点：在日程页上的序号、印出的名字、最早和最晚的时间、位置 |
+| `proposals` | 用于停留点：附近最多三个地名，最可能的在前。每个有 `name`、以米计的距离 `metres`、种类 `kind`（`landmark` 地标或 `settlement` 城镇）、是否近到可以印出的 `close`，以及地名文件列出的别名 `also` |
+| `photographs` | 用于停留点：最多三张入册照片 |
+| `photograph`、`angle`、`suggested`、`confidence` | 用于照片：哪一张、现在逆时针转了多少度、模型建议逆时针转多少度、模型对这个建议有多大把握（0 到 1） |
+
+照片用编号表示，编号就是它在 `assets` 里的位置，从 1 数起。

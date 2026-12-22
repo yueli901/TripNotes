@@ -204,6 +204,11 @@ class Opening(unittest.TestCase):
                 self.assertEqual(report["stops"], dict(stops=5, days_opened=2, trip_opened=True,
                                                        names=dict(person=4, proposed=0, unnamed=1),
                                                        photos_by_position=7, photos_by_time=14))
+                self.assertEqual(report["doubts"], dict(found=1, asked=1, kinds=dict(unnamed=1)))
+                doubts = json.loads((base / "out" / "record" / "doubts.private.json").read_text(encoding="utf8"))
+                self.assertEqual([(d["kind"], d["day"], d["order"], d["asked"]) for d in doubts],
+                                 [("unnamed", "2025-02-10", 3, True)])
+                self.assertIn("书里这一站只印了时间", (base / "out" / "review.html").read_text(encoding="utf8"))
                 pdf = pdfio.open_pdf(base / "out" / "album.pdf")
                 try:
                     printed = ["".join(pdfio.text(pdf[i]).split()) for i in range(len(pdf))]
@@ -223,6 +228,7 @@ class Opening(unittest.TestCase):
                     main()
                 plain = json.loads((base / "plain" / "review.private.json").read_text())
                 self.assertEqual((plain["errors"], plain["pages"]), ([], report["pages"] - 6))
+                self.assertEqual(plain["doubts"], dict(found=0, asked=0, kinds={}))
 
 
 if __name__ == "__main__":

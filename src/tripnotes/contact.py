@@ -1,4 +1,6 @@
-"""Offline selection board. Edits are saved as a new private story, never applied to originals."""
+"""Offline selection board. Edits are saved as a new private story, never applied to originals.
+
+The board opens with the questions of each day. A person settles one, or skips it."""
 import json
 from html import escape
 from base64 import b64encode
@@ -7,7 +9,46 @@ from PIL import Image
 from .clock import ESTIMATED
 
 
-def board(rows,folder,out,story):
+WHY=dict(unnamed="书里这一站只印了时间，没有名字，因为附近没有足够近的地名。",
+         rival="印的是「{name}」，可另一处地标也在 150 米以内。",
+         town="印的是周围城镇的名字「{name}」，150 米内没有地标。",
+         proposed="印的是程序找到的「{name}」，还没有人确认。",
+         upright="模型觉得这张照片也许该逆时针转 {suggested}°，可把握只有 {confidence:.0%}，所以没有转。")
+
+
+def thumb(folder,n,edge=320):
+    with Image.open(folder/f"{n:04d}.jpg") as im:
+        im.draft("RGB",(edge,edge))
+        im.thumbnail((edge,edge))
+        buf=io.BytesIO()
+        im.save(buf,format="JPEG",quality=82)
+    return b64encode(buf.getvalue()).decode()
+
+
+def date(day):
+    return f"{int(day[5:7])}月{int(day[8:10])}日" if day[:4].isdigit() else "无日期"
+
+
+def question(i,q,folder):
+    shots="".join(f'<img alt="{n}" src="data:image/jpeg;base64,{thumb(folder,n,240)}">'
+                  for n in ([q["photograph"]] if q["kind"]=="upright" else q["photographs"]))
+    why=escape(WHY[q["kind"]].format(**q))
+    if q["kind"]=="upright":
+        return (f'<article data-n="{q["photograph"]}" data-angle="{q["angle"]}" data-suggested="{q["suggested"]}"><div class="shots">{shots}</div><div>'
+                f'<b>{date(q["day"])} · #{q["photograph"]:03}</b><p>{why}</p>'
+                '<button data-act="right">方向没错</button><button data-act="turn">按建议转</button><button data-act="left">左转</button>'
+                '<button data-act="skip">跳过</button><em></em></div></article>')
+    near="、".join(f'{escape(p["name"])}（{round(p["metres"])} 米）' for p in q["proposals"])
+    options="".join(f'<option value="{escape(p["name"])}">' for p in q["proposals"])
+    lat,lon=q["centre"]
+    return (f'<article data-lat="{lat}" data-lon="{lon}"><div class="shots">{shots}</div><div>'
+            f'<b>{date(q["day"])} · 第 {q["order"]} 站 · {q["start"][11:16]} 至 {q["end"][11:16]} · 入册 {q["printed"]} 张</b>'
+            f'<p>{why}</p>'+(f'<p>附近的地名：{near}</p>' if near else '')+
+            f'<input value="{escape(q["name"])}" list="near{i}" placeholder="这一站的名字"><datalist id="near{i}">{options}</datalist>'
+            '<button data-act="name">用这个名字</button><button data-act="skip">跳过</button><em></em></div></article>')
+
+
+def board(rows,folder,out,story,asked=()):
     data=json.dumps(story,ensure_ascii=True).replace("<",r"\u003c")
     names={r["name"]:r["number"] for r in rows}
     tiles=[]
@@ -15,15 +56,9 @@ def board(rows,folder,out,story):
         if "error" in row:
             continue
         n=row["number"]
-        thumbnail=folder/f"{n:04d}.jpg"
-        if not thumbnail.exists():
+        if not (folder/f"{n:04d}.jpg").exists():
             continue
-        with Image.open(thumbnail) as im:
-            im.draft("RGB",(320,320))
-            im.thumbnail((320,320))
-            buf=io.BytesIO()
-            im.save(buf,format="JPEG",quality=82)
-        src=b64encode(buf.getvalue()).decode()
+        src=thumb(folder,n)
         rotation=row.get("rotation",{})
         angle=rotation.get("ccw",0)
         status="入册"
@@ -43,7 +78,8 @@ def board(rows,folder,out,story):
           <img alt="{n}" src="data:image/jpeg;base64,{src}">
           <figcaption>#{n:03}　场景 {row.get("scene","—")}　{escape((row["time"] or "")[5:16].replace("T"," "))}</figcaption>
           <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button></div><em></em></figure>''')
-    (out/"review.html").write_text(HEAD+"".join(tiles)+"</main><script>const story="+data+";"+SCRIPT,encoding="utf8")
+    questions=(QUESTIONS+"".join(question(i,q,folder) for i,q in enumerate(asked))+"</section>") if asked else ""
+    (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main><script>const story="+data+";"+SCRIPT,encoding="utf8")
 
 
 HEAD="""<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -53,8 +89,12 @@ body{margin:0;background:#faf8f3;color:#292724;font:15px Georgia,serif}header{pa
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px;padding:18px}
 button{font-size:14px;background:#fbf7ee;color:#523a24;border:1px solid #baa996;padding:6px 10px;cursor:pointer}button:hover{background:#fcdfbc}
 figure{margin:0}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220px;object-fit:contain}
-em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}</style>
-<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。</header><main>"""
+em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
+#questions{padding:6px 18px 0}#questions h2{font-weight:normal;color:#83371e}#questions article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;border-top:1px solid #c9b9a3;padding:14px 0}
+#questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
+@media(max-width:700px){#questions article{display:block}}</style>
+<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。</header>"""
+QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。</p>"""
 SCRIPT="""
 let keep=new Set(story.keep||[]);
 story.omit=story.omit||{};
@@ -86,6 +126,24 @@ document.querySelector("main").onclick=e=>{
    }
  }
  msg.textContent='下次生成 · '+op;
+};
+const asked=document.getElementById("questions");
+if(asked)asked.onclick=e=>{
+ if(e.target.tagName!=="BUTTON")return;
+ const q=e.target.closest("article"),msg=q.querySelector("em"),op=e.target.dataset.act;
+ if(op==="skip"){q.hidden=true;return;}
+ if(op==="name"){
+   const name=q.querySelector("input").value.trim(),lat=Number(q.dataset.lat),lon=Number(q.dataset.lon);
+   if(!name){msg.textContent="请先写一个名字";return;}
+   story.places=(story.places||[]).filter(p=>!(p[1]===lat&&p[2]===lon));
+   story.places.push([name,lat,lon]);
+   msg.textContent="下次生成 · "+name;return;
+ }
+ const n=Number(q.dataset.n),angle=Number(q.dataset.angle);
+ story.rotate[n]=op==="right"?angle:op==="turn"?Number(q.dataset.suggested):((story.rotate[n]??angle)+90)%360;
+ const extra=story.rotate[n]-angle;
+ q.querySelector("img").style.transform='rotate('+(-extra)+'deg) scale('+(extra%180 ? .68 : 1)+')';
+ msg.textContent=op==="right"?"方向没错":'逆时针 '+story.rotate[n]+'°';
 };
 document.getElementById('save').onclick=()=>{
  story.keep=[...keep];const a=document.createElement('a');
