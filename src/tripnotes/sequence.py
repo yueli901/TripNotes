@@ -147,12 +147,16 @@ def recall_hours(text):
 def recollect(pages,tracks,reserved=(),whole=None,told=None):
     """Pair what is told afterwards with the photographs it is about.
 
-    An excerpt whose stop is known goes to a page of that stop: beside a photograph that shows its
-    topic, and the best one that names the stop on the first page left free. One that is off the
-    thread of its day stays in the diary. Without stops, the topic alone decides, within the day.
+    An excerpt whose stop is known goes beside a photograph that shows its topic: on a page of that
+    stop, else on a page at no stop on the way to or from it. The first one that names a stop is the
+    arrival there: it stands on the first such page that shows what the name says or what the excerpt
+    speaks of, else on the first page of the stop left free. The others that name the stop choose
+    next, then the rest. What follows the name of the day's last stop goes only to pages after that
+    stop. An excerpt that is off the thread of its day stays in the diary. Without stops, the topic
+    alone decides, within the day.
     """
     from .insight import TOPICS
-    from .mentions import halt,mark
+    from .mentions import gaps,halt,mark,turns
     from .passages import passages
     told=told or {}
     available=[p for p in pages if not p["quotes"] and any(r.get("topics") for r in p["photos"])]
@@ -165,31 +169,66 @@ def recollect(pages,tracks,reserved=(),whole=None,told=None):
             printed.add(q["text"])
             used.update((q["track"],k) for k in range(q["first"],q["stop"]))
     seen=set()
-    openers={}
+    taken,openers={},{}
+    between=gaps(pages) if told else {}
+    dull={"portrait","street","view","night","sky","paper","screen","road","store","hotel"}
 
     def free(stop):
         return [p for p in pages if p["kind"]=="photos" and not p["quotes"] and halt(p)==stop]
-    for q in sorted(passages(tracks,whole),key=lambda item:-item["score"]):
-        if (q["text"] in printed or any((q["track"],k) in used for k in range(q["first"],q["stop"]))
-                or re.search("明天|上次|前天|上周|去年|工作|开会|银行卡|手机号码|尿酸|血压|身体|生病|医院|地址|身份证|护照",q["text"])):
-            continue
-        topics=[k for k,(_,pattern) in TOPICS.items() if re.search(pattern,q["text"]) and
-                k not in {"portrait","street","view","night","sky","paper","screen","road","store","hotel"}]
-        actionable=[k for k in topics if re.search(TOPICS[k][1],q["text"][:50])]
-        known=mark(told,q) if told else None
-        if known and known["named"] and known["stop"] not in openers:
-            openers[known["stop"]]=q
-            printed.add(q["text"])
-            continue
-        if known:
-            mine=free(known["stop"]) if known["stop"] is not None else []
-            shown=[(r["topics"][kind],-i,r["number"],kind) for i,p in enumerate(mine) for r in p["photos"]
+
+    def beside(stop,later=False):
+        return [p for n,p in enumerate(pages) if not p["quotes"] and stop in between.get(n,())[:1 if later else 2]]
+
+    def shows(groups,kinds,spent=()):
+        # The words for a dish and for a table are much the same, so a picture of either answers to both.
+        plate={"food","dining"}
+        for group in groups:
+            found=[(r["topics"][kind],-i,r["number"],kind,p) for i,p in enumerate(group) for r in p["photos"]
                    for kind in [next(iter(r.get("topics",{})),None)]
-                   if kind in actionable and (known["stop"],kind) not in seen and r["topics"][kind]>=.235]
-            if shown:
-                _,i,n,kind=max(shown)
-                mine[-i]["quotes"].append(dict(q,anchor=n,topic=kind,association="place",place=known["stop"],named=known["named"]))
-                seen.add((known["stop"],kind))
+                   if (kind in kinds or (kind in plate and plate&set(kinds))) and kind not in spent and r["topics"][kind]>=.235]
+            if found:
+                return found
+        return []
+
+    def skipped(q):
+        return (q["text"] in printed or any((q["track"],k) in used for k in range(q["first"],q["stop"]))
+                or re.search("明天|上次|前天|上周|去年|工作|开会|银行卡|手机号码|尿酸|血压|身体|生病|医院|地址|身份证|护照",q["text"]))
+    offered=[(q,mark(told,q) if told else None) for q in passages(tracks,whole,turns(told,tracks,whole))]
+    arrival={}
+    for q,known in sorted(offered,key=lambda item:item[0]["time"]):
+        if known and known["named"] and not skipped(q):
+            arrival.setdefault(known["stop"],q)
+
+    def rank(item):
+        q,known=item
+        named=bool(known and known["named"])
+        return (0 if named and arrival.get(known["stop"]) is q else 1 if named else 2,-q["score"])
+    for q,known in sorted(offered,key=rank):
+        if skipped(q):
+            continue
+        topics=[k for k,(_,pattern) in TOPICS.items() if re.search(pattern,q["text"]) and k not in dull]
+        actionable=[k for k in topics if re.search(TOPICS[k][1],q["text"][:50])]
+        if known:
+            at,tail=(known["stop"],False) if known["stop"] is not None else (known.get("after"),True)
+            if at is None:
+                continue
+            groups=[beside(at,True)] if tail else [free(at),beside(at)]
+            called=[k for k,(_,pattern) in TOPICS.items() if k not in dull and re.search(pattern,known.get("name",""))]
+            if arrival.get(at) is q:
+                printed.add(q["text"])
+                found=shows(groups,called) or shows(groups,actionable)
+                if found:
+                    _,_,n,kind,page=max(found,key=lambda c:(c[1],c[0]))
+                    page["quotes"].append(dict(q,anchor=n,topic=kind,association="place",place=at,named=True))
+                else:
+                    openers[at]=q
+                continue
+            found=shows(groups,actionable+called,taken.get((at,tail),()))
+            if found:
+                _,_,n,kind,page=max(found,key=lambda c:c[:3])
+                page["quotes"].append(dict(q,anchor=n,topic=kind,association="place",place=at,named=known["named"],
+                                           **(dict(after=True) if tail else {})))
+                taken.setdefault((at,tail),set()).add(kind)
                 printed.add(q["text"])
             continue
         if not topics or "昨天" in q["text"][12:] or ("昨天" in q["text"] and "今天" in q["text"]):

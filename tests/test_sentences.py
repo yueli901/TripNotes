@@ -40,6 +40,17 @@ class Sentences(unittest.TestCase):
         whole = [(q["first"], q["stop"], q["text"][-7:]) for q in passages(tracks, {1: ends(rows(), Engine())})]
         self.assertEqual(whole, [(0, 2, "味道真的非常好"), (2, 7, "得两条腿都酸了")])
         self.assertEqual(list(passages(tracks, {1: set()})), [])
+        self.assertEqual([(q["first"], q["stop"]) for q in passages(tracks, turns={(1, 2)})], [(0, 2), (2, 6), (6, 7)])
+
+    def test_a_short_sentence_that_moves_on_is_kept_and_a_start_cut_off_at_the_end_is_not(self):
+        def track(*texts, pause=()):
+            starts = [5 * k + 6 * sum(p <= k for p in pause) for k in range(len(texts))]
+            return [dict(id=1, start=datetime(2026, 6, 3, 21), rows=[dict(start=s, end=s + 5, text=t) for s, t in zip(starts, texts)])]
+        moved = track(SPOKEN[3], "然后我们坐缆车下山去了旧城的露天市场", "那里卖什么的都有", SPOKEN[5], pause=[3])
+        self.assertEqual([(q["first"], q["stop"]) for q in passages(moved, {1: {0, 1, 3}})], [(0, 2)])
+        self.assertEqual([(q["first"], q["stop"]) for q in passages(moved, {1: {0, 1, 3}}, {(1, 1)})], [(0, 1), (1, 2)])
+        self.assertEqual([(q["first"], q["stop"]) for q in passages(track(SPOKEN[3], SPOKEN[5], "后来我"), {1: {0, 1, 2}})], [(0, 2)])
+        self.assertEqual([(q["first"], q["stop"]) for q in passages(track(SPOKEN[3], SPOKEN[5], "真的很好"), {1: {0, 1, 2}})], [(0, 3)])
 
     def test_a_quiet_voice_that_is_transcribed_well_may_be_printed(self):
         quiet = [dict(r, no_speech=.97, logp=-.09, confidence=.96) for r in rows()]

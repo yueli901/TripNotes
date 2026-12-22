@@ -164,11 +164,14 @@ def text_for(rows):
     return TO_SIMPLIFIED.convert(re.sub(r"\s+", " ", s).strip())
 
 
-def passages(tracks, whole=None):
+def passages(tracks, whole=None, turns=()):
     """Stretches of speech fit to print beside photographs.
 
     With whole, the rows of each track after which a sentence ends, a stretch begins where a sentence
-    begins and ends where one ends. Speech that offers no such stretch is left to the diary.
+    begins and ends where one ends. Speech that offers no such stretch is left to the diary. A stretch
+    also ends before a row in turns, given as (track, row), and one that begins at such a row may be a
+    single short sentence. Fewer than four letters at the end of a recording are a start that was cut
+    off, and are left out.
     """
     freq = Counter(re.sub(r"\W", "", r["text"]) for track in tracks for r in track["rows"])
     for track in tracks:
@@ -188,7 +191,8 @@ def passages(tracks, whole=None):
                 key = re.sub(r"\W", "", row["text"])
                 if (not readable(row) or (len(key) > 8 and freq[key] >= 5)
                         or (j > i and (row["start"] - rows[j-1]["end"] > 5
-                                      or row["start"] < rows[j-1]["start"]))):
+                                      or row["start"] < rows[j-1]["start"]
+                                      or (track["id"], j) in turns))):
                     break
                 longer = text_for(rows[i:j+1])
                 if len(longer) > 165 or row["end"]-rows[i]["start"] > 50:
@@ -198,8 +202,14 @@ def passages(tracks, whole=None):
                 if len(text) >= 74 and (text[-1] in "。！？.!?" or (j - 1 in closed if closed is not None else len(text) >= 106)):
                     break
             if closed is not None and j > i and j - 1 not in closed:
-                j = next((e for e in range(j - 1, i, -1) if e - 1 in closed and len(text_for(rows[i:e])) >= 40), i)
+                least = 10 if (track["id"], i) in turns else 40
+                j = next((e for e in range(j - 1, i, -1) if e - 1 in closed and len(text_for(rows[i:e])) >= least), i)
                 text = text_for(rows[i:j])
+            if closed is not None and j == len(rows):
+                cut = next((e for e in range(j - 1, i, -1) if e - 1 in closed), i)
+                if cut > i and len(re.findall(r"[\u3400-\u9fffA-Za-z]", text_for(rows[cut:j]))) < 4:
+                    j = cut
+                    text = text_for(rows[i:j])
             han = re.findall(r"[\u3400-\u9fff]", text)
             if len(han) >= 10 and len(set(han)) >= min(18, len(han)*.55) and not NOISE.search(text):
                 start = rows[i]["start"]
@@ -221,8 +231,9 @@ def assign(pages, tracks, minutes, reserved=(), whole=None, told=None):
     another stop is never set beside them."""
     if not pages:
         return []
-    from .mentions import halt, mark
-    items = [q for q in passages(tracks, whole) if not any((q["track"],i) in reserved for i in range(q["first"],q["stop"]))]
+    from .mentions import halt, mark, turns
+    items = [q for q in passages(tracks, whole, turns(told or {}, tracks, whole))
+             if not any((q["track"],i) in reserved for i in range(q["first"],q["stop"]))]
     known = [mark(told, q) if told else None for q in items]
     used, printed = set(), set()
     for page in pages:

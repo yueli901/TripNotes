@@ -6,7 +6,9 @@ of the telling. What is said after a name on the thread belongs to that stop unt
 named. A name off the thread is a look back or a comparison: it speaks for its own sentence, and what
 follows is left open until the thread is picked up again. Nothing is assumed across a stop that is
 never named: where the stop after this one stays unnamed, only the sentences that name this one count.
-Words spoken while a stop was being photographed are left to the clock.
+What follows the name of the day's last stop may tell of that stop or of the evening after it, so it
+counts for neither and is only known to come after. Words spoken while a stop was being photographed
+are left to the clock.
 """
 from bisect import bisect_right
 from datetime import datetime, timedelta
@@ -79,8 +81,10 @@ def thread(found):
 def follow(days, tracks, stops, said=None):
     """What the spoken rows tell of, and the evidence for each day.
 
-    A row maps to dict(stop=index, named=whether the row names it). A stop of None means the day has a
-    thread and this row is off it. A row that is missing was spoken at a stop, or on a day without a thread.
+    A row maps to dict(stop=index, named=whether the row names it), with the name as it was spoken when
+    it does. A stop of None means the day has a thread and this row is off it, and after=index marks a
+    row that follows the name of the day's last stop. A row that is missing was spoken at a stop, or on a
+    day without a thread.
     """
     by_id = {t["id"]: t for t in tracks}
     told, evidence = {}, []
@@ -92,25 +96,25 @@ def follow(days, tracks, stops, said=None):
         found = hear([by_id[t]["rows"][k] for t, k in keys], [spoken(stops[i], said or {}) for i in mine])
         path = thread(found)
         ahead = [c for c in path if c is not None]
-        labels, current, sure, at, passed = {}, None, False, 0, 0
+        labels, current, sure, last, at, passed = {}, None, False, False, 0, 0
         for n, key in enumerate(keys):
             named = None
             while at < len(found) and found[at][0] == n:
                 c = path[at]
                 if c is None:
-                    sure = False
+                    sure = last = False
                     c = min(found[at][2], key=lambda k: abs(k - (current or 0)))
                 else:
                     passed += 1
                     current = c
                     onward = next((k for k in ahead[passed:] if k != c), None)
-                    sure = c == len(mine) - 1 if onward is None else onward == c + 1
-                named = c if named is None else named
+                    sure, last = onward == c + 1, onward is None and c == len(mine) - 1
+                named = (c, found[at][1]) if named is None else named
                 at += 1
             if named is not None:
-                labels[key] = dict(stop=mine[named], named=True)
+                labels[key] = dict(stop=mine[named[0]], named=True, name=named[1])
             elif ahead:
-                labels[key] = dict(stop=mine[current] if sure else None, named=False)
+                labels[key] = dict(stop=mine[current] if sure else None, named=False, **(dict(after=mine[current]) if last else {}))
         spans = [(datetime.fromisoformat(stops[i]["start"]) - LIVE, datetime.fromisoformat(stops[i]["end"]) + LIVE) for i in mine]
         for track, k in keys:
             t = by_id[track]
@@ -137,3 +141,38 @@ def halt(page):
     """The stop most photographs of a page belong to."""
     marks = [r["stop"] for r in page["photos"] if r.get("stop") is not None]
     return max(sorted(set(marks)), key=marks.count) if marks else None
+
+
+def gaps(pages):
+    """For each photo page at no stop, by its place in the book: the stop before it and the stop after
+    it on its day."""
+    out = {}
+    for side, order in enumerate((range(len(pages)), range(len(pages) - 1, -1, -1))):
+        latest = {}
+        for n in order:
+            if pages[n]["kind"] == "photos":
+                at = halt(pages[n])
+                if at is None:
+                    out.setdefault(n, [None, None])[side] = latest.get(pages[n]["day"])
+                else:
+                    latest[pages[n]["day"]] = at
+    return out
+
+
+def turns(told, tracks, whole=None):
+    """Rows before which an excerpt ends: each begins a sentence that names another stop than the one
+    the recording named last. whole gives the rows of each track after which a sentence ends."""
+    out = set()
+    for t in tracks:
+        closed = whole.get(t["id"], set()) if whole is not None else None
+        last = None
+        for k in range(len(t["rows"])):
+            now = told.get((t["id"], k))
+            if now and now["named"]:
+                first = k
+                while closed is not None and first and first - 1 not in closed:
+                    first -= 1
+                if now["stop"] != last:
+                    out.add((t["id"], first))
+                last = now["stop"]
+    return out

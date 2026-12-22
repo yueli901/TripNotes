@@ -13,7 +13,8 @@ import wave
 from PIL import Image
 from tripnotes import voice
 from tripnotes.book import main
-from tripnotes.mentions import follow, halt, hear, mark, plain, spoken, thread
+from tripnotes.mentions import follow, gaps, halt, hear, mark, plain, spoken, thread, turns
+from tripnotes.sequence import recollect
 
 QUAY, CAPE = [38.7, -9.15], [38.78, -9.5]
 DAY = "2025-02-09"
@@ -66,8 +67,10 @@ class Telling(unittest.TestCase):
         told, evidence = self.told(self.stops, track(1, TOLD, "21:00"))
         self.assertEqual([(told[(1, k)]["stop"], told[(1, k)]["named"]) for k in range(10)],
                          [(0, True), (0, False), (1, True), (1, False), (0, True), (None, False),
-                          (1, True), (1, False), (2, True), (2, False)])
-        self.assertEqual((evidence[0]["rows"], evidence[0]["told"], evidence[0]["silent"]), (10, 9, []))
+                          (1, True), (1, False), (2, True), (None, False)])
+        self.assertEqual((evidence[0]["rows"], evidence[0]["told"], evidence[0]["silent"]), (10, 8, []))
+        self.assertEqual((told[(1, 2)], told[(1, 4)]), (dict(stop=1, named=True, name="cabo claro"),
+                                                        dict(stop=0, named=True, name="老码头")))
         self.assertEqual([(n["row"], n["name"], n["stop"]) for n in evidence[0]["names"]],
                          [(0, "老码头", 0), (2, "cabo claro", 1), (4, "老码头", None), (6, "cabo claro", 1), (8, "灯塔村", 2)])
 
@@ -80,10 +83,36 @@ class Telling(unittest.TestCase):
         self.assertEqual(told[(1, 9)]["stop"], None)
         named = self.stops[:2] + [stop("Vila do Farol", "15:00", "15:30")]
         told, evidence = self.told(named, track(1, TOLD, "21:00"), said={"Vila do Farol": ["灯塔村"]})
-        self.assertEqual((told[(1, 9)], evidence[0]["silent"]), (dict(stop=2, named=False), []))
+        self.assertEqual((told[(1, 8)], evidence[0]["silent"]), (dict(stop=2, named=True, name="灯塔村"), []))
         skipped = [self.stops[0], stop("", "12:00", "12:30"), self.stops[2]]
         told, _ = self.told(skipped, track(1, TOLD, "21:00"))
-        self.assertEqual([told[(1, k)]["stop"] for k in range(10)], [0, None, None, None, 0, None, None, None, 2, 2])
+        self.assertEqual([told[(1, k)]["stop"] for k in range(10)], [0, None, None, None, 0, None, None, None, 2, None])
+
+    def test_what_follows_the_name_of_the_last_stop_is_only_known_to_come_after(self):
+        told, evidence = self.told(self.stops, track(1, TOLD + ["晚上回去吃了一锅海鲜饭"], "21:00"))
+        self.assertEqual([told[(1, k)] for k in (7, 9, 10)],
+                         [dict(stop=1, named=False), dict(stop=None, named=False, after=2), dict(stop=None, named=False, after=2)])
+        self.assertEqual(evidence[0]["told"], 8)
+        early = self.stops[:2] + [stop("", "15:00", "15:30")]
+        told, _ = self.told(early, track(1, TOLD[:4], "21:00"))
+        self.assertEqual(told[(1, 3)], dict(stop=None, named=False))
+
+    def test_an_excerpt_ends_where_the_telling_moves_on_to_another_stop(self):
+        recap = track(1, TOLD, "21:00")
+        told, _ = self.told(self.stops, recap)
+        self.assertEqual(turns(told, [recap]), {(1, 0), (1, 2), (1, 4), (1, 6), (1, 8)})
+        self.assertEqual(turns(told, [recap], {1: {1, 4, 7}}), {(1, 0), (1, 2), (1, 5), (1, 8)})
+        self.assertEqual(turns({}, [recap]), set())
+        again = track(1, TOLD[:4] + ["回到Cabo Claro那段路", "路边全是野花"], "21:00")
+        told, _ = self.told(self.stops[:2] + [stop("", "15:00", "15:30")], again)
+        self.assertEqual(([told[(1, k)]["stop"] for k in range(6)], turns(told, [again])), ([0, 0, 1, None, 1, None], {(1, 0), (1, 2)}))
+
+    def test_a_page_at_no_stop_lies_between_the_stops_of_its_day(self):
+        def page(day, at=None):
+            return dict(kind="photos", day=day, photos=[dict() if at is None else dict(stop=at)])
+        pages = [page("a"), page("a", 0), page("a"), dict(kind="voices", day="a", photos=[]), page("a", 1), page("a"),
+                 page("b"), page("b", 2)]
+        self.assertEqual(gaps(pages), {0: [None, 0], 2: [0, 1], 5: [1, None], 6: [None, 2]})
 
     def test_words_spoken_at_a_stop_are_left_to_the_clock_and_a_day_without_names_has_no_thread(self):
         live = track(2, ["这里比老码头高多了", "风真大"], "12:10")
@@ -101,6 +130,54 @@ class Telling(unittest.TestCase):
         self.assertIsNone(mark(told, dict(track=1, first=5, stop=7)))
         self.assertEqual(halt(dict(photos=[dict(stop=2), dict(stop=1), dict(stop=2), dict()])), 2)
         self.assertIsNone(halt(dict(photos=[dict()])))
+
+
+class Placing(unittest.TestCase):
+    def pages(self):
+        shown = [(0, "coast"), (0, "square"), (None, "food"), (1, "church"), (None, "fish")]
+        return [dict(kind="photos", day=DAY, quotes=[], photos=[dict(number=n, topics={topic: .3}, **({} if at is None else dict(stop=at)))])
+                for n, (at, topic) in enumerate(shown)]
+
+    def recap(self, *texts):
+        return dict(id=1, start=datetime.fromisoformat(f"{DAY}T21:00:00"),
+                    rows=[dict(start=k * 20.0, end=k * 20.0 + 8, text=t) for k, t in enumerate(texts)])
+
+    def placed(self, pages):
+        return [[(q["first"], q["topic"], q["place"], q.get("after", False)) for q in p["quotes"]] for p in pages]
+
+    def test_an_excerpt_stands_beside_what_it_tells_of_at_its_stop_or_on_the_way(self):
+        recap = self.recap("上午我们先到了老广场那里有很多鸽子飞来飞去。", "后来在路边的小餐馆坐下来慢慢喝了一碗很香的炖菜汤。",
+                           "下午爬到山顶看见钟楼的时候太阳已经快要落下去了。", "晚上那一锅海鲜饭里的虾和螃蟹都非常新鲜。",
+                           "回去的路上还在想那家小餐馆的桌子实在是太挤了。")
+        told = {(1, 0): dict(stop=0, named=True, name="老广场"), (1, 1): dict(stop=0, named=False),
+                (1, 2): dict(stop=1, named=True, name="山顶"), (1, 3): dict(stop=None, named=False, after=1),
+                (1, 4): dict(stop=None, named=False, after=1)}
+        pages = self.pages()
+        recollect(pages, [recap], told=told)
+        self.assertEqual(self.placed(pages), [[], [(0, "square", 0, False)], [(1, "food", 0, False)], [(2, "church", 1, False)],
+                                              [(3, "fish", 1, True)]])
+        own = self.pages()
+        own[0]["photos"][0]["topics"] = dict(dining=.3)
+        recollect(own, [recap], told=told)
+        self.assertEqual(self.placed(own)[:3], [[(1, "dining", 0, False)], [(0, "square", 0, False)], []])
+        off = dict(told)
+        off[(1, 1)] = off[(1, 3)] = dict(stop=None, named=False)
+        pages = self.pages()
+        recollect(pages, [recap], told=off)
+        self.assertEqual(self.placed(pages), [[], [(0, "square", 0, False)], [], [(2, "church", 1, False)], []])
+        last = self.pages()[:4]
+        last[3]["photos"][0]["topics"] = dict(fish=.3)
+        recollect(last, [recap], told=told)
+        self.assertEqual(self.placed(last)[3], [(2, None, 1, False)])
+
+    def test_the_first_that_names_a_stop_opens_it_and_the_others_that_name_it_choose_before_the_rest(self):
+        recap = self.recap("我觉得海边的风景特别漂亮今天天气也好。", "上午我们先到了老广场那里有很多鸽子飞来飞去。",
+                           "说起老广场那边的海浪声我到现在还记得。")
+        told = {(1, 0): dict(stop=0, named=False), (1, 1): dict(stop=0, named=True, name="老广场"),
+                (1, 2): dict(stop=0, named=True, name="老广场")}
+        pages = self.pages()
+        recollect(pages, [recap], told=told)
+        self.assertEqual(self.placed(pages)[:2], [[(2, "coast", 0, False)], [(1, "square", 0, False)]])
 
 
 class Build(unittest.TestCase):
@@ -137,7 +214,7 @@ class Build(unittest.TestCase):
                 main()
                 report = json.loads((base / "out" / "review.private.json").read_text())
                 self.assertEqual(report["errors"], [])
-                self.assertEqual(report["mentions"], dict(names=2, on_thread=2, rows=14, rows_told=14, silent_stops=0, excerpts=2))
+                self.assertEqual(report["mentions"], dict(names=2, on_thread=2, rows=14, rows_told=8, silent_stops=0, excerpts=2))
                 pages = json.loads((base / "out" / "book.private.json").read_text())["pages"]
                 placed = [(q["text"][-6:], q["association"], q["named"], q["place"], {r["stop"] for r in p["photos"]})
                           for p in pages for q in p["quotes"]]
