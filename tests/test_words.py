@@ -65,6 +65,19 @@ class Words(unittest.TestCase):
             correct(tracks, dict(fix=[["renamed.m4a", 0.0, "a", "b"]]))
         self.assertEqual(correct(tracks, None), (tracks, None))
 
+    def test_two_recordings_with_one_file_name_are_named_by_their_identifiers(self):
+        # Two phones each name a recording memo.m4a.
+        a = dict(track(heard(), "phone-a/memo.m4a"), id=1, sha="a" * 64)
+        b = dict(track(heard(), "phone-b/memo.m4a"), id=2, sha="b" * 64)
+        with self.assertRaisesRegex(ValueError, "2 recordings are named memo.m4a: a{64}, b{64}. Name one by its SHA-256"):
+            correct([a, b], dict(exclude={"memo.m4a": "not from the trip"}))
+        fixed, report = correct([a, b], dict(exclude={"b" * 64: "not from the trip"}, fix=[["a" * 64, 0.0, "罗西奥", "罗西欧"]]))
+        self.assertEqual([(t["id"], t.get("excluded", False)) for t in fixed], [(1, False), (2, True)])
+        self.assertEqual((fixed[0]["rows"][0]["text"], report["applied"], report["excluded"]), ("我们到了河边的罗西欧广场", 1, ["memo.m4a"]))
+        # The same bytes under two names are one recording, and either name finds it.
+        one = dict(track(heard(), "phone-a/memo.m4a"), copies=[Path("phone-b/memo.m4a"), Path("phone-b/copy.m4a")])
+        self.assertEqual(correct([one], dict(exclude={"memo.m4a": "not from the trip"}))[1]["excluded"], ["memo.m4a"])
+
     def test_another_recogniser_does_not_overwrite_a_transcript(self):
         with tempfile.TemporaryDirectory() as tmp:
             audio, cache = Path(tmp) / "audio", Path(tmp) / "cache"
@@ -119,6 +132,13 @@ class Diary(unittest.TestCase):
             compose(tracks, dict(days={"2026-06-02": dict(passages=[["night.m4a", 4.2, 8], ["night.m4a", 1, 5]])}))
         with self.assertRaises(ValueError):
             compose(tracks, dict(marks=[["回到酒店已经很晚了。", "回到旅馆已经很晚了。"]]))
+        twins = [dict(spoken("phone-a/memo.m4a", datetime(2026, 6, 3, 21), [(0, 3, "今天我们起得很早")]), sha="a" * 64),
+                 dict(spoken("phone-b/memo.m4a", datetime(2026, 6, 3, 22), [(0, 3, "昨天下飞机的时候下着小雨")], 2), sha="b" * 64)]
+        with self.assertRaisesRegex(ValueError, "Name one by its SHA-256"):
+            compose(twins, dict(days={"2026-06-02": dict(passages=[["memo.m4a", 0, 3]])}))
+        days, errors = compose(twins, dict(days={"2026-06-02": dict(passages=[["b" * 64, 0, 3]])}))
+        self.assertEqual((errors, [(d["day"], [e["track"] for e in d["entries"]]) for d in days]),
+                         ([], [("2026-06-02", [2]), ("2026-06-03", [1])]))
         undated = [dict(tracks[0], start=None)]
         self.assertEqual(compose(undated, {})[1], ["no recording time for evening.m4a"])
 

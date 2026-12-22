@@ -15,7 +15,7 @@ from .passages import PUNCT, TO_SIMPLIFIED, letters, marks, place, punctuator, t
 from .press import H, INK, PAPER, RUST, W, length
 from .recap import refer
 from .spacing import spans, tokens, wrap
-from .words import named, names
+from .words import names, recording
 
 NEAR = .051
 DOT = "\u2024"
@@ -99,9 +99,7 @@ def compose(tracks, spec, engine=None, recap=True):
     for d in sorted(listed):
         date.fromisoformat(d)
         for name, a, b in listed[d].get("passages", []):
-            if named(name) not in by_name:
-                raise ValueError("No recording named " + name)
-            t = by_name[named(name)]
+            t = recording(by_name, name)
             picked = [(k, r) for k, r in enumerate(t["rows"])
                       if a - NEAR <= r["start"] <= b + NEAR and letters(r["text"])]
             keys = {(t["id"], k) for k, _ in picked}
@@ -138,7 +136,7 @@ def compose(tracks, spec, engine=None, recap=True):
         e["paragraphs"][k] = e["paragraphs"][k].replace(old, new)
     for d in found.values():
         for e in d:
-            rows = [by_name[named(e["recording"])]["rows"][k] for k in e["rows"]]
+            rows = [next(t for t in tracks if t["id"] == e["track"])["rows"][k] for k in e["rows"]]
             if letters("".join(e["paragraphs"])) != letters(text_for(rows)):
                 errors.append(f'diary words differ from the transcript {e["recording"]} {e["start"]}')
     return [dict(day=d, entries=found[d]) for d in sorted(found)], errors
