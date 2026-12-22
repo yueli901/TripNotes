@@ -41,6 +41,13 @@ class Sentences(unittest.TestCase):
         self.assertEqual(whole, [(0, 2, "味道真的非常好"), (2, 7, "得两条腿都酸了")])
         self.assertEqual(list(passages(tracks, {1: set()})), [])
 
+    def test_a_quiet_voice_that_is_transcribed_well_may_be_printed(self):
+        quiet = [dict(r, no_speech=.97, logp=-.09, confidence=.96) for r in rows()]
+        night = dict(id=1, path=Path("night.m4a"), start=datetime(2026, 6, 3, 23))
+        self.assertEqual([(q["first"], q["stop"]) for q in passages([dict(night, rows=quiet)])], [(0, 4), (4, 7)])
+        unsure = [dict(r, logp=-1.2) for r in quiet]
+        self.assertEqual(list(passages([dict(night, rows=unsure)])), [])
+
 
 if __name__ == "__main__":
     unittest.main()

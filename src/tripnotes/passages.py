@@ -117,9 +117,11 @@ def punctuate(pages, tracks, model=None):
 
 
 def readable(row):
+    # The recogniser's silence figure is left out. It runs high on a quiet voice that is transcribed well,
+    # and the recogniser itself drops a segment only when its words are unsure too.
     t = row["text"].strip()
     return (0 < row["end"] - row["start"] <= 45 and not NOISE.search(t)
-            and row.get("logp", 0) >= -0.96 and row.get("no_speech", 0) < .62
+            and row.get("logp", 0) >= -0.96
             and (row.get("confidence") is None or row["confidence"] >= .48)
             and 0 < len(t) <= 180)
 
