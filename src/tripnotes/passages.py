@@ -162,14 +162,23 @@ def text_for(rows):
     return TO_SIMPLIFIED.convert(re.sub(r"\s+", " ", s).strip())
 
 
-def passages(tracks):
+def passages(tracks, whole=None):
+    """Stretches of speech fit to print beside photographs.
+
+    With whole, the rows of each track after which a sentence ends, a stretch begins where a sentence
+    begins and ends where one ends. Speech that offers no such stretch is left to the diary.
+    """
     freq = Counter(re.sub(r"\W", "", r["text"]) for track in tracks for r in track["rows"])
     for track in tracks:
         rows = track["rows"]
         if not track["start"]:
             continue
+        closed = whole.get(track["id"], set()) if whole is not None else None
         i = 0
         while i < len(rows):
+            if closed is not None and i and i - 1 not in closed:
+                i += 1
+                continue
             j = i
             text = ""
             while j < len(rows):
@@ -184,8 +193,11 @@ def passages(tracks):
                     break
                 text = longer
                 j += 1
-                if len(text) >= 74 and (text[-1] in "。！？.!?" or len(text) >= 106):
+                if len(text) >= 74 and (text[-1] in "。！？.!?" or (j - 1 in closed if closed is not None else len(text) >= 106)):
                     break
+            if closed is not None and j > i and j - 1 not in closed:
+                j = next((e for e in range(j - 1, i, -1) if e - 1 in closed and len(text_for(rows[i:e])) >= 40), i)
+                text = text_for(rows[i:j])
             han = re.findall(r"[\u3400-\u9fff]", text)
             if len(han) >= 10 and len(set(han)) >= min(18, len(han)*.55) and not NOISE.search(text):
                 start = rows[i]["start"]
@@ -202,10 +214,10 @@ def passages(tracks):
             i = max(i+1, j)
 
 
-def assign(pages, tracks, minutes, reserved=()):
+def assign(pages, tracks, minutes, reserved=(), whole=None):
     if not pages:
         return []
-    items = [q for q in passages(tracks) if not any((q["track"],i) in reserved for i in range(q["first"],q["stop"]))]
+    items = [q for q in passages(tracks, whole) if not any((q["track"],i) in reserved for i in range(q["first"],q["stop"]))]
     used, printed = set(), set()
     for page in pages:
         page["quotes"] = []

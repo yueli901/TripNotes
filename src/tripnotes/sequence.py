@@ -144,7 +144,7 @@ def recall_hours(text):
     return range(max(a for a,b in intervals),min(b for a,b in intervals)) if intervals else range(HOUR,HOUR+24)
 
 
-def recollect(pages,tracks,reserved=()):
+def recollect(pages,tracks,reserved=(),whole=None):
     from .insight import TOPICS
     from .passages import passages
     available=[p for p in pages if not p["quotes"] and any(r.get("topics") for r in p["photos"])]
@@ -157,7 +157,7 @@ def recollect(pages,tracks,reserved=()):
             printed.add(q["text"])
             used.update((q["track"],k) for k in range(q["first"],q["stop"]))
     seen=set()
-    for q in sorted(passages(tracks),key=lambda item:-item["score"]):
+    for q in sorted(passages(tracks,whole),key=lambda item:-item["score"]):
         if (q["text"] in printed or any((q["track"],k) in used for k in range(q["first"],q["stop"]))
                 or re.search("明天|上次|前天|上周|去年|工作|开会|银行卡|手机号码|尿酸|血压|身体|生病|医院|地址|身份证|护照",q["text"])):
             continue
@@ -226,7 +226,7 @@ def edited(pages, spec, tracks):
         page["quotes"].sort(key=lambda q:q["time"])
 
 
-def sequence(photos, folder, tracks, story, minutes):
+def sequence(photos, folder, tracks, story, minutes, engine=None):
     index = {r["number"]:r for r in photos if r.get("file") and "error" not in r}
     for repeated, keep in story.get("repeats",{}).items():
         target = index.pop(int(repeated))
@@ -278,9 +278,13 @@ def sequence(photos, folder, tracks, story, minutes):
         else:
             auto.extend(chunk)
         body.extend(chunk)
-    assign(auto,tracks,minutes,curated)
+    whole = None
+    if engine:
+        from .sentences import ends
+        whole = {t["id"]: ends(t["rows"], engine) for t in tracks}
+    assign(auto,tracks,minutes,curated,whole)
     if story.get("match_reflections",True):
-        recollect(auto,tracks,curated)
+        recollect(auto,tracks,curated,whole)
     body = [p for p in body if p["photos"] or p["quotes"]]
     for i,p in enumerate(body):
         p["opener"] = i==0 or body[i-1]["chapter"]!=p["chapter"]

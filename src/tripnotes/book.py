@@ -95,7 +95,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         from .curate import reserve
         cluster(photos)
         reserve(photos,story)
-    pages=sequence(photos,folder,tracks,story,args.minutes)
+    from .passages import punctuator
+    pages=sequence(photos,folder,tracks,story,args.minutes,punctuator(args.punctuation))
     from .itinerary import insert as open_days,survey
     halts,named=survey(photos,story,args.models)
     opened={}
