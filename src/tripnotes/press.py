@@ -43,7 +43,8 @@ def fonts(content):
     global SERIF
     for name,f in (("D","DMSerifDisplay-Regular.ttf"),("I","DMSerifDisplay-Italic.ttf"),("A","Allura-Regular.ttf")):
         pdfmetrics.registerFont(TTFont(name,str(FONTS/f)))
-    f = Font(FONTS/"NotoSerifSC.ttf")
+    # A font saved with the time of the build would make two builds of one book differ.
+    f = Font(FONTS/"NotoSerifSC.ttf",recalcTimestamp=False)
     sub = subset.Subsetter()
     sub.populate(text=content+Path(__file__).read_text(encoding="utf8")+Path(__file__).with_name("museum.py").read_text(encoding="utf8")+"".join(chr(i) for i in range(32,127)))
     sub.subset(f)

@@ -15,7 +15,7 @@ def display_fonts():
     # Bodoni's display cut loses its hairlines below about 24 pt, so small type gets the text cut ("Bs", "Js").
     for name,postfix in [("B",""),("J","-Italic")]:
         for suffix,opsz in (("",64),("s",11)):
-            font=Font(FONTS/("BodoniModa"+postfix+".ttf"))
+            font=Font(FONTS/("BodoniModa"+postfix+".ttf"),recalcTimestamp=False)
             instantiateVariableFont(font,{"opsz":opsz,"wght":460},inplace=True)
             if suffix:
                 # ReportLab maps a second font with an already registered PostScript name onto the first.

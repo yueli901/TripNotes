@@ -411,6 +411,15 @@ class Book(unittest.TestCase):
                     project.run(root,"clean")
                 self.assertTrue(work.is_dir())
 
+    def test_the_fonts_of_a_book_keep_no_build_time(self):
+        from tripnotes import press
+        names=[]
+        for moment in (0,10**9):
+            with patch("fontTools.ttLib.tables._h_e_a_d.timestampNow",return_value=moment):
+                press.fonts("旅行")
+                names.append(press.SERIF)
+        self.assertEqual(names[0],names[1])
+
     def test_orientation_uses_all_four_views(self):
         class Rotated:
             def run(self,_,feeds):
