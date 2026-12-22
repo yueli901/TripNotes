@@ -1,9 +1,11 @@
 """Still frames from video clips, saved as photographs in a roll of their own.
 
 A clip is cut into views: a new view begins when the picture has changed enough from the frame that
-opened the view. Each view that lasts gives its sharpest frame. The frames are written as JPEG files
-that carry the moment and the position of the clip, so they enter the photo pool like any photograph
-and the usual selection decides which of them are printed.
+opened the view. Each view that lasts gives its sharpest frame. A hand-held close-up changes with
+every move, so one subject can fill many views. With the likeness model at hand, views of a clip that
+look alike count as one scene, and the scene gives its sharpest frame. The frames are written as JPEG
+files that carry the moment and the position of the clip, so they enter the photo pool like any
+photograph and the usual selection decides which of them are printed.
 
 Phone clips are often HDR (HLG signal, BT.2020 colours). A decoder's ready-made RGB of such a clip
 differs from build to build, so the frames are converted to sRGB here, from the decoder's own planes.
@@ -22,6 +24,7 @@ from PIL import Image
 
 MOVIES = {".mov", ".mp4", ".m4v"}
 STEP, CHANGE, LEAST, EDGE, MOST = .1, .1, .7, .4, 12
+ALIKE = .6
 MATRIX = {1: (.2126, .0722), 5: (.299, .114), 6: (.299, .114), 9: (.2627, .0593)}
 WIDE = np.array([[1.6605, -.5876, -.0728], [-.1246, 1.1329, -.0083], [-.0182, -.1006, 1.1187]])
 LUMA = np.array([.2126, .7152, .0722])
@@ -105,7 +108,20 @@ def started(meta):
     return None
 
 
-def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST):
+def scenes(vectors, alike=ALIKE):
+    """Views in scenes, as lists of positions. A view joins the first scene whose views it resembles on
+    average, else it opens a scene."""
+    found = []
+    for k, v in enumerate(vectors):
+        home = next((g for g in found if sum(float(v @ vectors[j]) for j in g) >= alike * len(g)), None)
+        if home is None:
+            found.append([k])
+        else:
+            home.append(k)
+    return found
+
+
+def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST, net=None):
     """The chosen frames of one clip as (seconds, sRGB picture), the file's own notes, and what was decided."""
     import av
     with av.open(str(path)) as box:
@@ -142,10 +158,18 @@ def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST):
                 if len(frames) == len(wanted):
                     break
         meta = dict(box.metadata)
+    groups = [[k] for k in range(len(frames))]
+    if net is not None:
+        from .vision import scene_vector
+        groups = scenes([scene_vector(net, Image.fromarray(np.ascontiguousarray(p))) for _, p in frames])
+    sharp = {glances[k][0]: glances[k][2] for _, _, k in cut}
+    scene = {frames[k][0]: n for n, g in enumerate(groups) for k in g}
+    kept = {max((frames[k][0] for k in g), key=sharp.get) for g in groups}
     evidence = dict(seconds=round(length, 2), glances=len(glances), tags=tags,
                     views=[dict(start=round(a, 2), end=round(b, 2), chosen=round(glances[k][0], 2),
-                                sharpness=round(glances[k][2] * 1e6, 1)) for a, b, k in cut])
-    return frames, meta, evidence
+                                sharpness=round(glances[k][2] * 1e6, 1), scene=scene.get(glances[k][0]),
+                                kept=glances[k][0] in kept) for a, b, k in cut])
+    return [f for f in frames if f[0] in kept], meta, evidence
 
 
 def degrees(value):
@@ -166,11 +190,15 @@ def save(picture, target, when, where, source, maker=("", "")):
     Image.fromarray(np.ascontiguousarray(picture)).save(target, quality=95, subsampling=0, exif=tags)
 
 
-def extract(root, rolls, out):
+def extract(root, rolls, out, models=None):
     """Write the frames of every clip in the rolls to `out`, and say what was done with each clip."""
     from av.error import FFmpegError
 
     from .stills import FORMATS
+    net = None
+    if models:
+        from .vision import session, weights
+        net = session(str(weights(models, "scene")))
     out.mkdir(parents=True, exist_ok=True)
     report = []
     for roll in rolls:
@@ -183,7 +211,7 @@ def extract(root, rolls, out):
                 entry["skipped"] = "the moving half of a live photograph"
                 continue
             try:
-                frames, meta, evidence = sample(path)
+                frames, meta, evidence = sample(path, net=net)
             except (ValueError, OSError, IndexError, FFmpegError) as error:
                 entry["skipped"] = str(error) or type(error).__name__
                 continue
@@ -203,13 +231,18 @@ def extract(root, rolls, out):
 
 
 def main(argv=None):
+    from .paths import model_dir
     parser = argparse.ArgumentParser(prog="tripnotes frames", description=(
-        "Save the sharpest frame of each view of the video clips in one or more rolls, as photographs in a roll of their own."))
+        "Save the sharpest frame of each scene of the video clips in one or more rolls, as photographs in a roll of their own."))
     parser.add_argument("photos", type=Path, help="folder that holds the rolls")
     parser.add_argument("--roll", action="append", required=True, help="sub-folder with video clips; repeat for each device")
     parser.add_argument("--out", type=Path, help="folder for the frames (default: PHOTOS/frames)")
+    parser.add_argument("--models", type=Path, default=model_dir(),
+                        help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+    parser.add_argument("--lite", dest="models", action="store_const", const=None,
+                        help="no likeness model: every view that lasts gives a frame")
     args = parser.parse_args(argv)
-    report = extract(args.photos, args.roll, args.out or args.photos / "frames")
+    report = extract(args.photos, args.roll, args.out or args.photos / "frames", args.models)
     print(sum(len(e["frames"]) for e in report), "frames from", sum("skipped" not in e for e in report), "clips,",
           sum("skipped" in e for e in report), "skipped")
 

@@ -89,6 +89,13 @@ class Views(unittest.TestCase):
     def test_an_empty_clip_gives_nothing(self):
         self.assertEqual(video.views([]), [])
 
+    def test_a_view_joins_the_first_scene_whose_views_it_resembles_on_average(self):
+        def towards(degrees):
+            return np.array([np.cos(np.radians(degrees)), np.sin(np.radians(degrees))])
+        self.assertEqual(video.scenes([towards(a) for a in (0, 30, 80, 10, 60)]), [[0, 1, 3, 4], [2]])
+        self.assertEqual(video.scenes([towards(a) for a in (0, 50, 100, 110)]), [[0, 1], [2, 3]])
+        self.assertEqual(video.scenes([]), [])
+
 
 class Notes(unittest.TestCase):
     def test_position(self):
@@ -138,6 +145,12 @@ def clip(path, parts, size=(96, 64), rate=20, stamp="2031-05-06T07:08:09.000000Z
             box.mux(packet)
 
 
+class Net:
+    """Stands in for the likeness model: a coarse copy of the picture is its vector."""
+    def run(self, _, feed):
+        return [feed["pixel_values"][:, :, ::28, ::28].reshape(1, 1, -1)]
+
+
 @unittest.skipUnless(av, "needs PyAV (extra: video)")
 class Clips(unittest.TestCase):
     def test_a_clip_gives_one_frame_for_each_lasting_view(self):
@@ -152,6 +165,17 @@ class Clips(unittest.TestCase):
             self.assertEqual([round(v["start"], 1) for v in evidence["views"]], [.4, 1.7])
             self.assertEqual(evidence["tags"]["depth"], 8)
             self.assertGreater(float(np.abs(frames[0][1].astype(int) - frames[1][1].astype(int)).mean()), 20)
+
+    def test_views_of_one_scene_give_one_frame_when_the_likeness_model_is_at_hand(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "back.mp4"
+            clip(path, [(1.5, 1), (1.5, 3), (1.5, 1)])
+            self.assertEqual(len(video.sample(path)[0]), 3)
+            frames, _, evidence = video.sample(path, net=Net())
+            self.assertEqual([v["scene"] for v in evidence["views"]], [0, 1, 0])
+            self.assertEqual(sorted(v["kept"] for v in evidence["views"]), [False, True, True])
+            self.assertTrue(evidence["views"][1]["kept"])
+            self.assertEqual([t for t, _ in frames], [v["chosen"] for v in evidence["views"] if v["kept"]])
 
     def test_frames_are_written_as_photographs_of_their_moment(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -182,8 +206,10 @@ class Clips(unittest.TestCase):
             root = Path(tmp)
             (root / "phone").mkdir()
             clip(root / "phone" / "walk.mp4", [(1.5, 1)])
-            video.main([str(root), "--roll", "phone"])
+            video.main([str(root), "--roll", "phone", "--lite"])
             self.assertEqual(len(list((root / "frames").glob("phone-walk-*.jpg"))), 1)
+            with self.assertRaisesRegex(FileNotFoundError, "tripnotes models"):
+                video.main([str(root), "--roll", "phone", "--models", str(root / "none")])
 
 
 if __name__ == "__main__":
