@@ -53,7 +53,7 @@ Installed by pip from PyPI and not redistributed here. Binary wheels may bundle 
 | [opencc-python-reimplemented](https://github.com/yichen0831/opencc-python) | Apache-2.0 | Converting recogniser output to simplified Chinese |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), extra `punctuation` | Apache-2.0 | Running the punctuation model |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper), extra `voice` | MIT | Speech recognition |
-| [PyAV](https://github.com/PyAV-Org/PyAV), extra `voice` | BSD-3-Clause. Its wheels bundle FFmpeg (LGPL) | Decoding recordings |
+| [PyAV](https://github.com/PyAV-Org/PyAV), extras `voice` and `video` | BSD-3-Clause. Its wheels bundle FFmpeg (LGPL) | Decoding recordings and video clips |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub), extra `voice` | Apache-2.0 | Downloading the Whisper weights |
 
 ## Example material
