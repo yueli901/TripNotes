@@ -4,9 +4,16 @@ A correction names its recording by file name and a moment in seconds, so it fin
 when another recogniser cuts the same recording into other pieces. Every correction is applied, is
 found already satisfied, or is reported as a conflict.
 """
+from unicodedata import normalize
+
 from .passages import TO_SIMPLIFIED
 
 NEAR = .051
+
+
+def named(path_or_name):
+    """File names compare alike across systems. macOS stores an accent apart from its letter."""
+    return normalize("NFC", getattr(path_or_name, "name", path_or_name))
 
 
 def target(rows, at):
@@ -19,20 +26,23 @@ def correct(tracks, spec):
     """Tracks with corrected rows, and a report on every correction."""
     if not spec:
         return tracks, None
-    names = {t["path"].name for t in tracks}
-    asked = ({f[0] for f in spec.get("fix", [])} | {s[0] for s in spec.get("skip", [])}
-             | set(spec.get("exclude", {})))
-    if asked - names:
-        raise ValueError("No recording named " + ", ".join(sorted(asked - names)))
-    report = dict(applied=0, satisfied=0, conflicts=[], skipped=0, excluded=sorted(spec.get("exclude", {})))
+    fixes = [[named(f[0])] + list(f[1:]) for f in spec.get("fix", [])]
+    skips = [[named(s[0])] + list(s[1:]) for s in spec.get("skip", [])]
+    exclude = {named(k): v for k, v in spec.get("exclude", {}).items()}
+    asked = {f[0] for f in fixes} | {s[0] for s in skips} | set(exclude)
+    if asked - {named(t["path"]) for t in tracks}:
+        raise ValueError("No recording named " + ", ".join(sorted(asked - {named(t["path"]) for t in tracks})))
+    report = dict(applied=0, satisfied=0, unused=0, conflicts=[], skipped=0, excluded=sorted(exclude))
     out = []
     for t in tracks:
-        name = t["path"].name
-        if name in spec.get("exclude", {}):
-            out.append(dict(t, rows=[], excluded=True, reason=spec["exclude"][name]))
+        name = named(t["path"])
+        if name in exclude or t.get("excluded"):
+            # A recording left out, by a person or by the trip window, takes its corrections with it.
+            report["unused"] += sum(f[0] == name for f in fixes + skips)
+            out.append(dict(t, rows=[], excluded=True, reason=exclude[name]) if name in exclude else t)
             continue
         rows = [dict(r) for r in t["rows"]]
-        for _, at, old, new in (f for f in spec.get("fix", []) if f[0] == name):
+        for _, at, old, new in (f for f in fixes if f[0] == name):
             found = target(rows, at)
             for r in found:
                 r["text"] = TO_SIMPLIFIED.convert(r["text"])
@@ -46,7 +56,7 @@ def correct(tracks, spec):
                 count = sum(r["text"].count(old) for r in found)
                 why = "no segment at this moment" if not found else f"found {count} times"
                 report["conflicts"].append(dict(recording=name, at=at, old=old, new=new, why=why))
-        for _, a, b, why in (s for s in spec.get("skip", []) if s[0] == name):
+        for _, a, b, why in (s for s in skips if s[0] == name):
             span = [r for r in rows if a - NEAR <= r["start"] <= b + NEAR]
             if not span:
                 report["conflicts"].append(dict(recording=name, at=a, old="", new="", why="skip covers no segment"))

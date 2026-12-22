@@ -3,6 +3,7 @@ import json
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from datetime import datetime, timedelta
 
 from opencc import OpenCC
@@ -90,12 +91,17 @@ def restore(parts, engine=None):
     return out[:-1] + "。" if out[-1] in "，、,；：" else out
 
 
+@lru_cache(maxsize=1)
+def punctuator(model):
+    if not model:
+        return None
+    import sherpa_onnx as so
+    conf = so.OfflinePunctuationModelConfig(ct_transformer=str(model), num_threads=2)
+    return so.OfflinePunctuation(so.OfflinePunctuationConfig(model=conf))
+
+
 def punctuate(pages, tracks, model=None):
-    engine = None
-    if model:
-        import sherpa_onnx as so
-        conf = so.OfflinePunctuationModelConfig(ct_transformer=str(model), num_threads=2)
-        engine = so.OfflinePunctuation(so.OfflinePunctuationConfig(model=conf))
+    engine = punctuator(model)
     for page in pages:
         for q in page["quotes"]:
             if q.get("punctuation"):

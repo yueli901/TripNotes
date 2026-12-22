@@ -121,7 +121,7 @@ def crop(r,slot):
 
 class Press:
     def __init__(self,path,pages,folder,city,title,country):
-        fonts(title+city+country+"".join(p.get("title","")+"".join(q["text"] for q in p["quotes"]) for p in pages))
+        fonts(title+city+country+"".join(p.get("title","")+p.get("glyphs","")+"".join(q["text"] for q in p["quotes"]) for p in pages))
         self.pages,self.folder,self.city,self.title,self.country = pages,folder,city,title,country
         self.c = canvas.Canvas(str(path), pagesize=(W,H),pageCompression=1,invariant=1)
         self.c.setTitle(f"{city}  /  {title}")
@@ -356,6 +356,10 @@ class Press:
             self.txt(115,y,r.get("title") or self.title,"S",13,BLUE,width=180)
             self.txt(302,y,r.get("latin") or self.city,"I",17,BLUE,width=208)
             self.txt(W-M,y,f"{num:02}","D",15,BLUE,"right")
+
+    def diary(self,p,i):
+        from .diary import draw
+        draw(self,p,i)
 
     def pair(self,i,left,right):
         if (left["kind"]!="photos" or right["kind"]!="photos" or left["chapter"]!=right["chapter"]

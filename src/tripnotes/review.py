@@ -138,6 +138,10 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
                 errors.append(f"text bounds {i+1}")
             if "\ufffd" in content:
                 errors.append(f"replacement character {i+1}")
+            if p["kind"]=="diary":
+                printed="".join(content.split())
+                if any("".join(it["text"].split()) not in printed for column in p["sheet"]["columns"] for it in column):
+                    errors.append(f"diary text missing from print {i+1}")
             page = pdfio.render(pdf, .43)
             if i % 20 == 0:
                 montage = Image.new("RGB", (5*(page.width+10), 4*(page.height+20)), "#d8d8d2")

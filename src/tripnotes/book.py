@@ -96,6 +96,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         cluster(photos)
         reserve(photos,story)
     pages=sequence(photos,folder,tracks,story,args.minutes)
+    from .diary import insert
+    pages,journal=insert(pages,tracks,story,args.punctuation)
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
     board(photos,folder,out,story)
@@ -135,6 +137,10 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["rechecked"]=sum("match" in q for p in pages for q in p["quotes"])
     report["rejected_excerpts"]=sum(len(p.get("rejected_quotes",[])) for p in pages)
     report["excluded_tracks"]=[t["id"] for t in tracks if t.get("excluded")]
+    if journal:
+        write(out/"diary.private.json",journal["days"])
+        report["diary"]=journal["counts"]
+        report["errors"]+=journal["errors"]
     if amended:
         report["words"]=amended
         if amended["conflicts"]:

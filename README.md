@@ -147,7 +147,10 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 | `develop` | Per photograph switches for `tone`, `level` and `zoom` |
 | `clippings`, `feature` | Print as an untouched clipping, or favour as a large image |
 | `theme` | `catalogue`, `sevilla`, `lisboa`, `porto`, `auto`, or an object with a `base` and overrides |
+| `diary` | Print every recorded word after the photographs of its day. `days` maps a date to `events`, short labels under the heading, and to `passages` as `[recording, from, to]` in reading order. `marks` lists `[old, new]` changes of punctuation. An empty object prints every word under the day it was recorded |
 | `words` | Corrections to the transcripts. `fix` lists `[recording, seconds, old, new]`, `skip` lists `[recording, from, to, reason]` and `exclude` maps a recording to a reason. A recording is named by its file name |
+
+The diary is the full text. Nothing is summarised, and only punctuation is added to the corrected transcript. A passage goes to the day a person names for it, so a recap spoken the next evening can sit with the day it describes. Every other word goes to the day it was recorded, and a recording made after midnight counts with the evening before. The build fails unless each spoken segment is printed exactly once.
 
 A correction changes the words for this book only. The transcript in the cache stays as the recogniser wrote it. Each correction is applied to the segment at its moment, counted as satisfied when the new words are already there, or reported, and a correction without a place stops the build. A second recogniser does not overwrite a cached transcript. The earlier file is kept beside the new one under the model's name.
 
