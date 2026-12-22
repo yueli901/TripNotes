@@ -26,7 +26,7 @@ COMMANDS = {
     "voice": ("voice", [], "Transcribe recordings into a content-addressed cache (extra: voice)."),
     "retime": ("retime", [], "Second-pass timing of chosen excerpts (extra: voice)."),
     "windows": ("windows", [], "Extract or locate short audio windows for a remote GPU (extra: voice)."),
-    "frames": ("video", [], "Save the sharpest frame of each view of a roll's video clips as photographs (extra: video)."),
+    "frames": ("video", [], "Save the sharpest frame of each scene of a roll's video clips as photographs (extra: video)."),
     "lines": ("editor", ["lines"], "Search transcript lines and print their range ids."),
     "detail": ("editor", ["detail"], "Contact sheet of chosen photo numbers."),
 }

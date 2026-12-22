@@ -185,9 +185,10 @@ def same_view(a,b,pair):
 
 
 def representative(candidates,by_id):
-    # A small copy of a view, such as a frame of a video clip, gives way to a picture with twice its pixels.
+    # A page at 300 dots per inch takes about eight megapixels. A smaller picture, such as a frame of a
+    # video clip, gives way to one with twice its pixels.
     most=max(by_id[k].get("pixels",0) for k in candidates)
-    candidates=[k for k in candidates if by_id[k].get("pixels",0)*2>=most]
+    candidates=[k for k in candidates if by_id[k].get("pixels",0)>=min(8e6,most/2)]
     def score(k):
         row=by_id[k]
         return (row["quality"]-2.2*row["highlights"]+.19*(row.get("aesthetic",5)-5)

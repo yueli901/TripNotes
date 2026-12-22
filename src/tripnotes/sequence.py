@@ -278,7 +278,7 @@ def sequence(photos, folder, tracks, story, minutes, engine=None, told=None):
         index[n]["feature"]=True
     clippings = [index.pop(n) for n in story.get("clippings",[])]
     if not index:
-        raise ValueError("Empty roll")
+        raise ValueError("No photograph is left to print. Check the trip window, and omit and clippings in the story file")
     cover = index.pop(story["cover"]) if "cover" in story else index.pop(choose_cover(index,folder))
     rows = list(index.values())
     if not story.get("chapters") and all(r.get("time") for r in rows):

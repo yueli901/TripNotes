@@ -49,7 +49,7 @@ def inventory(root,rolls,zone=None,window=None,recovery=None):
                                   device=str(ex.get(272) or ""),time=clock,local_time=stamp,
                                   offset=offset,clock="zone" if clock!=stamp else kind))
         if not batch:
-            raise ValueError("Empty roll "+roll)
+            raise ValueError("No photographs in the roll "+roll)
         for r in batch:
             if window and r["time"] and not inside(datetime.fromisoformat(r["time"]),window):
                 r.update(time=None,clock="outlier")
