@@ -18,6 +18,7 @@ from tripnotes.passages import load_tracks
 from tripnotes import record as trip
 from tripnotes.record import carry, merge, pieces, turns
 from tripnotes.rolls import inventory
+from tripnotes.scores import card
 from tripnotes.stills import listing
 from tripnotes.voice import digest, save
 from tripnotes.words import correct
@@ -272,6 +273,9 @@ class Record(unittest.TestCase):
                 self.assertEqual((len(kept), story()["lost"][0]["sha256"] in kept), (5, False))
                 self.assertEqual((story()["omit"], story()["feature"], len(story()["sources"]["photos"])), ({"3": "blurred"}, [5], 5))
                 self.assertEqual(json.loads((root / "draft/review.private.json").read_text())["lost_choices"], story()["lost"])
+                lines, odd = card(root)
+                self.assertEqual((odd, [line for line in lines if line.startswith("Draft")]),
+                                 ([], [f"Draft       {root / 'draft'}, a later proof with 1 failed check"]))
                 for name in ("album.pdf", "spreads.pdf"):
                     pdf = pdfio.open_pdf(root / "draft" / name)
                     try:

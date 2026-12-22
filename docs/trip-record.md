@@ -68,7 +68,7 @@ One entry for each distinct file. Photographs come first, in the order of the bo
 | `time.found` | How that time was found, from the list below |
 | `time.device` | The time as the device wrote it |
 | `time.offset` | The zone offset that the device wrote, or null |
-| `time.range` | For an estimated time: the earliest and the latest moment the photograph can have been taken. These are the times of the frames before and after it on the same device that have a time of their own. A side without such a frame is null. Null for every other time |
+| `time.range` | For a time worked out from other photographs: the earliest and the latest moment the photograph can have been taken. The frames before and after it on the same card that have a time of their own set them. A side without such a frame takes the limit that the dates in the folder's name or the trip window set, and is null when neither sets one. A `copy` takes the range of the photograph it copies. Null for every other time |
 | `position` | Latitude and longitude that the device wrote, or null |
 | `pixels` | Width times height of a photograph |
 | `seconds` | Length of a recording |

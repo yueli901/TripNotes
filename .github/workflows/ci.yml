@@ -58,6 +58,7 @@ jobs:
           assert review["rotations"] >= 1, "the sideways frame was not turned"
           assert review["excerpts"] >= 9, "memos went missing"
           EOF
+      - run: tripnotes scorecard output/lisboa-porto
       - uses: actions/upload-artifact@v7
         with:
           name: example-book

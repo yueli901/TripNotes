@@ -145,6 +145,7 @@ tripnotes build --photos trip --audio recordings --cache transcripts \
 | `tripnotes make my-book` | Originals, rotations or devices changed. Starts again from the originals |
 | `tripnotes sample my-book proof 12 40-58` | Proof a few photograph ranges through the full engine, leaving the book alone |
 | `tripnotes audit my-book` | Write `book/audit.html`: sources, swaps, similar pairs and where each quote came from |
+| `tripnotes scorecard my-book` | Print every step of the last build with its time and its numbers, the budget and the measures of the product |
 | `tripnotes clean my-book` | Delete the work cache. Finished editions are kept |
 
 Each successful build moves the previous edition into a timestamped folder. A failed build never replaces a good one. A proof that does not pass its checks is kept in `draft/`. Every page of its two PDFs carries a band across the top that says so. The first page lists the failed checks, and a check that names a page is printed on that page. The next build replaces the draft.
@@ -152,6 +153,8 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 **Story file.** Every choice is keyed by photograph number. Under `sources` the file also records the SHA-256 of every photograph and recording in order. That hash is the permanent identifier of a file. When files are added, removed or put in another order, each build first carries the choices over to the new numbers by identifier, and rewrites the project's story file in the new numbering. The photographs on either side of a chapter start stay in their chapters. New ones between them go with the later day, or to the side of the longest pause of more than 25 minutes. The same file found twice, in one folder or from two devices, is one photograph with two sources, and a recording found twice is heard once and answers to either file name. Only files with the same bytes count as the same, and likeness never does. A choice whose photograph or recording is gone moves to the list `lost` in the story file, and no other photograph takes its place. A hand-picked excerpt is named by the pieces a recogniser cut its recording into. When another recogniser cuts the recording into other pieces, the same numbers would name other words, so the excerpt moves to `lost` too. The proof does not pass while that list holds an entry, so delete the entry once you have read it. A build also stops when photographs have changed their order across a chapter start, and asks for the chapter starts to be reviewed.
 
 **Trip record.** Each build writes the record of its inputs to `record/` as plain files: the devices, every photograph and recording with all its sources and with how its time was found, and the trails that a phone will bring. A lost choice is named after the file as the record last knew it. The layout, with the fields kept for carriers, variants and trails, is in [docs/trip-record.md](docs/trip-record.md).
+
+**Steps and scores.** A build runs twenty steps, from reading the transcripts to checking the PDF. `src/tripnotes/steps.py` lists them in order. Each step declares what it reads, the fields it adds to the photographs, recordings, stops, pages and excerpts, the files that keep the evidence for its decisions, the numbers of the review that score it, and the settings that switch it off or choose another way. Every build writes to its review how long each step took and which fields it added. `tripnotes scorecard` prints all of it for a project or for one output folder, together with the budget of a machine with 4 cores, 8 GB of memory and no GPU and the three measures of the product. The budget is a cold build of 1,100 photographs within 60 minutes, the minutes of work for an hour of sound, a rebuild after one edit, and one added day within 10 minutes. The measures are at most 2 minutes of extra effort on a travel day, at most 15 minutes of work by hand after the trip, and at least 90% of the pages kept as they were made. A number that has not been measured says so. The command fails when a build added a field, wrote a file or reported a number that no step declares.
 
 | Key | Meaning |
 | --- | --- |
@@ -204,7 +207,7 @@ Every model runs on the CPU, apart from speech recognition, which prefers a CUDA
 ## Repository layout
 
 ```
-src/tripnotes/          the package: one module per stage of the workflow diagram
+src/tripnotes/          the package: one module per stage of the workflow diagram, and steps.py listing the steps of a build
   fonts/                OFL fonts with their licence texts
   themes.json           theme presets
 tests/                  unit tests and an end-to-end build of the example

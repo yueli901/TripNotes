@@ -19,6 +19,7 @@ COMMANDS = {
     "clean": ("project", ["clean"], "Delete a project's work cache. Editions are kept."),
     "sample": ("sample", [], "Proof chosen photo ranges through the full engine."),
     "audit": ("audit", [], "Write book/audit.html: sources, swaps, similar pairs and excerpts."),
+    "scorecard": ("scores", [], "Print every score of a project or an edition, step by step, with the budget and the product measures."),
     "adjustments": ("proofs", [], "Rewrite book/adjustments.html, the per-photo before/after viewer."),
     "palette": ("palette", [], "Suggest a theme from prepared stills."),
     "models": (None, [], "Download and verify model weights."),

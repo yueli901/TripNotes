@@ -1,5 +1,6 @@
 """Build an illustrated book and its local source map."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
 from . import record
 from .record import carry, turns
 from .sequence import sequence
+from .steps import Watch
 from .stills import listing, scan
 from .voice import digest
 from .paths import model_dir
@@ -22,7 +24,7 @@ def write(path,data):
     path.write_text(json.dumps(data,indent=2,ensure_ascii=False,default=str),encoding="utf8")
 
 
-def prepare(args,folder,story,cached=False,tracks=None):
+def prepare(args,folder,story,watch,cached=False,tracks=None):
     """The photographs of a build, and the story in their numbering."""
     index=recovery=None
     if getattr(args,"theme",None):
@@ -33,10 +35,16 @@ def prepare(args,folder,story,cached=False,tracks=None):
         if args.models and "clock" not in getattr(args,"disable",[]):
             from .clock import Recovery
             recovery=Recovery(args.photos,args.models,folder/"clock.private.npz" if cached else None,story.get("window"))
-        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery)
+        def placed(rows):
+            watch.lap("inventory",rows=rows)
+            recovery(rows)
+            watch.lap("clock",rows=rows)
+        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery and placed)
+        watch.lap("inventory",rows=index)
         print("Merged",len(index),"photographs from",len(args.roll),"rolls",flush=True)
     if cached:
         photos=json.loads((folder/"photos.private.json").read_text(encoding="utf8"))
+        watch.load(rows=photos)
         def keys(rows):
             return [(r["name"],r["time"],r["sha256"]) for r in rows]
         if index and keys(index)!=keys(photos):
@@ -51,20 +59,27 @@ def prepare(args,folder,story,cached=False,tracks=None):
                 names={p.name for p in args.photos.iterdir() if p.suffix.lower() in FORMATS and p.is_file() and not p.is_symlink()}
                 if names!={s["name"] for r in photos for s in r.get("sources",[r])}:
                     raise ValueError("Source files changed. Run make.")
+        watch.lap("scan")
         story=carry(story,photos,tracks)
         if any(photos[int(n)-1].get("rotation",{}).get("ccw")!=angle for n,angle in story.get("rotate",{}).items()):
             raise ValueError("Rebuild new rotation choices from the original --photos")
     else:
         if index is None:
             index=listing(args.photos)
+            watch.lap("inventory",rows=index)
         photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index)
+        watch.lap("scan",rows=photos)
         if recovery:
             recovery.save(folder)
+            watch.lap("clock")
         contact_sheet(folder)
+        watch.lap("scan")
         story=carry(story,photos,tracks)
+    watch.lap("record")
     if getattr(args,"insights",None):
         from .insight import inspect
         inspect(photos,folder,args.insights,folder/"insights.private.json")
+        watch.lap("insights",rows=photos)
     return photos,story
 
 
@@ -72,13 +87,18 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     out=args.out
     work=work or out
     out.mkdir(parents=True,mode=0o700,exist_ok=False)
+    watch=Watch()
+    photos=halts=pages=[]
+    def lap(name):
+        watch.lap(name,rows=photos,tracks=tracks,stops=halts,pages=pages,quotes=[q for p in pages for q in p["quotes"]])
     story=json.loads(args.story.read_text(encoding="utf8")) if args.story else {}
     tracks=load_tracks(args.audio,args.cache,args.shift,getattr(args,"zone",None)) if args.audio else []
     tracks=trip_tracks(tracks,story.get("window"))
     from .words import correct
     tracks,amended=correct(tracks,story.get("words"))
+    lap("words")
     folder=args.stills or work/"stills"
-    photos,story=prepare(args,folder,story,cached or bool(args.stills),tracks)
+    photos,story=prepare(args,folder,story,watch,cached or bool(args.stills),tracks)
     kept=getattr(args,"record",None) or out/"record"
     known=record.names(kept)
     for entry in story.get("lost",[]):
@@ -96,40 +116,53 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     settings={k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in vars(args).items()
               if k not in ("out","story","project","record","embed_audio")}
     write(out/"rebuild.private.json",settings)
+    lap("record")
     if (folder/"features.private.npz").is_file():
         write(out/"pairs.private.json",select(photos,folder,story))
     else:
         from .curate import reserve
         cluster(photos)
         reserve(photos,story)
+    lap("selection")
     from .passages import punctuator
     from .itinerary import insert as open_days,survey
     halts,named=survey(photos,story,args.models)
+    lap("stops")
     told,heard={},[]
     if halts and "mentions" not in getattr(args,"disable",[]):
         from .diary import compose
         from .mentions import follow
         order=dict(days=(story.get("diary") or {}).get("days",{}))
         told,heard=follow(compose(tracks,order,None,"recap" not in getattr(args,"disable",[]))[0],tracks,halts,story.get("said"))
+    lap("mentions")
     pages=sequence(photos,folder,tracks,story,args.minutes,punctuator(args.punctuation),told)
+    lap("sequence")
     opened={}
     if "route" not in getattr(args,"disable",[]):
         pages,opened=open_days(pages,halts,story)
+    lap("itinerary")
     from .diary import insert
     pages,journal=insert(pages,tracks,story,args.punctuation,opened,"recap" not in getattr(args,"disable",[]))
+    lap("diary")
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
+    lap("themes")
     board(photos,folder,out,story)
+    lap("board")
     punctuate(pages,tracks,args.punctuation)
+    lap("punctuation")
     apply_alignment(pages,tracks,args.alignment)
+    lap("retime")
     faces(photos,folder)
     develop(photos,args.photos,folder,work,story,getattr(args,"disable",[]),reflow=reflow)
+    lap("develop")
     print("Composing",len(pages),"pages",flush=True)
     single=out/"album.pdf"
     from .museum import Catalogue
     renderer=Catalogue if args.style=="catalogue" else Press
     renderer(single,pages,work,args.city,args.title,args.country).run()
     spreads(single,out/"spreads.pdf",pages)
+    lap("render")
     write(out/"book.private.json",dict(photos=photos,pages=pages,story=story,tracks=[
         {k:v for k,v in t.items() if k!="rows"} for t in tracks]))
     report=pdf_review(single,pages,photos,tracks,out,work)
@@ -143,6 +176,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["backup"]=[p["number"] for p in photos if p.get("backup")]
     report["recurring_photos"]=sum(bool(p.get("recurring")) for p in kept)
     report["geotagged"]=sum(bool(p.get("gps")) for p in photos)
+    report["photographs"]=len(photos)
+    report["times"]=dict(Counter(r.get("clock") or "unreadable" for r in photos))
     if getattr(args,"roll",None):
         from .rolls import contributions
         report["rolls"]=contributions(photos,pages)
@@ -171,8 +206,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         write(out/"diary.private.json",journal["days"])
         report["diary"]=journal["counts"]
         report["errors"]+=journal["errors"]
-    if story.get("lost"):
-        report["lost_choices"]=story["lost"]
+    report["lost_choices"]=story.get("lost",[])
+    if report["lost_choices"]:
         report["errors"].append(f'{len(story["lost"])} choices without their photograph or recording, listed under lost in the story file')
     if amended:
         report["words"]=amended
@@ -181,14 +216,19 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     check_spreads(out,pages,report)
     if args.photos:
         reject_sheet(folder,photos,out/"rejected.jpg",args.photos)
-    report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
-    write(out/"review.private.json",report)
-    print(report,flush=True)
-    from .proofs import mark,publish
+    lap("checks")
+    from .proofs import compare,mark
     if report["errors"]:
         mark(out,report)
+    else:
+        compare(work,out,out/"adjustments.html")
+    report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
+    lap("proofs")
+    report["build"],report["steps"]=watch.report("sample" if sample else "reflow" if reflow else "render" if cached or args.stills else "cold")
+    write(out/"review.private.json",report)
+    print(report,flush=True)
+    if report["errors"]:
         raise ValueError("Proof did not pass preflight: "+", ".join(report["errors"][:6]))
-    publish(work,out)
 
 
 def main(argv=None):

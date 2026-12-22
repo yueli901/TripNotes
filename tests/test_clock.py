@@ -78,7 +78,7 @@ class ClockTest(unittest.TestCase):
         recover(rows, lambda rs: vectors)
         twin = next(r for r in rows if r["name"] == "cam/P0007.JPG")
         copy = rows[-1]
-        self.assertEqual((copy["time"], copy["clock"]), (twin["time"], "copy"))
+        self.assertEqual((copy["time"], copy["clock"], copy["span"]), (twin["time"], "copy", twin["span"]))
 
     def test_nothing_to_place_loads_no_model(self):
         rows, vectors, truth = trip(lambda t: t.isoformat())

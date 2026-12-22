@@ -125,6 +125,7 @@ def run(root,cmd,selection=None):
         if cmd=="clean":
             return
         from .book import build,prepare,write
+        from .steps import Watch
         if cmd not in ("render","reflow"):
             work.mkdir(mode=0o700)
             (work/".tripnotes").write_text(token)
@@ -133,7 +134,7 @@ def run(root,cmd,selection=None):
         args=argparse.Namespace(**settings,story=selection or story,out=draft,record=root/"record")
         if cmd=="prepare":
             edition=work/"stills"/"selection.private.json"
-            write(edition,prepare(args,work/"stills",json.loads(story.read_text(encoding="utf8")))[1])
+            write(edition,prepare(args,work/"stills",json.loads(story.read_text(encoding="utf8")),Watch())[1])
             if tied(edition)!=tied(story):
                 adopt(story,edition)
             return

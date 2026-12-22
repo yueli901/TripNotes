@@ -276,6 +276,16 @@ tripnotes rebuild local/edition/book local/another-edition
 
 手选原话时，`{"range":"1.4-8","reflection":true}` 会从中文原话中提取话题，再在章内寻找画面。也可以加 `"topics":["bridge","water"]` 指定看图方向。词表在 `src/tripnotes/insight.py`。证据不足时跳过。`tripnotes audit` 生成的 `book/audit.html` 可以查看每句话的页码、照片、来源段落和对应方式，并跳转到单页 PDF。照片和文字均为私人内容。
 
+## 步骤与评分
+
+一次制作分二十个步骤，从读取转写到核对 PDF，按运行顺序列在 `src/tripnotes/steps.py`。每个步骤写明它读取什么，给照片、录音、停留点、页面和引文添加哪些字段，哪些文件保存它做决定的依据，复核记录里哪些数字给它打分，以及关闭它或换一种做法的设置。每次制作都把各步骤的用时和新增的字段写进复核记录。
+
+```sh
+tripnotes scorecard local/photo-book
+```
+
+这条命令打印项目最近一次成书的全部分数：各步骤的用时和数字，一台 4 核、8 GB 内存、没有 GPU 的机器上的预算，以及产品的三项指标。预算包括 1,100 张照片的全量制作不超过 60 分钟、每小时录音需要的识别时间、改动一处之后的重做，以及新增一天不超过 10 分钟。三项指标是旅途中每天多花的工夫不超过 2 分钟，旅行结束后手工修改不超过 15 分钟，九成以上的页面原样保留。还没有测过的数字会注明。也可以把单次生成的输出目录交给这条命令。某次制作添加了没有声明的字段、写出了没有声明的文件或报告了没有声明的数字时，命令会把它们列出来并以失败结束。
+
 ## 模块
 
 | 文件（`src/tripnotes/`） | 负责内容 |
@@ -299,6 +309,7 @@ tripnotes rebuild local/edition/book local/another-edition
 | `pdfio.py` | 读回成品 PDF 的文字、图片和图框供检查，并拼合跨页 |
 | `project.py`、`proofs.py` | 一键重做、清理、保留成品、逐张对照与导出调整 |
 | `contact.py`、`review.py` | 本地选片底稿、逐页核对 |
+| `steps.py`、`scores.py` | 成书步骤的声明与计时，一条命令打印全部评分 |
 | `cli.py`、`example.py`、`fetch_punctuation.py` | `tripnotes` 命令、自带示例、标点模型下载 |
 
 没有人名推断、自动路线补全、订阅、云端审核或独立 App。照片优先级是启发式评分，不是训练出来的个人审美模型。转写、模型输入、坐标、录音和派生内容都属于私人资料。仓库的 `.gitignore` 默认排除 `*.private.json` 和 `*.private.npz`。请勿直接公开工作目录。

@@ -6,7 +6,7 @@ laid along the timed photographs: a frame takes the time of the photographs it r
 earlier than the frame before it, and frames between two firm matches are spread evenly between them.
 Such a frame keeps the span it was laid in: the times of the frames before and after it on the card
 that have a time of their own, or the limits of the folder and the trip.
-A frame copied to another folder from the same camera takes its twin's time.
+A frame copied to another folder from the same camera takes its twin's time and span.
 """
 import json
 import re
@@ -179,7 +179,7 @@ def recover(rows,lookup,window=None):
                     j=int(sim.argmax())
                     if sim[j]>=TWIN:
                         r["time"]=twins[j]["time"]
-                        note(r,"copy",sim[j],twins[j]["name"])
+                        note(r,"copy",sim[j],twins[j]["name"],twins[j].get("span"))
         refs=[r for r in known() if (r["roll"],str(r["device"]).strip())!=key]
         fixed=[i for i,r in enumerate(group) if r["time"] and r.get("clock") not in PLACED]
         edges=[(-1,lo,False)]+[(i,seconds(group[i]["time"]),True) for i in fixed]+[(len(group),hi,False)]
