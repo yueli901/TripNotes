@@ -1,14 +1,13 @@
 """Build a single chronological, content-addressed index from named camera rolls."""
-from collections import defaultdict
-from copy import deepcopy
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image
 
 from .clock import PLACED
-from .days import day, inside, opening
+from .days import inside
+from .record import merge
 from .voice import digest
 
 
@@ -54,6 +53,8 @@ def inventory(root,rolls,zone=None,window=None,recovery=None):
             if window and r["time"] and not inside(datetime.fromisoformat(r["time"]),window):
                 r.update(time=None,clock="outlier")
         batches.append((roll,batch))
+    kept={id(r) for r in merge([r for _,batch in batches for r in batch])}
+    batches=[(roll,[r for r in batch if id(r) in kept]) for roll,batch in batches]
     if recovery:
         recovery([r for _,batch in batches for r in batch])
     result=[]
@@ -73,68 +74,6 @@ def inventory(root,rolls,zone=None,window=None,recovery=None):
     for n,row in enumerate(rows,1):
         row["number"]=n
     return rows
-
-
-def extend(source,rows):
-    story=deepcopy(source)
-    old=story["sources"]["photos"]
-    ids=defaultdict(list)
-    for row in rows:
-        ids[row["sha256"]].append(row["number"])
-    if len(set(old))!=len(old) or any(len(ids[h])!=1 for h in old):
-        raise ValueError("Original photo missing or ambiguous. Keep the earlier project unchanged.")
-    mapping={i:ids[h][0] for i,h in enumerate(old,1)}
-    def move(n):
-        return mapping[int(n)]
-    for key in ("keep","feature","clippings","reserve","portraits"):
-        if key in story:
-            story[key]=[move(n) for n in story[key]]
-    if "cover" in story:
-        story["cover"]=move(story["cover"])
-    for key in ("omit","rotate","develop","repeats"):
-        if key in story:
-            story[key]={str(move(k)):move(v) if key=="repeats" else v for k,v in story[key].items()}
-    last=max(mapping.values(),default=0)
-    starts=[]
-    for i,ch in enumerate(story.get("chapters",[])):
-        oldstart=ch["from"]
-        if i==0:
-            start=1
-        elif oldstart<=len(old):
-            start=move(oldstart)
-            current=rows[start-1].get("time")
-            previous=rows[move(oldstart-1)-1].get("time")
-            if current and previous:
-                a,b=map(datetime.fromisoformat,(previous,current))
-                if day(b)>day(a):
-                    cutoff=opening(day(b)).isoformat()
-                    start=next((r["number"] for r in rows if r["time"] and r["time"]>=cutoff),start)
-                elif b-a>timedelta(minutes=25):
-                    gap=timedelta(minutes=25)
-                    last_known=a
-                    for r in rows[move(oldstart-1):start]:
-                        if r.get("time"):
-                            t=datetime.fromisoformat(r["time"])
-                            if t-last_known>gap:
-                                gap,start=t-last_known,r["number"]
-                            last_known=t
-        else:
-            cutoff=opening(date.fromisoformat(ch["day"])).isoformat()
-            start=next((r["number"] for r in rows if r["number"]>last and r["time"] and
-                        r["time"]>=cutoff),len(rows)+1)
-            if starts and start<=starts[-1]:
-                if start<=len(rows):
-                    raise ValueError("Two voice chapters need a distinct time anchor")
-                start=starts[-1]+1
-        starts.append(start)
-        ch["from"]=start
-        for q in ch.get("quotes",[]):
-            if isinstance(q,dict) and "with" in q:
-                q["with"]=move(q["with"])
-    if starts!=sorted(set(starts)):
-        raise ValueError("Reordered chapters need review")
-    story["sources"]["photos"]=[r["sha256"] for r in rows]
-    return story
 
 
 def contributions(rows,pages):

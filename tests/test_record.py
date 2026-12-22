@@ -1,0 +1,231 @@
+"""A person's choices follow their photographs and recordings through every change of the inventory."""
+import contextlib
+from datetime import datetime
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import wave
+
+from PIL import Image
+
+from tripnotes import project
+from tripnotes.book import main
+from tripnotes.passages import load_tracks
+from tripnotes.record import carry, merge, turns
+from tripnotes.rolls import inventory
+from tripnotes.stills import listing
+from tripnotes.voice import digest, save
+from tripnotes.words import correct
+
+
+def rows(*hashes, times=()):
+    stamps = dict(zip(hashes, times))
+    return [dict(number=n, sha256=h, time=stamps.get(h)) for n, h in enumerate(hashes, 1)]
+
+
+def photo(path, minute, shade):
+    tags = Image.Exif()
+    tags[36867] = f"2026:03:12 14:{minute:02}:00"
+    Image.new("RGB", (324, 243), (28 + shade * 40, 21 + shade * 33, 65)).save(path, exif=tags)
+
+
+class Record(unittest.TestCase):
+    def test_a_file_taken_in_twice_is_one_photograph_with_two_sources(self):
+        found = merge([dict(roll="phone", name="phone/a.jpg", sha256="a"), dict(roll="phone", name="phone/b.jpg", sha256="b"),
+                       dict(roll="phone", name="phone/a 2.jpg", sha256="a"), dict(roll="camera", name="camera/x.jpg", sha256="b")])
+        self.assertEqual([r["sha256"] for r in found], ["a", "b"])
+        self.assertEqual(found[0]["sources"], [dict(roll="phone", name="phone/a.jpg"), dict(roll="phone", name="phone/a 2.jpg")])
+        self.assertEqual(found[1]["sources"], [dict(roll="phone", name="phone/b.jpg"), dict(roll="camera", name="camera/x.jpg")])
+        self.assertEqual(merge(found), found)
+
+    def test_one_file_from_two_devices_and_twice_in_a_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for roll, names in (("camera", "ab"), ("phone", "c")):
+                (base / roll).mkdir()
+                for name in names:
+                    photo(base / roll / f"{name}.jpg", "abc".index(name) * 2 + 1, "abc".index(name))
+            first = (base / "camera" / "a.jpg").read_bytes()
+            (base / "camera" / "z.jpg").write_bytes(first)
+            (base / "phone" / "sent.jpg").write_bytes(first)
+            found = inventory(base, ["camera", "phone"])
+            self.assertEqual([(r["number"], r["name"]) for r in found], [(1, "camera/a.jpg"), (2, "camera/b.jpg"), (3, "phone/c.jpg")])
+            self.assertEqual(found[0]["sources"], [dict(roll="camera", name="camera/a.jpg"), dict(roll="camera", name="camera/z.jpg"),
+                                                   dict(roll="phone", name="phone/sent.jpg")])
+            self.assertNotIn("sources", found[1])
+            self.assertEqual([r["sha256"] for r in inventory(base, ["phone", "camera"])], [found[i]["sha256"] for i in (0, 1, 2)])
+            flat = listing(base / "camera")
+            self.assertEqual([(r["number"], r["name"]) for r in flat], [(1, "a.jpg"), (2, "b.jpg")])
+            self.assertEqual(flat[0]["sources"], [dict(name="a.jpg"), dict(name="z.jpg")])
+
+    def test_choices_follow_their_photographs_when_a_late_roll_changes_the_order(self):
+        story = dict(sources=dict(photos=["a", "b", "c"], audio=["voice"]), keep=[3], omit={"1": "blurred"}, cover=2,
+                     rotate={"2": 90, "3": 0}, develop={"3": {"tone": False}}, clippings=[1], feature=[2], repeats={"3": 2},
+                     chapters=[{"from": 1}, {"from": 2, "quotes": [{"range": "1.1-1", "with": 3}, "1.2-2"]},
+                               {"from": 4, "day": "2026-06-04"}])
+        late = rows("x", "a", "y", "b", "c", "z", times=["2026-06-04T" + t + ":00" for t in ("00:05", "00:20", "10:40", "12:40", "15:37", "20:02")])
+        new = carry(story, late)
+        self.assertEqual((new["keep"], new["omit"], new["cover"], new["clippings"], new["feature"]), ([5], {"2": "blurred"}, 4, [2], [4]))
+        self.assertEqual((new["rotate"], new["develop"], new["repeats"]), ({"4": 90, "5": 0}, {"5": {"tone": False}}, {"5": 4}))
+        # The photographs taken after 03:00 go with the day that follows, and a chapter of words alone waits behind the last of its day.
+        self.assertEqual([c["from"] for c in new["chapters"]], [1, 3, 6])
+        self.assertEqual(new["chapters"][1]["quotes"], [{"range": "1.1-1", "with": 5}, "1.2-2"])
+        self.assertEqual(new["sources"], dict(photos=["x", "a", "y", "b", "c", "z"], audio=["voice"]))
+        self.assertNotIn("lost", new)
+        self.assertEqual((story["cover"], story["sources"]["photos"]), (2, ["a", "b", "c"]))
+        self.assertIs(carry(new, late), new)
+        night = rows("a", "added", "b", times=["2026-06-03T22:00:00", "2026-06-04T03:30:00", "2026-06-04T09:00:00"])
+        two = dict(sources=dict(photos=["a", "b"]), chapters=[{"from": 1}, {"from": 2}])
+        self.assertEqual([c["from"] for c in carry(two, night)["chapters"]], [1, 2])
+        pause = rows("a", "p", "q", "b", times=["2026-06-04T" + t + ":00" for t in ("10:00", "10:05", "11:20", "11:30")])
+        self.assertEqual([c["from"] for c in carry(two, pause)["chapters"]], [1, 3])
+
+    def test_a_choice_never_moves_to_another_photograph(self):
+        story = dict(sources=dict(photos=["a", "b", "c"]), keep=[2, 3], cover=2, omit={"2": "blurred"}, rotate={"2": 90},
+                     repeats={"3": 2, "1": 3}, chapters=[{"from": 1, "quotes": [{"range": "1.1-1", "with": 2}]}])
+        # The second photograph is gone, and the third now stands in its place.
+        new = carry(story, rows("a", "c"))
+        self.assertEqual((new["keep"], new["omit"], new["rotate"], new["repeats"]), ([2], {}, {}, {"1": 2}))
+        self.assertNotIn("cover", new)
+        self.assertEqual(new["chapters"][0]["quotes"], [{"range": "1.1-1"}])
+        self.assertEqual(new["lost"], [dict(choice="keep", photograph=2, sha256="b"), dict(choice="cover", photograph=2, sha256="b"),
+                                       dict(choice="omit", photograph=2, sha256="b", value="blurred"),
+                                       dict(choice="rotate", photograph=2, sha256="b", value=90),
+                                       dict(choice="repeats", photograph=2, sha256="b"),
+                                       dict(choice="quotes", photograph=2, sha256="b", value="1.1-1")])
+        # What was lost stays on the list until a person takes it off.
+        self.assertIs(carry(new, rows("a", "c")), new)
+        again = carry(new, rows("c"))
+        self.assertEqual(again["lost"], new["lost"] + [dict(choice="repeats", photograph=1, sha256="a", value=2)])
+        with self.assertRaisesRegex(ValueError, "names photograph 4 under keep"):
+            carry(dict(story, keep=[4]), rows("a", "c"))
+        gone = dict(sources=dict(photos=["a", "b", "c"]), chapters=[{"from": 1}, {"from": 2}, {"from": 3}])
+        with self.assertRaisesRegex(ValueError, "Chapter 3 no longer starts after chapter 2"):
+            carry(gone, rows("a", "c"))
+
+    def test_another_order_of_the_same_photographs(self):
+        story = dict(sources=dict(photos=["a", "b", "c", "d"]), keep=[1], cover=4, omit={"2": "blurred"},
+                     chapters=[{"from": 1}, {"from": 3}])
+        new = carry(story, rows("b", "a", "c", "d"))
+        self.assertEqual((new["keep"], new["cover"], new["omit"]), ([2], 4, {"1": "blurred"}))
+        self.assertEqual([c["from"] for c in new["chapters"]], [1, 3])
+        with self.assertRaisesRegex(ValueError, "order across the start of a chapter"):
+            carry(story, rows("a", "c", "b", "d"))
+        del story["chapters"]
+        self.assertEqual(carry(story, rows("d", "c", "b", "a"))["omit"], {"3": "blurred"})
+
+    def test_excerpts_follow_their_recordings(self):
+        story = dict(sources=dict(photos=["a"], audio=["one", "two"]), punctuation={"2.1-2": "好，走吧。"},
+                     chapters=[{"from": 1, "quotes": ["1.3-4", {"range": "2.1-2", "reflection": True}]}])
+        earlier = carry(story, rows("a"), [dict(id=1, sha="zero"), dict(id=2, sha="one"), dict(id=3, sha="two")])
+        self.assertEqual(earlier["punctuation"], {"3.1-2": "好，走吧。"})
+        self.assertEqual(earlier["chapters"][0]["quotes"], ["2.3-4", {"range": "3.1-2", "reflection": True}])
+        self.assertEqual(earlier["sources"]["audio"], ["zero", "one", "two"])
+        self.assertNotIn("lost", earlier)
+        # The first recording is gone, and another one stands in its place.
+        new = carry(story, rows("a"), [dict(id=1, sha="other"), dict(id=2, sha="two")])
+        self.assertEqual((new["punctuation"], new["chapters"][0]["quotes"]), ({"2.1-2": "好，走吧。"}, [{"range": "2.1-2", "reflection": True}]))
+        self.assertEqual(new["lost"], [dict(choice="quotes", range="1.3-4", sha256="one")])
+        with self.assertRaisesRegex(ValueError, "Invalid range"):
+            carry(dict(story, punctuation={"3.1-1": "好。"}), rows("a"), [])
+        # Without the recordings at hand, what the story says of them is left as it is.
+        self.assertEqual(carry(story, rows("x", "a"))["chapters"][0]["quotes"], story["chapters"][0]["quotes"])
+
+    def test_a_new_story_counts_as_the_present_inventory_does(self):
+        story = dict(keep=[2])
+        tied = carry(story, rows("a", "b"))
+        self.assertEqual(tied, dict(keep=[2], sources=dict(photos=["a", "b"])))
+        self.assertNotIn("sources", story)
+        self.assertIs(carry(tied, rows("a", "b")), tied)
+        heard = carry(tied, rows("a", "b"), [dict(id=1, sha="one")])
+        self.assertEqual(heard["sources"], dict(photos=["a", "b"], audio=["one"]))
+        later = carry(heard, rows("x", "a", "b"))
+        self.assertEqual((later["keep"], later["sources"]), ([3], dict(photos=["x", "a", "b"], audio=["one"])))
+
+    def test_rotations_reach_the_scan_by_identifier(self):
+        self.assertEqual(turns(dict(rotate={"2": 90}), rows("a", "b")), {"b": 90})
+        self.assertEqual(turns(dict(rotate={"2": 90}, sources=dict(photos=["b", "c"])), rows("a", "b", "c")), {"c": 90})
+        with self.assertRaisesRegex(ValueError, "names photograph 0 under rotate"):
+            turns(dict(rotate={"0": 90}), rows("a", "b"))
+
+    def test_a_recording_taken_in_twice_is_heard_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audio, cache = Path(tmp) / "audio", Path(tmp) / "cache"
+            audio.mkdir()
+            with wave.open(str(audio / "a.wav"), "wb") as w:
+                w.setparams((1, 2, 8000, 0, "NONE", "none"))
+                w.writeframes(bytes(16000 * 6))
+            (audio / "b 2025-02-09 14-06-00.wav").write_bytes((audio / "a.wav").read_bytes())
+            save(cache, digest(audio / "a.wav"), dict(duration=6, segments=[dict(start=1, end=5, text="今天第一次看到这么漂亮的花圆")]))
+            tracks = load_tracks(audio, cache)
+            self.assertEqual([(t["id"], t["path"].name, [p.name for p in t["copies"]]) for t in tracks],
+                             [(1, "a.wav", ["b 2025-02-09 14-06-00.wav"])])
+            # The name of either file may carry the time.
+            self.assertEqual(tracks[0]["start"], datetime(2025, 2, 9, 14, 6))
+            for name in ("a.wav", "b 2025-02-09 14-06-00.wav"):
+                fixed, report = correct(tracks, dict(fix=[[name, 1, "花圆", "花园"]]))
+                self.assertEqual((fixed[0]["rows"][0]["text"], report["applied"]), ("今天第一次看到这么漂亮的花园", 1))
+
+    def test_a_project_through_added_repeated_and_removed_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            folder, root = base / "photos", base / "project"
+            folder.mkdir()
+            for n in range(1, 6):
+                photo(folder / f"{n}.jpg", 2 * n, n)
+            (base / "story.json").write_text(json.dumps(dict(omit={"2": "blurred"}, cover=4, feature=[5])))
+            args = ["book.py", "--lite", "--project", str(root), "--photos", str(folder), "--story", str(base / "story.json"),
+                    "--title", "花园", "--city", "Garden"]
+
+            def story():
+                return json.loads((root / "story.private.json").read_text())
+
+            def book():
+                return json.loads((root / "book/book.private.json").read_text())
+
+            def named(number):
+                return book()["photos"][number - 1]["name"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                with patch.object(sys, "argv", args):
+                    main()
+                self.assertEqual((story()["omit"], story()["cover"], len(story()["sources"]["photos"])), ({"2": "blurred"}, 4, 5))
+                # An earlier photograph arrives, and the cover is found a second time under another name.
+                photo(folder / "0.jpg", 1, 0)
+                (folder / "6.jpg").write_bytes((folder / "4.jpg").read_bytes())
+                project.run(root, "make")
+                self.assertEqual((story()["omit"], story()["cover"], story()["feature"]), ({"3": "blurred"}, 5, [6]))
+                self.assertEqual([r["name"] for r in book()["photos"]], [f"{n}.jpg" for n in range(6)])
+                self.assertEqual(book()["photos"][4]["sources"], [dict(name="4.jpg"), dict(name="6.jpg")])
+                cover = next(p for p in book()["pages"] if p["kind"] == "cover")["photos"][0]["number"]
+                self.assertEqual((book()["photos"][2]["omitted"], named(cover)), ("blurred", "4.jpg"))
+                review = json.loads((root / "book/review.private.json").read_text())
+                self.assertEqual((review["repeated_files"], review["duplicates"], review["errors"]), (1, 0, []))
+                # One of the two files is removed. The photograph is still there.
+                (folder / "4.jpg").unlink()
+                project.run(root, "make")
+                self.assertEqual((story()["cover"], story()["feature"], named(6), named(5)), (6, [5], "6.jpg", "5.jpg"))
+                self.assertNotIn("lost", story())
+                # The other one is removed too. The choice is reported, the book stays, and no other photograph takes the cover.
+                (folder / "6.jpg").unlink()
+                with self.assertRaisesRegex(ValueError, "choices without their photograph"):
+                    project.run(root, "make")
+                self.assertEqual((len(book()["photos"]), named(6)), (6, "6.jpg"))
+                self.assertNotIn("cover", story())
+                self.assertEqual([(e["choice"], e["photograph"]) for e in story()["lost"]], [("cover", 6)])
+                self.assertEqual((story()["omit"], story()["feature"], len(story()["sources"]["photos"])), ({"3": "blurred"}, [5], 5))
+                failed = [json.loads(p.read_text()) for p in root.glob(".proof-*/review.private.json")]
+                self.assertEqual([r["lost_choices"] for r in failed], [story()["lost"]])
+                # The proof passes again once a person has taken the lost choice off the list.
+                settled = story()
+                del settled["lost"]
+                (root / "story.private.json").write_text(json.dumps(settled))
+                project.run(root, "make")
+                self.assertEqual((len(book()["photos"]), story()["omit"]), (5, {"3": "blurred"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

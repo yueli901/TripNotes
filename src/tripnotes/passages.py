@@ -127,19 +127,24 @@ def readable(row):
 
 
 def load_tracks(directory, cache, shift=0, zone=None):
-    tracks = []
-    for index, p in enumerate(sources(directory), 1):
+    """One track for each distinct recording, numbered from 1 in name order. A file found again is a copy of the first."""
+    tracks = {}
+    for p in sources(directory):
         sha = digest(p)
+        clock = track_clock(p, shift, zone)
+        if sha in tracks:
+            tracks[sha].setdefault("copies", []).append(p)
+            tracks[sha]["start"] = tracks[sha]["start"] or clock
+            continue
         doc = json.loads((cache/(sha+".private.json")).read_text(encoding="utf8"))
         if doc["sha256"] != sha:
             raise ValueError("Transcript source mismatch")
-        clock = track_clock(p, shift, zone)
         rows = doc["segments"]
         for r in rows:
             if not (0 <= r["start"] <= r["end"] <= doc["duration"]+2):
                 raise ValueError("Segment outside recording")
-        tracks.append(dict(id=index, path=p, sha=sha, start=clock, duration=doc["duration"], rows=rows))
-    return tracks
+        tracks[sha] = dict(id=len(tracks)+1, path=p, sha=sha, start=clock, duration=doc["duration"], rows=rows)
+    return list(tracks.values())
 
 
 def trip_tracks(tracks,window):

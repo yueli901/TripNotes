@@ -1,6 +1,5 @@
 """Read stills into a local proof store and keep a reversible duplicate ledger."""
 import argparse
-import hashlib
 import json
 import re
 from datetime import datetime
@@ -10,6 +9,9 @@ import numpy as np
 
 from PIL import Image, ImageChops, ImageOps, ImageStat
 from pi_heif import register_heif_opener
+
+from .record import merge
+from .voice import digest
 
 register_heif_opener(thumbnails=False)
 cv2.setNumThreads(1)
@@ -68,8 +70,6 @@ def duplicate(photo, known, fp, pinned):
     if photo["name"] in pinned:
         return None
     for past in reversed(known):
-        if past.get("sha256") == photo["sha256"]:
-            return {"of": past["name"], "reason": "identical bytes"}
         if not (photo["time"] and past["time"]) or abs(past["ratio"] - photo["ratio"]) > .035:
             continue
         delta = abs((datetime.fromisoformat(photo["time"]) - datetime.fromisoformat(past["time"])).total_seconds())
@@ -118,6 +118,13 @@ def decode(src,edge):
     return im
 
 
+def listing(folder):
+    """The photographs of a folder in name order, one row for each distinct file."""
+    rows = merge([dict(name=p.name, sha256=digest(p)) for p in sorted(folder.iterdir(), key=ordered_name)
+                  if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS])
+    return [dict(r, number=n) for n, r in enumerate(rows, 1)]
+
+
 def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory=None):
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     rows, known, fp = [], [], {}
@@ -126,15 +133,12 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
         orient=Upright(models)
         detect=People(models)
     if inventory is None:
-        inventory=[dict(name=p.name) for p in sorted(folder.iterdir(),key=ordered_name)
-                   if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS]
+        inventory=listing(folder)
     for record in inventory:
         p=folder/record["name"]
         row=dict(record,number=len(rows)+1)
         rows.append(row)
         try:
-            if "sha256" not in row:
-                row["sha256"]=hashlib.sha256(p.read_bytes()).hexdigest()
             with Image.open(p) as src:
                 row["pixels"]=src.width*src.height
                 when, origin = photograph_time(src)
@@ -143,7 +147,7 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
                 if row.get("roll") and models:
                     row["render_edge"]=edge
             if models:
-                im,row["rotation"]=orient(im,(rotate or {}).get(str(row["number"])))
+                im,row["rotation"]=orient(im,(rotate or {}).get(row["sha256"]))
                 row["people"]=detect(im)
             row.update(time=row.get("time",when),clock=row.get("clock",origin),width=im.width,height=im.height,ratio=im.width/im.height)
             if not models:

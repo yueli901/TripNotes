@@ -15,7 +15,7 @@ from .passages import PUNCT, TO_SIMPLIFIED, letters, marks, place, punctuator, t
 from .press import H, INK, PAPER, RUST, W, length
 from .recap import refer
 from .spacing import spans, tokens, wrap
-from .words import named
+from .words import named, names
 
 NEAR = .051
 DOT = "\u2024"
@@ -93,7 +93,7 @@ def entry(track, picked, engine, by):
 
 def compose(tracks, spec, engine=None, recap=True):
     """Days in order with their entries, and the faults found on the way."""
-    by_name = {named(t["path"]): t for t in tracks}
+    by_name = names(tracks)
     listed = spec.get("days", {})
     used, found, errors = set(), {}, []
     for d in sorted(listed):

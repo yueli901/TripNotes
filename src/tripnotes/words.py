@@ -16,6 +16,11 @@ def named(path_or_name):
     return normalize("NFC", getattr(path_or_name, "name", path_or_name))
 
 
+def names(tracks):
+    """Every file name a recording answers to, with its track."""
+    return {named(p): t for t in tracks for p in [t["path"], *t.get("copies", [])]}
+
+
 def target(rows, at):
     """The segments a correction points at: one that starts at that moment, else one that contains it."""
     return ([r for r in rows if abs(r["start"] - at) < NEAR]
@@ -26,12 +31,16 @@ def correct(tracks, spec):
     """Tracks with corrected rows, and a report on every correction."""
     if not spec:
         return tracks, None
-    fixes = [[named(f[0])] + list(f[1:]) for f in spec.get("fix", [])]
-    skips = [[named(s[0])] + list(s[1:]) for s in spec.get("skip", [])]
-    exclude = {named(k): v for k, v in spec.get("exclude", {}).items()}
-    asked = {f[0] for f in fixes} | {s[0] for s in skips} | set(exclude)
-    if asked - {named(t["path"]) for t in tracks}:
-        raise ValueError("No recording named " + ", ".join(sorted(asked - {named(t["path"]) for t in tracks})))
+    known = names(tracks)
+    asked = {named(x[0]) for x in spec.get("fix", []) + spec.get("skip", [])} | {named(k) for k in spec.get("exclude", {})}
+    if asked - set(known):
+        raise ValueError("No recording named " + ", ".join(sorted(asked - set(known))))
+
+    def first(name):
+        return named(known[named(name)]["path"])
+    fixes = [[first(f[0])] + list(f[1:]) for f in spec.get("fix", [])]
+    skips = [[first(s[0])] + list(s[1:]) for s in spec.get("skip", [])]
+    exclude = {first(k): v for k, v in spec.get("exclude", {}).items()}
     report = dict(applied=0, satisfied=0, unused=0, conflicts=[], skipped=0, excluded=sorted(exclude))
     out = []
     for t in tracks:

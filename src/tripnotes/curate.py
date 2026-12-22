@@ -200,7 +200,7 @@ def representative(candidates,by_id):
     portraits={k for k in candidates if any(
         s>=.75 and .02<a<c<.98 and .02<b<d<.98 and d-b>=.25 and (c-a)*(d-b)*s>=.025
         for a,b,c,d,s in by_id[k].get("people",[]))}
-    if len({by_id[k]["sha256"] for k in portraits})>=2:
+    if len(portraits)>=2:
         portrait=max(portraits,key=score)
         if score(portrait)[0]>=score(best)[0]-.15:
             return portrait
@@ -228,10 +228,6 @@ def select(rows,folder,story):
         members=groups[a]|groups[b]
         for i in members:
             groups[i]=members
-    identical={}
-    for r in items:
-        j=identical.setdefault(r["sha256"],r["number"])
-        join(j,r["number"])
     evidence={(p["a"],p["b"]):p for p in pairs}
     for pair in sorted(pairs,key=lambda item:-item["cos"]):
         left,right=by_id[pair["a"]],by_id[pair["b"]]

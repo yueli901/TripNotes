@@ -75,6 +75,16 @@ def clear(work,token,only_scenes=False,validate_only=False):
         shutil.rmtree(work)
 
 
+def tied(path):
+    return json.loads(path.read_text(encoding="utf8")).get("sources")
+
+
+def adopt(story,edition):
+    updated=story.with_name(".story-"+uuid4().hex[:10]+".private.json")
+    shutil.copyfile(edition,updated)
+    updated.replace(story)
+
+
 def run(root,cmd,selection=None):
     root=root.resolve()
     info=json.loads((root/"project.private.json").read_text(encoding="utf8"))
@@ -116,15 +126,21 @@ def run(root,cmd,selection=None):
         story=root/"story.private.json"
         args=argparse.Namespace(**settings,story=selection or story,out=draft)
         if cmd=="prepare":
-            original=json.loads(story.read_text(encoding="utf8"))
-            _,revised=prepare(args,work/"stills",original)
-            write(work/"stills"/"selection.private.json",revised)
+            edition=work/"stills"/"selection.private.json"
+            write(edition,prepare(args,work/"stills",json.loads(story.read_text(encoding="utf8")))[1])
+            if tied(edition)!=tied(story):
+                adopt(story,edition)
             return
-        build(args,work=work,cached=cmd in ("render","reflow"),reflow=cmd=="reflow")
-        if selection or "sources" not in json.loads(story.read_text(encoding="utf8")) or settings.get("extend"):
-            updated=root/(".story-"+uuid4().hex[:10]+".private.json")
-            shutil.copyfile(draft/"story.private.json",updated)
-            updated.replace(story)
+        edition=draft/"story.private.json"
+        passed=False
+        try:
+            build(args,work=work,cached=cmd in ("render","reflow"),reflow=cmd=="reflow")
+            passed=True
+        finally:
+            # The work cache counts the photographs anew, and a number read from its contact sheet has
+            # to name the same photograph in the project's story, also when the proof did not pass.
+            if edition.is_file() and (passed if selection else tied(edition)!=tied(story)):
+                adopt(story,edition)
         previous=root/("book-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
         if book.exists():
             book.rename(previous)

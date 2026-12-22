@@ -150,14 +150,18 @@ tripnotes reflow local/journey --story local/edited-story.json
 
 第一条命令可以单独试色。可选的 brief 只写入示例、取样数量和常见场景统计。程序不会上传照片，也不联系外部模型。可以手动把 brief 交给模型，再把返回的 JSON 用作主题。颜色、对比度、标题和封面类型会先经过校验。第二条命令读取另存的完整故事文件。没有另存时可以省略 `--story`。它重新核对输入、选片结果、人物框、几何和调色开关，并复用场景 JPEG。修改选片或显影用 `render`，更改方向或原片用 `make`。
 
-## 在已有项目中扩充相机卷
+## 增减照片或录音之后
 
-已经用第一部手机做过书，可以用 `--story` 和 `--extend` 在新项目中迁移选片。每张旧照片必须能通过 SHA-256 唯一找到。相册中存在相同字节的多份旧片、原片丢失或被重新压缩时，迁移会停止。保留录音目录及转写缓存以核对语音顺序。旧引文、封面和取舍随原片迁移，章节起点按跨夜和拍摄间隔调整。缺日期且无法从邻片归位的照片通常进入备选。已有的剪贴页选择会保留。项目里不保留照片原件的额外副本。
+每张照片、每段录音都以原始文件的 SHA-256 作为永久标识。故事文件里的选择按照片编号书写，文件同时在 `sources` 里按顺序记下全部标识。往已登记的目录里补进或删掉文件之后，直接重新 `make`。要增加一部设备，就用原来的故事文件新建项目，写法见下。成书前程序按标识把封面、取舍、旋转、显影开关、引文和章节起点带到新的编号上，并把项目根目录的故事文件改写成新的编号。章节起点两侧的旧照片留在原来的章节。落在中间的新照片归入后一天，同一天内以超过 25 分钟的最长拍摄间隔为界。
+
+同一个文件出现两次，无论在同一目录里还是来自两部设备，只算一张照片，两处来源都会记下。同一段录音出现两次也只听一次，校正时写哪个文件名都可以。只有字节完全相同的文件才算同一份，画面相似不算。
+
+找不到原文件的选择不会落到别的照片上。它被移入故事文件的 `lost` 列表，列表清空之前小样不会通过，看过之后删掉这一项即可。旧照片的先后顺序跨过了某个章节起点时，程序会停下，请重新确定章节起点。项目里不保留照片原件的额外副本。
 
 ```sh
 tripnotes build --photos local/trip --roll phone-a --roll phone-b --zone Europe/Madrid \
   --city Granada --title 格拉纳达 --audio local/audio --cache local/asr \
-  --story local/first/book/story.private.json --extend --prepare --project local/merged
+  --story local/first/book/story.private.json --prepare --project local/merged
 tripnotes render local/merged
 tripnotes audit local/merged --prior local/first/book
 ```
@@ -275,11 +279,12 @@ tripnotes rebuild local/edition/book local/another-edition
 | 文件（`src/tripnotes/`） | 负责内容 |
 | --- | --- |
 | `stills.py`、`vision.py` | 安全读取、EXIF、四方向投票、全身检测、DINOv2 特征。派生 JPEG 去掉 EXIF |
-| `rolls.py`、`audit.py` | 多相机卷时区对齐、按内容迁移旧选择、各设备统计和全书相似照片复看 |
+| `rolls.py`、`audit.py` | 多相机卷时区对齐、各设备统计和全书相似照片复看 |
+| `record.py` | 以原始文件的 SHA-256 作为照片和录音的永久标识，重复出现的文件只算一份，按标识把故事文件里的选择带到新的编号 |
 | `themes.py`、`themes.json`、`palette.py` | 图录风格、自动配色、主题校验与本地设计摘要 |
 | `insight.py` | 可选的画面话题、审美与反复出现的人脸提示 |
 | `sample.py`、`windows.py` | 局部成书，以及提取第二遍校时需要的短音频 |
-| `curate.py` | GPS 球面距离、时间间隔和停留半径分段。结合精确散列、局部几何、对齐残差、视觉向量、人物大小、清晰度与高光选出连拍代表。机器合并可以撤销 |
+| `curate.py` | GPS 球面距离、时间间隔和停留半径分段。结合局部几何、对齐残差、视觉向量、人物大小、清晰度与高光选出连拍代表。机器合并可以撤销 |
 | `clock.py`、`days.py` | 相机时钟恢复，以及一天从凌晨三点算起的统一规则 |
 | `video.py` | 把视频片段切成镜头，相似的镜头归成场景，每个场景取最清晰的一帧，HLG 转 sRGB，存成带时间和定位的照片 |
 | `stops.py`、`places.py`、`itinerary.py` | 由带定位的照片得出停留点、离线地名建议、行程页、日程页与路线示意 |

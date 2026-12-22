@@ -10,8 +10,9 @@ from .contact import board
 from .develop import develop, intact
 from .retime import apply_alignment
 from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
+from .record import carry, turns
 from .sequence import sequence
-from .stills import scan
+from .stills import listing, scan
 from .voice import digest
 from .paths import model_dir
 
@@ -20,22 +21,18 @@ def write(path,data):
     path.write_text(json.dumps(data,indent=2,ensure_ascii=False,default=str),encoding="utf8")
 
 
-def prepare(args,folder,story,cached=False):
+def prepare(args,folder,story,cached=False,tracks=None):
+    """The photographs of a build, and the story in their numbering."""
     index=recovery=None
     if getattr(args,"theme",None):
         from .themes import resolve
         story["theme"]=resolve(json.loads(args.theme.read_text(encoding="utf8")))
     if getattr(args,"roll",None) and not args.stills:
-        from .rolls import inventory,extend
+        from .rolls import inventory
         if args.models and "clock" not in getattr(args,"disable",[]):
             from .clock import Recovery
             recovery=Recovery(args.photos,args.models,folder/"clock.private.npz" if cached else None,story.get("window"))
         index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery)
-        hashes=[p["sha256"] for p in index]
-        if "sources" in story and story["sources"]["photos"]!=hashes:
-            if not args.extend:
-                raise ValueError("Different source roll. Use --extend only for an additive import.")
-            story=extend(story,index)
         print("Merged",len(index),"photographs from",len(args.roll),"rolls",flush=True)
     if cached:
         photos=json.loads((folder/"photos.private.json").read_text(encoding="utf8"))
@@ -43,21 +40,27 @@ def prepare(args,folder,story,cached=False):
             return [(r["name"],r["time"],r["sha256"]) for r in rows]
         if index and keys(index)!=keys(photos):
             raise ValueError("Source rolls changed. Run make.")
+        if len({r.get("sha256") for r in photos})!=len(photos):
+            raise ValueError("The stills count one file twice. Run make.")
         if cached and not args.stills:
             if any(not r.get("sha256") or (not index and digest(args.photos/r["name"])!=r["sha256"]) for r in photos):
                 raise ValueError("Source changed. Run make.")
             if not index:
                 from .stills import FORMATS
                 names={p.name for p in args.photos.iterdir() if p.suffix.lower() in FORMATS and p.is_file() and not p.is_symlink()}
-                if names!={r["name"] for r in photos}:
+                if names!={s["name"] for r in photos for s in r.get("sources",[r])}:
                     raise ValueError("Source files changed. Run make.")
+        story=carry(story,photos,tracks)
         if any(photos[int(n)-1].get("rotation",{}).get("ccw")!=angle for n,angle in story.get("rotate",{}).items()):
             raise ValueError("Rebuild new rotation choices from the original --photos")
     else:
-        photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,story.get("rotate"),index)
+        if index is None:
+            index=listing(args.photos)
+        photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index)
         if recovery:
             recovery.save(folder)
         contact_sheet(folder)
+        story=carry(story,photos,tracks)
     if getattr(args,"insights",None):
         from .insight import inspect
         inspect(photos,folder,args.insights,folder/"insights.private.json")
@@ -74,11 +77,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     from .words import correct
     tracks,amended=correct(tracks,story.get("words"))
     folder=args.stills or work/"stills"
-    photos,story=prepare(args,folder,story,cached or bool(args.stills))
-    fingerprint=dict(photos=[p.get("sha256") for p in photos],audio=[t["sha"] for t in tracks])
-    if story.get("sources",fingerprint)!=fingerprint:
-        raise ValueError("Source order or content has changed, check the selection against the new roll.")
-    story["sources"]=fingerprint
+    photos,story=prepare(args,folder,story,cached or bool(args.stills),tracks)
     if sample:
         from .sample import subset
         photos,story=subset(photos,story,sample)
@@ -164,6 +163,9 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         write(out/"diary.private.json",journal["days"])
         report["diary"]=journal["counts"]
         report["errors"]+=journal["errors"]
+    if story.get("lost"):
+        report["lost_choices"]=story["lost"]
+        report["errors"].append(f'{len(story["lost"])} choices without their photograph or recording, listed under lost in the story file')
     if amended:
         report["words"]=amended
         if amended["conflicts"]:
@@ -219,7 +221,6 @@ def main(argv=None):
     parser.add_argument("--insights",type=Path,help="folder of the optional CLIP, aesthetic and face models")
     parser.add_argument("--theme",type=Path,
                         help="theme JSON: a preset name or an object with base and overrides (see themes.json)")
-    parser.add_argument("--extend",action="store_true",help="with --roll: carry earlier choices over to added photos")
     parser.add_argument("--prepare",action="store_true",help="with --project: scan and pre-select, compose nothing")
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")

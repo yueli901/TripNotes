@@ -18,7 +18,7 @@ from tripnotes.framing import estimate, apply, plan
 from tripnotes.layout import aligned, cuts
 from tripnotes.museum import Catalogue, fit, panorama
 from tripnotes import project
-from tripnotes.rolls import extend, inventory, normalized
+from tripnotes.rolls import inventory, normalized
 from zoneinfo import ZoneInfo
 from tripnotes.review import flush_edges
 from tripnotes import tone
@@ -84,26 +84,10 @@ class Book(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inventory(base,["one","one"])
 
-    def test_zone_conversion_and_overnight_chapter_extension(self):
+    def test_zone_conversion(self):
         stamp="2026-06-03T23:42:07"
         self.assertEqual(normalized(stamp,"+01:00",ZoneInfo("Europe/Madrid")),"2026-06-04T00:42:07")
         self.assertEqual(normalized(stamp,"",ZoneInfo("Europe/Madrid")),stamp)
-        rows=[dict(time="2026-06-04T"+t+":00",number=i+1,sha256=k) for i,(t,k) in enumerate(
-            [("00:05","x"),("00:20","a"),("10:40","y"),("12:40","b"),("15:37","c"),("20:02","z")])]
-        source=dict(sources=dict(photos=["a","b","c"],audio=["voice"]),keep=[3],omit={"1":"omit"},cover=2,
-                    rotate={"2":90},develop={"3":{"tone":False}},clippings=[1],feature=[2],
-                    chapters=[{"from":1},{"from":2,"quotes":[{"range":"1.1-1","with":3}]},
-                              {"from":4,"day":"2026-06-04"}])
-        new=extend(source,rows)
-        self.assertEqual([ch["from"] for ch in new["chapters"]],[1,3,6])
-        self.assertEqual(new["chapters"][1]["quotes"][0]["with"],5)
-        self.assertEqual((new["rotate"],new["keep"],new["cover"],new["clippings"]),({"4":90},[5],4,[2]))
-        self.assertEqual(new["develop"],{"5":{"tone":False}})
-        self.assertEqual(source["cover"],2)
-        with self.assertRaises(ValueError):
-            extend(source,rows[2:])
-        with self.assertRaises(ValueError):
-            extend(source,rows+[dict(number=7,sha256="c")])
 
     def test_stationary_view_respects_subject_changes(self):
         r=dict(scene=2,ratio=.75,human_share=.002)
@@ -122,7 +106,6 @@ class Book(unittest.TestCase):
         self.assertEqual(representative({1,2,3},rows),2)
         self.assertEqual(representative({1,2},rows),1)
         self.assertEqual(representative({1},rows),1)
-        self.assertEqual(representative({1,2,3},dict(rows)|{3:pose}),1)
         self.assertEqual(representative({1,2,3},dict(rows)|{1:dict(empty,quality=2.5)}),1)
         self.assertEqual(representative({1,2,3},dict(rows)|{3:dict(rows[3],people=[[0,.1,.5,.8,.95]])}),1)
 
@@ -183,11 +166,7 @@ class Book(unittest.TestCase):
         # A recap spoken after midnight belongs to the evening it follows, also after the last day of the trip.
         late=[dict(id=1,rows=[{}],start=datetime(2026,6,4,0,29))]
         self.assertEqual(dates([],trip_tracks(late,window)),["2026-06-03"])
-        rows=[dict(time=t,number=i+1,sha256=k) for i,(t,k) in enumerate(
-            [("2026-06-03T22:00:00","a"),("2026-06-04T03:30:00","added"),("2026-06-04T09:00:00","b")])]
-        source=dict(sources=dict(photos=["a","b"],audio=[]),chapters=[{"from":1},{"from":2}])
-        self.assertEqual([c["from"] for c in extend(source,rows)["chapters"]],[1,2])
-        self.assertEqual(book_day(rows[1]),"2026-06-04")
+        self.assertEqual(book_day(dict(time="2026-06-04T03:30:00")),"2026-06-04")
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/"camera"
             folder.mkdir()
@@ -516,7 +495,7 @@ class Book(unittest.TestCase):
             data=json.loads((base/"out"/"review.private.json").read_text())
             self.assertEqual(data["errors"],[])
             self.assertEqual(data["images"],12)
-            self.assertEqual(data["duplicates"],1)
+            self.assertEqual((data["duplicates"],data["repeated_files"]),(0,1))
             self.assertEqual(data["excerpts"],1)
             self.assertEqual(data["pages"],data["spreads"]*2)
             from tripnotes import pdfio

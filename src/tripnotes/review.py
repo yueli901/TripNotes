@@ -159,6 +159,7 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
                 source_tracks=len(tracks), source_seconds=round(sum(t["duration"] for t in tracks)),
                 segments=sum(len(t["rows"]) for t in tracks),
                 duplicates=sum("duplicate" in r for r in photos), omitted=sum("omitted" in r for r in photos),
+                repeated_files=sum(len(r.get("sources", [r]))-1 for r in photos)+sum(len(t.get("copies", [])) for t in tracks),
                 characters=sum(len(q["text"]) for p in pages for q in p["quotes"]), errors=errors)
 
 
