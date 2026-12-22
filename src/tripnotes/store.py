@@ -6,8 +6,10 @@ libraries, is not worked on again. `clean` deletes the store too. Each kind of w
 by a hash of the source of the modules that do it, of the library versions and of its settings. A
 change to any of them starts a new folder and removes the old one. An entry counts once its record is
 written, after its files. Its files are read-only and are linked into the work folder, so a step that
-wrote to one in place would fail instead of changing the store.
+wrote to one in place would fail instead of changing the store. A drive that refuses links and
+permissions, such as a Windows drive seen from WSL, gets copies that stay writable.
 """
+from contextlib import suppress
 import hashlib
 import importlib
 import json
@@ -80,7 +82,8 @@ class Shelf:
                 os.link(source, target)
             except OSError:
                 shutil.copyfile(source, target)
-            os.chmod(target, 0o400)
+            with suppress(OSError):
+                os.chmod(target, 0o400)
         part = self.path(key, f".json.{os.getpid()}-{threading.get_ident()}")
         part.write_text(json.dumps(record, ensure_ascii=False), encoding="utf8")
         part.replace(self.path(key, ".json"))

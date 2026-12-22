@@ -142,3 +142,23 @@ def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     with contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "clean")
     assert not (root / "store").exists() and (root / "book" / "album.pdf").is_file()
+
+
+def test_a_project_on_a_drive_that_refuses_links_and_permissions(tmp_path):
+    folder, root = tmp_path / "photos", tmp_path / "trip"
+    folder.mkdir()
+    for n in range(2):
+        photo(folder / f"{n}.jpg", f"2026:06:03 1{n}:00:00", (10 + 80 * n, 15, 17))
+    args = ["book.py", "--lite", "--project", str(root), "--photos", str(folder), "--title", "花园", "--city", "Garden"]
+    refused = PermissionError(1, "Operation not permitted")
+    with patch("os.link", side_effect=refused), patch("os.chmod", side_effect=refused), \
+            contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(sys, "argv", args):
+            main()
+        project.run(root, "make")
+    review = json.loads((root / "book" / "review.private.json").read_text(encoding="utf8"))
+    assert review["build"]["kind"] == "warm" and review["store"]["developed"]["kept"] == 0 < review["store"]["developed"]["found"]
+    [shelf] = (root / "store" / "developed").iterdir()
+    kept, printed = sorted(shelf.glob("*.jpg")), sorted((root / "work" / "scenes").rglob("0*.jpg"))
+    assert len(kept) == len(printed) > 0
+    assert {os.stat(p).st_ino for p in kept}.isdisjoint(os.stat(p).st_ino for p in printed)

@@ -1,6 +1,6 @@
 """Repeatable local production with a separate disposable work directory."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 import json
 from pathlib import Path
@@ -31,7 +31,9 @@ def create(root,args):
         launcher=root/(cmd+".command")
         launch=shlex.join([sys.executable,"-B","-m","tripnotes",cmd])
         launcher.write_text('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec '+launch+' .\n',encoding="utf8")
-        launcher.chmod(0o700)
+        with suppress(OSError):
+            # A Windows drive seen from WSL refuses permissions, and a project there is made from the command line.
+            launcher.chmod(0o700)
 
 
 @contextmanager
