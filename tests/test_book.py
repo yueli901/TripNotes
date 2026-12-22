@@ -57,6 +57,7 @@ class Book(unittest.TestCase):
                 project.run(project_dir,"render")
                 data=json.loads((project_dir/"book/book.private.json").read_text())
                 self.assertEqual([r["roll"] for r in data["photos"]],["two","one"]*3)
+                self.assertEqual({r["pixels"] for r in data["photos"]},{324*243})
                 report=json.loads((project_dir/"book/review.private.json").read_text())
                 self.assertEqual(report["images"],6)
                 self.assertEqual(report["rolls"]["cameras"]["two"]["kept"],3)
@@ -124,6 +125,16 @@ class Book(unittest.TestCase):
         self.assertEqual(representative({1,2,3},dict(rows)|{3:pose}),1)
         self.assertEqual(representative({1,2,3},dict(rows)|{1:dict(empty,quality=2.5)}),1)
         self.assertEqual(representative({1,2,3},dict(rows)|{3:dict(rows[3],people=[[0,.1,.5,.8,.95]])}),1)
+
+    def test_a_small_copy_of_a_view_gives_way_to_a_picture_with_twice_its_pixels(self):
+        still=dict(quality=2.1,highlights=0,human_share=.2,sha256="still",pixels=12_000_000)
+        frame=dict(quality=2.4,highlights=0,human_share=.2,sha256="frame",pixels=2_073_600)
+        self.assertEqual(representative({1,2},{1:still,2:frame}),1)
+        self.assertEqual(representative({1,2},{1:dict(still,pixels=4_000_000),2:frame}),2)
+        self.assertEqual(representative({1,2,3},{1:still,2:frame,3:dict(still,quality=2.3,sha256="other")}),3)
+        old=dict(still,sha256="old")
+        del old["pixels"]
+        self.assertEqual(representative({1,2},{1:old,2:dict(old,quality=2.4)}),2)
 
     def test_cover_considers_other_scenes(self):
         photos={i:dict(number=i,scene=i) for i in range(1,4)}

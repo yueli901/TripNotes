@@ -136,6 +136,7 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
             if "sha256" not in row:
                 row["sha256"]=hashlib.sha256(p.read_bytes()).hexdigest()
             with Image.open(p) as src:
+                row["pixels"]=src.width*src.height
                 when, origin = photograph_time(src)
                 row["gps"]=position(src)
                 im=decode(src,min(edge,1440) if row.get("roll") and models else edge)
