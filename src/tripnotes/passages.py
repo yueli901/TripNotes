@@ -214,10 +214,14 @@ def passages(tracks, whole=None):
             i = max(i+1, j)
 
 
-def assign(pages, tracks, minutes, reserved=(), whole=None):
+def assign(pages, tracks, minutes, reserved=(), whole=None, told=None):
+    """Pair excerpts with the photographs taken while they were spoken. One that is known to tell of
+    another stop is never set beside them."""
     if not pages:
         return []
+    from .mentions import halt, mark
     items = [q for q in passages(tracks, whole) if not any((q["track"],i) in reserved for i in range(q["first"],q["stop"]))]
+    known = [mark(told, q) if told else None for q in items]
     used, printed = set(), set()
     for page in pages:
         page["quotes"] = []
@@ -231,6 +235,8 @@ def assign(pages, tracks, minutes, reserved=(), whole=None):
                 continue
             for j, item in enumerate(items):
                 if j in used or item["text"] in printed:
+                    continue
+                if known[j] and known[j]["stop"] not in (None, halt(page)):
                     continue
                 gap = min(abs((item["time"]-t).total_seconds()) for t in times)
                 if gap > minutes*60 or (gap > 240 and not item["cues"]):

@@ -144,11 +144,19 @@ def recall_hours(text):
     return range(max(a for a,b in intervals),min(b for a,b in intervals)) if intervals else range(HOUR,HOUR+24)
 
 
-def recollect(pages,tracks,reserved=(),whole=None):
+def recollect(pages,tracks,reserved=(),whole=None,told=None):
+    """Pair what is told afterwards with the photographs it is about.
+
+    An excerpt whose stop is known goes to a page of that stop: beside a photograph that shows its
+    topic, and the best one that names the stop on the first page left free. One that is off the
+    thread of its day stays in the diary. Without stops, the topic alone decides, within the day.
+    """
     from .insight import TOPICS
+    from .mentions import halt,mark
     from .passages import passages
+    told=told or {}
     available=[p for p in pages if not p["quotes"] and any(r.get("topics") for r in p["photos"])]
-    if not available:
+    if not available and not told:
         return
     used=set(reserved)
     printed=set()
@@ -157,15 +165,35 @@ def recollect(pages,tracks,reserved=(),whole=None):
             printed.add(q["text"])
             used.update((q["track"],k) for k in range(q["first"],q["stop"]))
     seen=set()
+    openers={}
+
+    def free(stop):
+        return [p for p in pages if p["kind"]=="photos" and not p["quotes"] and halt(p)==stop]
     for q in sorted(passages(tracks,whole),key=lambda item:-item["score"]):
         if (q["text"] in printed or any((q["track"],k) in used for k in range(q["first"],q["stop"]))
                 or re.search("明天|上次|前天|上周|去年|工作|开会|银行卡|手机号码|尿酸|血压|身体|生病|医院|地址|身份证|护照",q["text"])):
             continue
         topics=[k for k,(_,pattern) in TOPICS.items() if re.search(pattern,q["text"]) and
                 k not in {"portrait","street","view","night","sky","paper","screen","road","store","hotel"}]
+        actionable=[k for k in topics if re.search(TOPICS[k][1],q["text"][:50])]
+        known=mark(told,q) if told else None
+        if known and known["named"] and known["stop"] not in openers:
+            openers[known["stop"]]=q
+            printed.add(q["text"])
+            continue
+        if known:
+            mine=free(known["stop"]) if known["stop"] is not None else []
+            shown=[(r["topics"][kind],-i,r["number"],kind) for i,p in enumerate(mine) for r in p["photos"]
+                   for kind in [next(iter(r.get("topics",{})),None)]
+                   if kind in actionable and (known["stop"],kind) not in seen and r["topics"][kind]>=.235]
+            if shown:
+                _,i,n,kind=max(shown)
+                mine[-i]["quotes"].append(dict(q,anchor=n,topic=kind,association="place",place=known["stop"],named=known["named"]))
+                seen.add((known["stop"],kind))
+                printed.add(q["text"])
+            continue
         if not topics or "昨天" in q["text"][12:] or ("昨天" in q["text"] and "今天" in q["text"]):
             continue
-        actionable=[k for k in topics if re.search(TOPICS[k][1],q["text"][:50])]
         if not actionable or len({"meal" if k in ("food","fish","dining") else k for k in topics})>3:
             continue
         hours=recall_hours(q["text"])
@@ -192,6 +220,9 @@ def recollect(pages,tracks,reserved=(),whole=None):
                                          gap=round(abs(gap))))
             seen.add((d.date().isoformat(),kind))
             printed.add(q["text"])
+    for stop,q in openers.items():
+        for page in free(stop)[:1]:
+            page["quotes"].append(dict(q,anchor=page["photos"][0]["number"],topic=None,association="place",place=stop,named=True))
 
 
 def edited(pages, spec, tracks):
@@ -226,7 +257,7 @@ def edited(pages, spec, tracks):
         page["quotes"].sort(key=lambda q:q["time"])
 
 
-def sequence(photos, folder, tracks, story, minutes, engine=None):
+def sequence(photos, folder, tracks, story, minutes, engine=None, told=None):
     index = {r["number"]:r for r in photos if r.get("file") and "error" not in r}
     for repeated, keep in story.get("repeats",{}).items():
         target = index.pop(int(repeated))
@@ -282,9 +313,9 @@ def sequence(photos, folder, tracks, story, minutes, engine=None):
     if engine:
         from .sentences import ends
         whole = {t["id"]: ends(t["rows"], engine) for t in tracks}
-    assign(auto,tracks,minutes,curated,whole)
+    assign(auto,tracks,minutes,curated,whole,told)
     if story.get("match_reflections",True):
-        recollect(auto,tracks,curated,whole)
+        recollect(auto,tracks,curated,whole,told)
     body = [p for p in body if p["photos"] or p["quotes"]]
     for i,p in enumerate(body):
         p["opener"] = i==0 or body[i-1]["chapter"]!=p["chapter"]

@@ -154,7 +154,7 @@ def audit(root,prior=None):
         html+="<section>"+photo(p["a"])+photo(p["b"])+"</section>"
     if report["associations"]:
         html+='<h2 id="associations">原话与画面</h2><p>左边是这句话对应的照片。没有可靠的单张对应时，只标注所在页面。点击页码核对 PDF。</p>'
-        names={"topic":"章内话题","reflection":"回顾匹配","time":"时间相近","editor":"指定关联","chapter":"章节"}
+        names={"topic":"章内话题","reflection":"回顾匹配","place":"讲到此地","time":"时间相近","editor":"指定关联","chapter":"章节"}
         for item in report["associations"]:
             n,i=item["anchor"],item["page"]
             image=photo(n) if n else f'<a href="album.pdf#page={i}">第 {i} 页 · 整页关联</a>'

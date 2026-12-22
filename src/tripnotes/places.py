@@ -49,7 +49,7 @@ def load(source, around):
                 if len(r) > 7 and r[6] != "A" and r[7] not in LODGING:
                     lat, lon = float(r[4]), float(r[5])
                     if south <= lat <= north and west <= lon <= east:
-                        rows.append((local(r) if path.stem in HAN else r[1], lat, lon, r[6], r[7]))
+                        rows.append((local(r) if path.stem in HAN else r[1], lat, lon, r[6], r[7], r[3]))
     return rows
 
 
@@ -65,23 +65,27 @@ def propose(point, entries, count=3):
     Only those two kinds are close enough to print. The rest are listed for a person to choose from.
     """
     lat, lon = point
-    near = sorted((metres(point, [a, b]), name, kind) for name, a, b, kind, _ in entries
+    near = sorted((metres(point, [a, b]), name, kind, also) for name, a, b, kind, _, also in entries
                   if abs(a - lat) < .03 and abs(b - lon) < .05)
     near = [n for n in near if n[0] <= AROUND]
     spot = [n for n in near if n[2] != "P" and n[0] <= SPOT][:1]
     town = [n for n in near if n[2] == "P" and n[0] <= SETTLEMENT][:1]
     names = []
-    for distance, name, kind in spot + town + [n for n in near if n not in spot + town]:
+    for found in spot + town + [n for n in near if n not in spot + town]:
+        distance, name = found[:2]
         if name not in [n["name"] for n in names]:
-            names.append(dict(name=name, metres=distance, close=(distance, name, kind) in spot + town))
+            names.append(dict(name=name, metres=distance, close=found in spot + town,
+                              also=sorted({a for n in near if n[1] == name for a in n[3].split(",") if a and a != name})))
     return names[:count]
 
 
 def name(stops, own=(), entries=()):
-    """Give each stop its name. A person's name within reach wins, else a close first proposal stands in."""
+    """Give each stop its name. A person's name within reach wins, else a close first proposal stands in.
+    The other names the place file lists for a close proposal are kept: a recording may use one of them."""
     counts = dict(person=0, proposed=0, unnamed=0)
     for s in stops:
         s["proposals"] = propose(s["centre"], entries) if entries else []
+        s["also"] = s["proposals"][0]["also"] if s["proposals"] and s["proposals"][0]["close"] else []
         mine = sorted((metres(s["centre"], [a, b]), label) for label, a, b, *reach in own
                       if metres(s["centre"], [a, b]) <= (reach[0] if reach else OWN))
         if mine:

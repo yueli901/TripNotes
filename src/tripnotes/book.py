@@ -96,9 +96,15 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         cluster(photos)
         reserve(photos,story)
     from .passages import punctuator
-    pages=sequence(photos,folder,tracks,story,args.minutes,punctuator(args.punctuation))
     from .itinerary import insert as open_days,survey
     halts,named=survey(photos,story,args.models)
+    told,heard={},[]
+    if halts and "mentions" not in getattr(args,"disable",[]):
+        from .diary import compose
+        from .mentions import follow
+        order=dict(days=(story.get("diary") or {}).get("days",{}))
+        told,heard=follow(compose(tracks,order,None,"recap" not in getattr(args,"disable",[]))[0],tracks,halts,story.get("said"))
+    pages=sequence(photos,folder,tracks,story,args.minutes,punctuator(args.punctuation),told)
     opened={}
     if "route" not in getattr(args,"disable",[]):
         pages,opened=open_days(pages,halts,story)
@@ -143,6 +149,12 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["rechecked"]=sum("match" in q for p in pages for q in p["quotes"])
     report["rejected_excerpts"]=sum(len(p.get("rejected_quotes",[])) for p in pages)
     report["excluded_tracks"]=[t["id"] for t in tracks if t.get("excluded")]
+    if heard:
+        write(out/"mentions.private.json",heard)
+        report["mentions"]=dict(names=sum(len(d["names"]) for d in heard),on_thread=sum(n["stop"] is not None for d in heard for n in d["names"]),
+                                rows=sum(d["rows"] for d in heard),rows_told=sum(d["told"] for d in heard),
+                                silent_stops=sum(len(d["silent"]) for d in heard),
+                                excerpts=sum(q.get("association")=="place" for p in pages for q in p["quotes"]))
     if halts:
         write(out/"stops.private.json",halts)
         report["stops"]=dict(stops=len(halts),days_opened=len(opened),trip_opened=any(p["kind"]=="overview" for p in pages),names=named,
@@ -212,7 +224,7 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap"],default=[],
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap","mentions"],default=[],
                         help="switch off one photo adjustment, clock recovery, the trip, day and route pages, "
                              "or the move of a recap recording to the day it tells; repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
