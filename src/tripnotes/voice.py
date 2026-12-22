@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime,timedelta,timezone
@@ -87,6 +88,18 @@ def save(folder, sha, result):
     os.replace(f.name, path)
 
 
+def shelve(path, meta):
+    """Corrections are tied to one recogniser's text, so another recogniser never overwrites it."""
+    label = re.sub(r"[^A-Za-z0-9.]+", "-", f'{meta.get("model", "unknown")}-{meta.get("language", "")}').strip("-")
+    sha, n = path.name.split(".")[0], 1
+    target = path.with_name(f"{sha}.{label}.private.json")
+    while target.exists():
+        n += 1
+        target = path.with_name(f"{sha}.{label}-{n}.private.json")
+    path.replace(target)
+    return target
+
+
 def process(directory, cache, model, device, batch, language):
     run = None
     for i, path in enumerate(sources(directory), 1):
@@ -96,6 +109,7 @@ def process(directory, cache, model, device, batch, language):
             meta = json.loads(dest.read_text(encoding="utf-8"))
             if (meta["sha256"], meta["model"], meta["language"]) == (sha, Path(model).name, language):
                 continue
+            print(f"ASR {i:02}  earlier transcript kept as {shelve(dest, meta).name}", file=sys.stderr, flush=True)
         if not run:
             run = recognizer(model, device, batch, language)
         print(f"ASR {i:02}  {sha[:10]}  start", file=sys.stderr, flush=True)

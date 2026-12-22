@@ -147,6 +147,9 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 | `develop` | Per photograph switches for `tone`, `level` and `zoom` |
 | `clippings`, `feature` | Print as an untouched clipping, or favour as a large image |
 | `theme` | `catalogue`, `sevilla`, `lisboa`, `porto`, `auto`, or an object with a `base` and overrides |
+| `words` | Corrections to the transcripts. `fix` lists `[recording, seconds, old, new]`, `skip` lists `[recording, from, to, reason]` and `exclude` maps a recording to a reason. A recording is named by its file name |
+
+A correction changes the words for this book only. The transcript in the cache stays as the recogniser wrote it. Each correction is applied to the segment at its moment, counted as satisfied when the new words are already there, or reported, and a correction without a place stops the build. A second recogniser does not overwrite a cached transcript. The earlier file is kept beside the new one under the model's name.
 
 `tripnotes lines` searches transcripts and prints the range ids used in `quotes`. `tripnotes <command> --help` documents every option.
 

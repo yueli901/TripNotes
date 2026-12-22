@@ -71,6 +71,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     story=json.loads(args.story.read_text(encoding="utf8")) if args.story else {}
     tracks=load_tracks(args.audio,args.cache,args.shift,getattr(args,"zone",None)) if args.audio else []
     tracks=trip_tracks(tracks,story.get("window"))
+    from .words import correct
+    tracks,amended=correct(tracks,story.get("words"))
     folder=args.stills or work/"stills"
     photos,story=prepare(args,folder,story,cached or bool(args.stills))
     fingerprint=dict(photos=[p.get("sha256") for p in photos],audio=[t["sha"] for t in tracks])
@@ -133,6 +135,10 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["rechecked"]=sum("match" in q for p in pages for q in p["quotes"])
     report["rejected_excerpts"]=sum(len(p.get("rejected_quotes",[])) for p in pages)
     report["excluded_tracks"]=[t["id"] for t in tracks if t.get("excluded")]
+    if amended:
+        report["words"]=amended
+        if amended["conflicts"]:
+            report["errors"].append("word corrections without a place")
     check_spreads(out,pages,report)
     if args.photos:
         reject_sheet(folder,photos,out/"rejected.jpg",args.photos)
