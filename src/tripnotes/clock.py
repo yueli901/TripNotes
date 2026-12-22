@@ -146,14 +146,16 @@ def recover(rows,lookup,window=None):
     todo={k:g for k,g in groups.items() if any(not r["time"] for r in g)}
     if not todo or not any(r["time"] for g in groups.values() for r in g):
         return None
-    vectors={}
+    vectors,compared={},set()
     report=dict(groups=[],frames={})
 
     def look(some):
         missing=[r for r in some if r["sha256"] not in vectors]
         if missing:
             vectors.update(lookup(missing))
-        return [r for r in some if r["sha256"] in vectors]
+        some=[r for r in some if r["sha256"] in vectors]
+        compared.update(r["sha256"] for r in some)
+        return some
 
     def known(key):
         return look([r for k,g in groups.items() if k!=key for r in g if r["time"]])
@@ -213,7 +215,7 @@ def recover(rows,lookup,window=None):
         entry["still_untimed"]=sum(not r["time"] for r in group)
         report["groups"].append(entry)
     report["references"]=sum(bool(r["time"]) for g in groups.values() for r in g)
-    report["compared"]=len(vectors)
+    report["compared"]=len(compared)
     return report
 
 

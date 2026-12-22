@@ -102,8 +102,10 @@ class ClockTest(unittest.TestCase):
         rows, vectors = camera(8)
         asked = []
         report = recover(rows, lambda rs: asked.extend(r["sha256"] for r in rs) or {r["sha256"]: vectors[r["sha256"]] for r in rs})
-        self.assertEqual((report["groups"][0]["offsets"][0]["matches"], sorted(asked)),
-                         (8, sorted([f"c{k}" for k in range(8)] + [f"p{k}" for k in range(12)])))
+        self.assertEqual((report["groups"][0]["offsets"][0]["matches"], sorted(asked), report["compared"]),
+                         (8, sorted([f"c{k}" for k in range(8)] + [f"p{k}" for k in range(12)]), 20))
+        rows, vectors = camera(8)
+        self.assertEqual(recover(rows, lambda rs: vectors)["compared"], 20)
         self.assertEqual({r["clock"] for r in rows if r["roll"] == "cam"}, {"offset"})
 
     def test_folder_dates_bound_the_frames(self):
