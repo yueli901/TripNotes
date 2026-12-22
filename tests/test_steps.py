@@ -10,7 +10,7 @@ from PIL import Image
 from tripnotes import project
 from tripnotes.book import main
 from tripnotes.cli import main as command
-from tripnotes.scores import card, value
+from tripnotes.scores import card, cost, value
 from tripnotes.steps import STEPS, Watch, undeclared
 
 
@@ -77,3 +77,29 @@ def test_one_command_prints_every_score_of_a_project(tmp_path):
     lines, odd = card(root)
     at = next(i for i, line in enumerate(lines) if line.endswith("doubts  ·  not run in this build"))
     assert odd == [] and lines[at + 2].split()[-1] == "-"
+
+
+def test_a_make_that_finds_one_new_day_is_the_added_day_of_the_budget(tmp_path):
+    folder, root = tmp_path / "photos", tmp_path / "project"
+    folder.mkdir()
+    for n in range(1, 4):
+        photo(folder / f"{n}.jpg", 2 * n)
+    args = ["book.py", "--lite", "--project", str(root), "--photos", str(folder), "--title", "花园", "--city", "Garden"]
+    with contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(sys, "argv", args):
+            main()
+        project.run(root, "make")
+
+    def budget():
+        lines, odd = card(root)
+        assert odd == []
+        return lines[1], {line[6:64].strip(): line[64:] for line in lines[lines.index("Budget, for a machine with 4 cores, 8 GB of memory and no GPU") + 1:][:4]}
+    review = root / "book" / "review.private.json"
+    warm = json.loads(review.read_text(encoding="utf8"))
+    built, lines = budget()
+    assert ", warm build, " in built and warm["store"]["developed"]["kept"] == 0 < warm["store"]["developed"]["found"]
+    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == (cost(warm["build"], True), "not measured")
+    warm["store"]["stills"] = dict(found=3, kept=1, new_days=1)
+    review.write_text(json.dumps(warm), encoding="utf8")
+    built, lines = budget()
+    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == ("not measured", cost(warm["build"], True))

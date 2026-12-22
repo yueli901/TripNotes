@@ -1,12 +1,16 @@
+import contextlib
 from datetime import datetime, timedelta
+import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
-from tripnotes.clock import PLACED, limits, recover, seconds
+from tripnotes.clock import PLACED, Recovery, limits, recover, seconds
 from tripnotes.rolls import inventory
+from tripnotes.store import Store
 
 START = datetime(2026, 6, 3, 9)
 
@@ -107,6 +111,31 @@ class ClockTest(unittest.TestCase):
         rows, vectors = camera(8)
         self.assertEqual(recover(rows, lambda rs: vectors)["compared"], 20)
         self.assertEqual({r["clock"] for r in rows if r["roll"] == "cam"}, {"offset"})
+
+    def test_a_project_store_keeps_the_likeness_vectors_for_the_next_make(self):
+        made = []
+
+        def embed(rows, root, net):
+            made.extend(r["sha256"] for r in rows)
+            return {r["sha256"]: vectors[r["sha256"]] for r in rows}
+        with tempfile.TemporaryDirectory() as tmp, patch("tripnotes.clock.embed", embed), \
+                patch("tripnotes.vision.weights", lambda *a: "scene.onnx"), patch("tripnotes.vision.session", lambda path: object()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            base, builds = Path(tmp), []
+            for k in range(2):
+                rows, vectors, truth = trip(lambda t: (t - timedelta(days=9650)).isoformat())
+                store = Store(base / "store")
+                recovery = Recovery(base, base / "models", store=store)
+                recovery(rows)
+                (base / str(k)).mkdir()
+                recovery.save(base / str(k))
+                builds.append(([(r["name"], r["time"], r["clock"]) for r in rows], store.counts(), len(made)))
+                with np.load(base / str(k) / "clock.private.npz") as kept:
+                    self.assertEqual(sorted(kept), sorted(vectors))
+        (first, counts, computed), (again, later, recomputed) = builds
+        self.assertEqual((first, counts, computed, later, recomputed),
+                         (again, dict(clock=dict(found=0, kept=36)), 36, dict(clock=dict(found=36, kept=0)), 36))
+        self.assertEqual({clock for name, _, clock in first if name.startswith("cam")}, {"offset"})
 
     def test_folder_dates_bound_the_frames(self):
         lo, hi = limits("100MEDIA_20250602_20250604")

@@ -125,19 +125,46 @@ def listing(folder):
     return [dict(r, number=n) for n, r in enumerate(rows, 1)]
 
 
-def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory=None):
+FOUND = ("pixels", "gps", "render_edge", "rotation", "people")
+
+
+def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory=None, store=None):
+    """Read every photograph into a still. With a store, a photograph read before with the same file,
+    rotation and settings takes its kept still, fields and likeness vector instead."""
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
-    rows, known, fp = [], [], {}
+    rows, known, fp, vectors, taken = [], [], {}, {}, set()
+    shelf = None
     if models:
         from .vision import Upright,People,describe
-        orient=Upright(models)
-        detect=People(models)
+        orient=detect=None
+        if store:
+            from . import vision
+            shelf=store.shelf("stills",[__file__,vision.__file__],("onnxruntime","cv2","pi_heif"),edge=edge)
     if inventory is None:
         inventory=listing(folder)
     for record in inventory:
         p=folder/record["name"]
         row=dict(record,number=len(rows)+1)
         rows.append(row)
+        override=(rotate or {}).get(row["sha256"])
+        key=shelf and shelf.key(row["sha256"],override,bool(row.get("roll")))
+        kept=shelf and shelf.get(key)
+        if kept:
+            row.update({k:kept[k] for k in FOUND if k in kept})
+            row.update(time=row.get("time",kept["when"]),clock=row.get("clock",kept["origin"]),
+                       width=kept["width"],height=kept["height"],ratio=kept["ratio"])
+            row["file"]=f"{row['number']:04}.jpg"
+            shelf.place(key,"jpg",dest/row["file"])
+            taken.add(row["number"])
+            if shelf.path(key,".npy").is_file():
+                vectors[str(row["number"])]=np.load(shelf.path(key,".npy"))
+            known.append(row)
+            if len(rows)%25==0:
+                print("Processed",len(rows),flush=True)
+            continue
+        if models and orient is None:
+            orient=Upright(models)
+            detect=People(models)
         try:
             with Image.open(p) as src:
                 row["pixels"]=src.width*src.height
@@ -147,7 +174,7 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
                 if row.get("roll") and models:
                     row["render_edge"]=edge
             if models:
-                im,row["rotation"]=orient(im,(rotate or {}).get(row["sha256"]))
+                im,row["rotation"]=orient(im,override)
                 row["people"]=detect(im)
             row.update(time=row.get("time",when),clock=row.get("clock",origin),width=im.width,height=im.height,ratio=im.width/im.height)
             if not models:
@@ -158,6 +185,9 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
                 continue
             row["file"] = f"{row['number']:04}.jpg"
             im.save(dest / row["file"],quality=88,optimize=not row.get("roll"),subsampling=0)
+            if shelf:
+                shelf.keep(key,dict({k:row[k] for k in FOUND if k in row},when=when,origin=origin,width=im.width,
+                                    height=im.height,ratio=im.width/im.height,sha256=row["sha256"]),jpg=dest/row["file"])
             known.append(row)
             if len(rows)%25==0:
                 print("Processed",len(rows),flush=True)
@@ -182,8 +212,14 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
         row["day"] = "undated"
         if before and after and before["time"][:10] == after["time"][:10]:
             row.update(day=before["time"][:10], clock="neighbours")
+    if shelf:
+        old = {r["day"] for r in known if r["number"] in taken}
+        shelf.notes["new_days"] = len({r["day"] for r in known} - old)
     if models:
-        describe(rows,dest,models)
+        def keep(row,vector):
+            if shelf:
+                shelf.array(shelf.key(row["sha256"],(rotate or {}).get(row["sha256"]),bool(row.get("roll"))),vector)
+        describe(rows,dest,models,vectors,keep)
     (dest/"photos.private.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf8")
     print("Stills", len(rows), "kept", len(known), "duplicates", sum("duplicate" in r for r in rows),
           "unreadable", sum("error" in r for r in rows), flush=True)

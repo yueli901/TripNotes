@@ -123,6 +123,8 @@ def run(root,cmd,selection=None):
             clear(work,token)
             print("Work cache cleared. Transcripts, models and editions retained.",flush=True)
         if cmd=="clean":
+            if (root/"store").is_dir():
+                shutil.rmtree(root/"store")
             return
         from .book import build,prepare,write
         from .steps import Watch
@@ -131,10 +133,11 @@ def run(root,cmd,selection=None):
             (work/".tripnotes").write_text(token)
         draft=root/(".proof-"+uuid4().hex[:10])
         story=root/"story.private.json"
-        args=argparse.Namespace(**settings,story=selection or story,out=draft,record=root/"record")
+        args=argparse.Namespace(**settings,story=selection or story,out=draft,record=root/"record",store=root/"store")
         if cmd=="prepare":
             edition=work/"stills"/"selection.private.json"
-            write(edition,prepare(args,work/"stills",json.loads(story.read_text(encoding="utf8")),Watch())[1])
+            from .store import Store
+            write(edition,prepare(args,work/"stills",json.loads(story.read_text(encoding="utf8")),Watch(),store=Store(args.store))[1])
             if tied(edition)!=tied(story):
                 adopt(story,edition)
             return

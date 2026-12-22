@@ -16,6 +16,7 @@ from .record import carry, turns
 from .sequence import sequence
 from .steps import Watch
 from .stills import listing, scan
+from .store import Store
 from .voice import digest
 from .paths import model_dir
 
@@ -24,7 +25,7 @@ def write(path,data):
     path.write_text(json.dumps(data,indent=2,ensure_ascii=False,default=str),encoding="utf8")
 
 
-def prepare(args,folder,story,watch,cached=False,tracks=None):
+def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     """The photographs of a build, and the story in their numbering."""
     index=recovery=None
     if getattr(args,"theme",None):
@@ -34,7 +35,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None):
         from .rolls import inventory
         if args.models and "clock" not in getattr(args,"disable",[]):
             from .clock import Recovery
-            recovery=Recovery(args.photos,args.models,folder/"clock.private.npz" if cached else None,story.get("window"))
+            recovery=Recovery(args.photos,args.models,folder/"clock.private.npz" if cached else None,story.get("window"),store)
         def placed(rows):
             watch.lap("inventory",rows=rows)
             recovery(rows)
@@ -67,7 +68,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None):
         if index is None:
             index=listing(args.photos)
             watch.lap("inventory",rows=index)
-        photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index)
+        photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index,store)
         watch.lap("scan",rows=photos)
         if recovery:
             recovery.save(folder)
@@ -98,7 +99,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     tracks,amended=correct(tracks,story.get("words"))
     lap("words")
     folder=args.stills or work/"stills"
-    photos,story=prepare(args,folder,story,watch,cached or bool(args.stills),tracks)
+    store=Store(args.store) if getattr(args,"store",None) else None
+    photos,story=prepare(args,folder,story,watch,cached or bool(args.stills),tracks,store)
     kept=getattr(args,"record",None) or out/"record"
     known=record.names(kept)
     for entry in story.get("lost",[]):
@@ -114,7 +116,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         record.save(kept,record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None)))
     write(out/"story.private.json",story)
     settings={k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in vars(args).items()
-              if k not in ("out","story","project","record","embed_audio")}
+              if k not in ("out","story","project","record","store","embed_audio")}
     write(out/"rebuild.private.json",settings)
     lap("record")
     if (folder/"features.private.npz").is_file():
@@ -159,7 +161,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     apply_alignment(pages,tracks,args.alignment)
     lap("retime")
     faces(photos,folder)
-    develop(photos,args.photos,folder,work,story,getattr(args,"disable",[]),reflow=reflow)
+    develop(photos,args.photos,folder,work,story,getattr(args,"disable",[]),reflow=reflow,store=store)
     lap("develop")
     print("Composing",len(pages),"pages",flush=True)
     single=out/"album.pdf"
@@ -212,6 +214,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         report["diary"]=journal["counts"]
         report["errors"]+=journal["errors"]
     report["doubts"]=doubts.counts(found)
+    if store and store.shelves:
+        report["store"]=store.counts()
     report["lost_choices"]=story.get("lost",[])
     if report["lost_choices"]:
         report["errors"].append(f'{len(story["lost"])} choices without their photograph or recording, listed under lost in the story file')
@@ -230,7 +234,9 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         compare(work,out,out/"adjustments.html")
     report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
     lap("proofs")
-    report["build"],report["steps"]=watch.report("sample" if sample else "reflow" if reflow else "render" if cached or args.stills else "cold")
+    warm=store and any(s.found for s in store.shelves.values())
+    report["build"],report["steps"]=watch.report("sample" if sample else "reflow" if reflow else "render" if cached or args.stills
+                                                 else "warm" if warm else "cold")
     write(out/"review.private.json",report)
     print(report,flush=True)
     if report["errors"]:

@@ -118,9 +118,18 @@ def restore(rows,dest,scene,options):
         row.update({k:old[k] for k in ("file","width","height","ratio","people","faces","development") if k in old})
 
 
-def develop(photos,originals,stills,work,story,disabled=(),reflow=False):
+LATER=("width","height","ratio","people","faces")
+
+
+def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=None):
+    """Develop the selected photographs of each scene. With a store, a photograph developed before from
+    the same file, framing boxes, light and options takes its kept print and proof thumbnails."""
     defaults={k:k not in disabled for k in ("tone","level","zoom")}
     overrides=story.get("develop",{})
+    shelf=None
+    if store and originals is not None and not reflow:
+        from . import stills as reader
+        shelf=store.shelf("developed",[__file__,framing.__file__,tone.__file__,reader.__file__],("cv2","pi_heif"))
     scenes={}
     for row in photos:
         scenes.setdefault(row.get("scene",0),[]).append(row)
@@ -144,6 +153,17 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False):
         def process(row):
             n=row["number"]
             opts=options(n)
+            key=shelf and shelf.key(row["sha256"],row.get("render_edge"),row["width"],row["height"],row["ratio"],
+                                    row.get("rotation",{}).get("ccw",0),row.get("people",[]),row.get("faces",[]),
+                                    row.get("reference_median"),opts)
+            kept=shelf and shelf.get(key)
+            if kept:
+                row.update(kept["row"])
+                row["development"]=kept["development"]
+                row["file"]=(scene/f"{n:04}.jpg").as_posix()
+                shelf.place(key,"jpg",work/row["file"])
+                with Image.open(shelf.path(key,".before.png")) as before, Image.open(shelf.path(key,".after.png")) as after:
+                    return n,before.convert("RGB"),after.convert("RGB"),row["development"]
             frame,profile=source(row,originals,stills)
             after,meta=finish(frame,row,opts)
             meta["profile"]=profile
@@ -153,6 +173,10 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False):
             meta["sha256"]=sha256((work/row["file"]).read_bytes()).hexdigest()
             frame.thumbnail((510,510))
             after.thumbnail((510,510))
+            if shelf:
+                frame.save(shelf.path(key,".before.png"))
+                after.save(shelf.path(key,".after.png"))
+                shelf.keep(key,dict(row={k:row[k] for k in LATER if k in row},development=meta),jpg=work/row["file"])
             return n,frame,after,meta
         selected=[r for r in rows if "file" in r]
         with ThreadPoolExecutor(max_workers=2) as pool:

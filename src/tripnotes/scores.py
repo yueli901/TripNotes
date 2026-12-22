@@ -91,13 +91,15 @@ def card(folder):
                 lines.append(f'      {label}: {", ".join(items)}')
     timed = sorted((p for p in proofs if "build" in p), key=lambda p: p["build"]["finished"])
     cold = [p for p in timed if p["build"]["kind"] == "cold"]
-    again = [p for p in timed if p["build"]["kind"] in ("render", "reflow")]
+    again = [p for p in timed if p["build"]["kind"] in ("render", "reflow")
+             or (p["build"]["kind"] == "warm" and not value(p, "store.stills.new_days"))]
+    added = [p for p in timed if p["build"]["kind"] == "warm" and value(p, "store.stills.new_days") == 1]
     lines += ["", f"Budget, for {BUDGET}",
               f'      {"cold build, 60 min at most for 1,100 photographs":<58}'
               + (f'{cold[-1]["photographs"]:,} photographs, {cost(cold[-1]["build"], True)}' if cold else UNMEASURED),
               f'      {"rebuild after one edit":<58}' + (cost(again[-1]["build"], True) if again else UNMEASURED),
               f'      {"speech, minutes of work for an hour of sound":<58}{UNMEASURED}',
-              f'      {"one added day, 10 min at most":<58}{UNMEASURED}',
+              f'      {"one added day, 10 min at most":<58}' + (cost(added[-1]["build"], True) if added else UNMEASURED),
               "", "Product",
               f'      {"extra effort for a travel day, 2 min at most":<58}{UNMEASURED}',
               f'      {"work by hand after the trip, 15 min at most":<58}{UNMEASURED}',

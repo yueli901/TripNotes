@@ -9,6 +9,7 @@ that have a time of their own, or the limits of the folder and the trip.
 A frame copied to another folder from the same camera takes its twin's time and span.
 """
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
@@ -233,30 +234,48 @@ def embed(rows,root,net):
 
 
 class Recovery:
-    """The clock step of the roll inventory, with its likeness vectors cached by content."""
+    """The clock step of the roll inventory, with its likeness vectors cached by content, in the work
+    folder and, for a project, in its store."""
 
-    def __init__(self,root,models,cache=None,window=None):
+    def __init__(self,root,models,cache=None,window=None,store=None):
         self.root,self.models,self.window=root,models,window
         self.vectors={k:v for k,v in np.load(cache).items()} if cache and cache.is_file() else {}
+        self.shelf,stored=None,{}
+        if store:
+            from . import vision
+            self.shelf=store.shelf("clock",[__file__,vision.__file__],("onnxruntime","pi_heif"))
+            if self.shelf.path("vectors",".npz").is_file():
+                stored=dict(np.load(self.shelf.path("vectors",".npz")).items())
+        self.stored=set(stored)
+        self.vectors.update(stored)
+        self.loaded,self.asked=set(self.vectors),set()
         self.report=self.net=None
 
     def lookup(self,rows):
+        self.asked.update(r["sha256"] for r in rows)
         missing=[r for r in rows if r["sha256"] not in self.vectors]
         if missing:
             if self.net is None:
                 from .vision import session,weights
                 self.net=session(str(weights(self.models,"scene")))
             self.vectors.update(embed(missing,self.root,self.net))
-        return self.vectors
+        return {r["sha256"]:self.vectors[r["sha256"]] for r in rows if r["sha256"] in self.vectors}
 
     def __call__(self,rows):
         self.report=recover(rows,self.lookup,self.window)
+        if self.shelf:
+            self.shelf.found=len(self.asked&self.stored)
+            self.shelf.kept=len(set(self.vectors)-self.loaded)
         if self.report:
             counts=Counter(r["clock"] for r in self.report["frames"].values())
             print("Clock",sum(counts.values()),"frames placed from",self.report["references"],"timed photographs",
                   dict(counts),"after comparing",self.report["compared"],flush=True)
 
     def save(self,folder):
+        if self.shelf and set(self.vectors)-self.loaded:
+            part=self.shelf.path("vectors",f".{os.getpid()}.npz")
+            np.savez_compressed(part,**self.vectors)
+            part.replace(self.shelf.path("vectors",".npz"))
         if self.report:
             np.savez_compressed(folder/"clock.private.npz",**self.vectors)
             (folder/"clock.private.json").write_text(json.dumps(self.report,ensure_ascii=False,indent=1),encoding="utf8")

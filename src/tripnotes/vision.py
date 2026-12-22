@@ -73,15 +73,24 @@ def scene_vector(net,image):
     return vec/max(1e-7,np.linalg.norm(vec))
 
 
-def describe(rows,folder,models):
-    net=session(str(weights(models,"scene")))
+def describe(rows,folder,models,known=None,keep=None):
+    """Likeness vectors of the stills. Those in known are taken as they are, and keep(row,vector) is told
+    of every one computed."""
+    net=None
     vectors={}
     for row in rows:
         if not row.get("file"):
             continue
+        n=str(row["number"])
+        if known and n in known:
+            vectors[n]=known[n]
+            continue
+        net=net or session(str(weights(models,"scene")))
         with Image.open(folder/row["file"]) as image:
             image.draft("RGB",(256,256))
-            vectors[str(row["number"])]=scene_vector(net,image)
+            vectors[n]=scene_vector(net,image)
+        if keep:
+            keep(row,vectors[n])
     np.savez_compressed(folder/"features.private.npz",**vectors)
 
 
