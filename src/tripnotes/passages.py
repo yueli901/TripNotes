@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from opencc import OpenCC
 from .clock import ESTIMATED
 from .days import day, inside
+from .record import pieces
 from .voice import digest, sources, audio_clock
 from zoneinfo import ZoneInfo
 import struct
@@ -143,7 +144,7 @@ def load_tracks(directory, cache, shift=0, zone=None):
         for r in rows:
             if not (0 <= r["start"] <= r["end"] <= doc["duration"]+2):
                 raise ValueError("Segment outside recording")
-        tracks[sha] = dict(id=len(tracks)+1, path=p, sha=sha, start=clock, duration=doc["duration"], rows=rows)
+        tracks[sha] = dict(id=len(tracks)+1, path=p, sha=sha, start=clock, duration=doc["duration"], rows=rows, cut=pieces(rows))
     return list(tracks.values())
 
 

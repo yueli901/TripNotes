@@ -15,7 +15,7 @@ from PIL import Image
 from tripnotes import project
 from tripnotes.book import main
 from tripnotes.passages import load_tracks
-from tripnotes.record import carry, merge, turns
+from tripnotes.record import carry, merge, pieces, turns
 from tripnotes.rolls import inventory
 from tripnotes.stills import listing
 from tripnotes.voice import digest, save
@@ -121,17 +121,28 @@ class Record(unittest.TestCase):
     def test_excerpts_follow_their_recordings(self):
         story = dict(sources=dict(photos=["a"], audio=["one", "two"]), punctuation={"2.1-2": "好，走吧。"},
                      chapters=[{"from": 1, "quotes": ["1.3-4", {"range": "2.1-2", "reflection": True}]}])
-        earlier = carry(story, rows("a"), [dict(id=1, sha="zero"), dict(id=2, sha="one"), dict(id=3, sha="two")])
+        def tracks(*shas, cut="first"):
+            return [dict(id=n, sha=sha, cut=cut) for n, sha in enumerate(shas, 1)]
+        earlier = carry(story, rows("a"), tracks("zero", "one", "two"))
         self.assertEqual(earlier["punctuation"], {"3.1-2": "好，走吧。"})
         self.assertEqual(earlier["chapters"][0]["quotes"], ["2.3-4", {"range": "3.1-2", "reflection": True}])
-        self.assertEqual(earlier["sources"]["audio"], ["zero", "one", "two"])
+        self.assertEqual(earlier["sources"], dict(photos=["a"], audio=["zero", "one", "two"], transcripts=["first"] * 3))
         self.assertNotIn("lost", earlier)
         # The first recording is gone, and another one stands in its place.
-        new = carry(story, rows("a"), [dict(id=1, sha="other"), dict(id=2, sha="two")])
+        new = carry(story, rows("a"), tracks("other", "two"))
         self.assertEqual((new["punctuation"], new["chapters"][0]["quotes"]), ({"2.1-2": "好，走吧。"}, [{"range": "2.1-2", "reflection": True}]))
-        self.assertEqual(new["lost"], [dict(choice="quotes", range="1.3-4", sha256="one")])
+        self.assertEqual(new["lost"], [dict(choice="quotes", range="1.3-4", sha256="one", why="the recording is gone")])
         with self.assertRaisesRegex(ValueError, "Invalid range"):
             carry(dict(story, punctuation={"3.1-1": "好。"}), rows("a"), [])
+        # A second recogniser cuts the recordings into other pieces. The same numbers would name other words.
+        again = carry(earlier, rows("a"), tracks("zero", "one", "two", cut="second"))
+        self.assertEqual((again["punctuation"], again["chapters"][0]["quotes"]), ({}, []))
+        why = "the recording was cut into other pieces"
+        self.assertEqual(again["lost"], [dict(choice="punctuation", range="3.1-2", sha256="two", value="好，走吧。", why=why),
+                                         dict(choice="quotes", range="2.3-4", sha256="one", why=why),
+                                         dict(choice="quotes", range="3.1-2", sha256="two", why=why)])
+        self.assertEqual(again["sources"]["transcripts"], ["second"] * 3)
+        self.assertIs(carry(again, rows("a"), tracks("zero", "one", "two", cut="second")), again)
         # Without the recordings at hand, what the story says of them is left as it is.
         self.assertEqual(carry(story, rows("x", "a"))["chapters"][0]["quotes"], story["chapters"][0]["quotes"])
 
@@ -141,10 +152,10 @@ class Record(unittest.TestCase):
         self.assertEqual(tied, dict(keep=[2], sources=dict(photos=["a", "b"])))
         self.assertNotIn("sources", story)
         self.assertIs(carry(tied, rows("a", "b")), tied)
-        heard = carry(tied, rows("a", "b"), [dict(id=1, sha="one")])
-        self.assertEqual(heard["sources"], dict(photos=["a", "b"], audio=["one"]))
+        heard = carry(tied, rows("a", "b"), [dict(id=1, sha="one", cut="first")])
+        self.assertEqual(heard["sources"], dict(photos=["a", "b"], audio=["one"], transcripts=["first"]))
         later = carry(heard, rows("x", "a", "b"))
-        self.assertEqual((later["keep"], later["sources"]), ([3], dict(photos=["x", "a", "b"], audio=["one"])))
+        self.assertEqual((later["keep"], later["sources"]), ([3], dict(photos=["x", "a", "b"], audio=["one"], transcripts=["first"])))
 
     def test_rotations_reach_the_scan_by_identifier(self):
         self.assertEqual(turns(dict(rotate={"2": 90}), rows("a", "b")), {"b": 90})
@@ -166,6 +177,8 @@ class Record(unittest.TestCase):
                              [(1, "a.wav", ["b 2025-02-09 14-06-00.wav"])])
             # The name of either file may carry the time.
             self.assertEqual(tracks[0]["start"], datetime(2025, 2, 9, 14, 6))
+            self.assertEqual((tracks[0]["cut"], pieces([dict(start=1, end=3), dict(start=3, end=5)]) == tracks[0]["cut"]),
+                             (pieces([dict(start=1, end=5, text="")]), False))
             for name in ("a.wav", "b 2025-02-09 14-06-00.wav"):
                 fixed, report = correct(tracks, dict(fix=[[name, 1, "花圆", "花园"]]))
                 self.assertEqual((fixed[0]["rows"][0]["text"], report["applied"]), ("今天第一次看到这么漂亮的花园", 1))
