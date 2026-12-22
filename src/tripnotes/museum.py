@@ -148,8 +148,10 @@ class Catalogue(Press):
         self.txt(x,H-55,self.span,"B",11,self.palette["paper"],"center",W-76)
 
     def folio(self,p,i,dark=False):
-        self.txt(32 if i%2==0 else W-32,H-23,f"{i}","B",11,self.palette["paper"] if dark else self.palette["ink"],
-                 "left" if i%2==0 else "right")
+        from .itinerary import foot
+        ink=self.palette["paper"] if dark else self.palette["ink"]
+        self.txt(32 if i%2==0 else W-32,H-23,f"{i}","B",11,ink,"left" if i%2==0 else "right")
+        foot(self,p,ink)
 
     def heading(self,p,ink,accent):
         chapter=roman(p["chapter"])

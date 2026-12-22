@@ -22,6 +22,7 @@ COMMANDS = {
     "adjustments": ("proofs", [], "Rewrite book/adjustments.html, the per-photo before/after viewer."),
     "palette": ("palette", [], "Suggest a theme from prepared stills."),
     "models": (None, [], "Download and verify model weights."),
+    "places": ("places", [], "Fetch the place names of one country, used to name the stops of a day."),
     "voice": ("voice", [], "Transcribe recordings into a content-addressed cache (extra: voice)."),
     "retime": ("retime", [], "Second-pass timing of chosen excerpts (extra: voice)."),
     "windows": ("windows", [], "Extract or locate short audio windows for a remote GPU (extra: voice)."),

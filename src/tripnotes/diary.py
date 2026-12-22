@@ -135,7 +135,7 @@ def compose(tracks, spec, engine=None):
             rows = [by_name[named(e["recording"])]["rows"][k] for k in e["rows"]]
             if letters("".join(e["paragraphs"])) != letters(text_for(rows)):
                 errors.append(f'diary words differ from the transcript {e["recording"]} {e["start"]}')
-    return [dict(day=d, events=listed.get(d, {}).get("events", []), entries=found[d]) for d in sorted(found)], errors
+    return [dict(day=d, entries=found[d]) for d in sorted(found)], errors
 
 
 def chinese_date(day):
@@ -270,12 +270,17 @@ def chapter_days(pages):
     return found
 
 
-def insert(pages, tracks, story, model=None):
-    """Pages with each day's diary after the last page of that day, and what was placed."""
+def insert(pages, tracks, story, model=None, opened=()):
+    """Pages with each day's diary after the last page of that day, and what was placed.
+
+    A day in opened has a day page that prints its events, so its diary leaves them out.
+    """
     spec = story.get("diary")
     if spec is None:
         return pages, None
     days, errors = compose(tracks, spec, punctuator(model))
+    for d in days:
+        d["events"] = [] if d["day"] in opened else story.get("days", {}).get(d["day"], {}).get("events", [])
     chapters = chapter_days(pages)
     if story.get("sample"):
         days = [d for d in days if d["day"] in chapters.values()]

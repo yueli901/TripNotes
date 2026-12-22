@@ -112,8 +112,7 @@ def chapters(rows, tracks, story):
         by_day.setdefault(day(r), []).append(r)
     for d, subset in by_day.items():
         label=story.get("days",{}).get(d,{})
-        for start in range(0, max(1,len(subset)), 70):
-            result.append((dict(day=d,title=label.get("title",""),latin=label.get("latin",""),theme=label.get("theme"),city=label.get("city")), subset[start:start+70]))
+        result.append((dict(day=d,title=label.get("title",""),latin=label.get("latin",""),theme=label.get("theme"),city=label.get("city")), subset))
     return result
 
 

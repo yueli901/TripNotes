@@ -96,8 +96,13 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         cluster(photos)
         reserve(photos,story)
     pages=sequence(photos,folder,tracks,story,args.minutes)
+    from .itinerary import insert as open_days,survey
+    halts,named=survey(photos,story,args.models)
+    opened={}
+    if "route" not in getattr(args,"disable",[]):
+        pages,opened=open_days(pages,halts,story)
     from .diary import insert
-    pages,journal=insert(pages,tracks,story,args.punctuation)
+    pages,journal=insert(pages,tracks,story,args.punctuation,opened)
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
     board(photos,folder,out,story)
@@ -137,6 +142,11 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["rechecked"]=sum("match" in q for p in pages for q in p["quotes"])
     report["rejected_excerpts"]=sum(len(p.get("rejected_quotes",[])) for p in pages)
     report["excluded_tracks"]=[t["id"] for t in tracks if t.get("excluded")]
+    if halts:
+        write(out/"stops.private.json",halts)
+        report["stops"]=dict(stops=len(halts),days_opened=len(opened),trip_opened=any(p["kind"]=="overview" for p in pages),names=named,
+                             photos_by_position=sum(len(s["located"]) for s in halts),
+                             photos_by_time=sum(len(s["timed"]) for s in halts))
     if journal:
         write(out/"diary.private.json",journal["days"])
         report["diary"]=journal["counts"]
@@ -201,8 +211,8 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock"],default=[],
-                        help="switch off one photo adjustment, or clock recovery; repeatable")
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route"],default=[],
+                        help="switch off one photo adjustment, clock recovery, or the trip, day and route pages; repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
     parser.add_argument("--title",required=True,help="book title, set under the place name")
     parser.add_argument("--country",default="",help="small line at the top of the cover")

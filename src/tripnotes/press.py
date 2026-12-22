@@ -209,7 +209,7 @@ class Press:
         left=i%2==0
         self.line(M,H-39,W-M,H-39,color,.45)
         self.txt(M if left else W-M,H-16,f"{i:02d}","D",13,color,"left" if left else "right")
-        self.txt(W/2,H-17,self.city,"I",13,color,"center",180)
+        self.txt(W/2,H-17,p.get("place") or self.city,"I",13,color,"center",180)
         self.txt(W-M if left else M,H-17,p.get("title") or self.title,"S",9.4,color,"right" if left else "left",178)
 
     def chapter(self,p,dark,accent):
@@ -360,6 +360,22 @@ class Press:
     def diary(self,p,i):
         from .diary import draw
         draw(self,p,i)
+
+    def day(self,p,i):
+        from .itinerary import draw_day
+        draw_day(self,p,i)
+
+    def route(self,p,i):
+        from .itinerary import draw_route
+        draw_route(self,p,i)
+
+    def itinerary(self,p,i):
+        from .itinerary import draw_trip
+        draw_trip(self,p,i)
+
+    def overview(self,p,i):
+        from .itinerary import draw_overview
+        draw_overview(self,p,i)
 
     def pair(self,i,left,right):
         if (left["kind"]!="photos" or right["kind"]!="photos" or left["chapter"]!=right["chapter"]

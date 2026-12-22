@@ -31,6 +31,10 @@ None of these files is stored in this repository or in the Python package.
 
 When the optional face model has not run, OpenCV's bundled frontal-face Haar cascade supplies the face boxes that protect people from crops. It ships inside the OpenCV wheel under OpenCV's own licence.
 
+## Place names
+
+Not bundled. `tripnotes places <country code>` downloads one country file from the [GeoNames](https://www.geonames.org) gazetteer ([download server](https://download.geonames.org/export/dump/)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Builds read the file offline to propose names for the stops of a day. A book that prints such names should credit GeoNames.
+
 ## Python dependencies
 
 Installed by pip from PyPI and not redistributed here. Binary wheels may bundle further libraries under their own licences, noted where relevant.

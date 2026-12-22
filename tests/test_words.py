@@ -106,13 +106,13 @@ class Diary(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual([(d["day"], [e["label"] for e in d["entries"]]) for d in days],
                          [("2026-06-03", ["6月3日 21:00 录", "6月4日 00:40 录"])])
-        spec = dict(days={"2026-06-02": dict(events=["到达"], passages=[["night.m4a", 4.2, 8]])},
+        spec = dict(days={"2026-06-02": dict(passages=[["night.m4a", 4.2, 8]])},
                     marks=[["回到酒店已经很晚了。", "回到酒店，已经很晚了。"]])
         days, errors = compose(tracks, spec)
         self.assertEqual(errors, [])
-        self.assertEqual([(d["day"], d["events"], [(e["by"], e["rows"]) for e in d["entries"]]) for d in days],
-                         [("2026-06-02", ["到达"], [("person", [1])]),
-                          ("2026-06-03", [], [("rule", [0, 1]), ("rule", [0]), ("rule", [2])])])
+        self.assertEqual([(d["day"], [(e["by"], e["rows"]) for e in d["entries"]]) for d in days],
+                         [("2026-06-02", [("person", [1])]),
+                          ("2026-06-03", [("rule", [0, 1]), ("rule", [0]), ("rule", [2])])])
         self.assertEqual(days[1]["entries"][1]["paragraphs"], ["回到酒店，已经很晚了。"])
         with self.assertRaises(ValueError):
             compose(tracks, dict(days={"2026-06-02": dict(passages=[["night.m4a", 4.2, 8], ["night.m4a", 1, 5]])}))
@@ -151,8 +151,8 @@ class Diary(unittest.TestCase):
                 voice.save(cache, voice.digest(audio / name),
                            dict(duration=30 + k, segments=[dict(start=a, end=b, text=t) for a, b, t in rows]))
             first, second = clips
-            story = dict(words=dict(fix=[[first, 1, "花圆", "花园"]]),
-                         diary=dict(days={"2025-02-08": dict(events=["到达"], passages=[[second, 4.2, 8]])}))
+            story = dict(words=dict(fix=[[first, 1, "花圆", "花园"]]), days={"2025-02-08": dict(events=["到达"])},
+                         diary=dict(days={"2025-02-08": dict(passages=[[second, 4.2, 8]])}))
             (base / "story.json").write_text(json.dumps(story), encoding="utf8")
             args = ["book.py", "--lite", "--photos", str(roll), "--audio", str(audio), "--cache", str(cache),
                     "--story", str(base / "story.json"), "--out", str(base / "out"), "--title", "花园", "--city", "Garden"]
