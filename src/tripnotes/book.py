@@ -10,6 +10,7 @@ from .contact import board
 from .develop import develop, intact
 from .retime import apply_alignment
 from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
+from . import record
 from .record import carry, turns
 from .sequence import sequence
 from .stills import listing, scan
@@ -78,15 +79,22 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     tracks,amended=correct(tracks,story.get("words"))
     folder=args.stills or work/"stills"
     photos,story=prepare(args,folder,story,cached or bool(args.stills),tracks)
+    kept=getattr(args,"record",None) or out/"record"
+    known=record.names(kept)
+    for entry in story.get("lost",[]):
+        if entry["sha256"] in known:
+            entry.setdefault("name",known[entry["sha256"]])
     if sample:
         from .sample import subset
         photos,story=subset(photos,story,sample)
         for r in photos:
             if "render_edge" in r:
                 r["render_edge"]=min(1440,r["render_edge"])
+    else:
+        record.save(kept,record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None)))
     write(out/"story.private.json",story)
     settings={k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in vars(args).items()
-              if k not in ("out","story","project","embed_audio")}
+              if k not in ("out","story","project","record","embed_audio")}
     write(out/"rebuild.private.json",settings)
     if (folder/"features.private.npz").is_file():
         write(out/"pairs.private.json",select(photos,folder,story))

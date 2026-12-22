@@ -4,6 +4,8 @@ Frames keep their order on the card. Where the camera's clock ran but was set wr
 stretch is measured from frames that match timed photographs. Where it did not run, the frames are
 laid along the timed photographs: a frame takes the time of the photographs it resembles, never
 earlier than the frame before it, and frames between two firm matches are spread evenly between them.
+Such a frame keeps the span it was laid in: the times of the frames before and after it on the card
+that have a time of their own, or the limits of the folder and the trip.
 A frame copied to another folder from the same camera takes its twin's time.
 """
 import json
@@ -146,9 +148,9 @@ def recover(rows,lookup,window=None):
     report=dict(groups=[],frames={})
     known=lambda: [r for g in groups.values() for r in g if r["time"] and r["sha256"] in vectors]
 
-    def note(r,how,cos=None,source=None):
-        r.update(clock=how,match=None if cos is None else round(float(cos),3))
-        report["frames"][r["name"]]=dict(time=r["time"],clock=how,match=r["match"],like=source)
+    def note(r,how,cos=None,source=None,span=None):
+        r.update(clock=how,match=None if cos is None else round(float(cos),3),span=span)
+        report["frames"][r["name"]]=dict(time=r["time"],clock=how,match=r["match"],like=source,span=span)
 
     for key,group in sorted(todo.items(),key=lambda kv:-sum(not r["time"] for r in kv[1])):
         roll,device=key
@@ -186,10 +188,11 @@ def recover(rows,lookup,window=None):
             if not part or tb<ta:
                 continue
             times,cos,source,method=place(part,refs,vectors,ta,tb,(fa,fb))
+            span=[stamp(v) if np.isfinite(v) else None for v in (ta,tb)]
             for r,t,c,s,m in zip(part,times,cos,source,method):
                 if np.isfinite(t):
                     r["time"]=stamp(t)
-                    note(r,m,c if m!="spread" else None,s if m!="spread" else None)
+                    note(r,m,c if m!="spread" else None,s if m!="spread" else None,span)
         entry["placed"]=dict(Counter(r["clock"] for r in group if r.get("clock") in PLACED))
         entry["still_untimed"]=sum(not r["time"] for r in group)
         report["groups"].append(entry)

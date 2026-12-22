@@ -15,6 +15,7 @@ from PIL import Image
 from tripnotes import pdfio, project
 from tripnotes.book import main
 from tripnotes.passages import load_tracks
+from tripnotes import record as trip
 from tripnotes.record import carry, merge, pieces, turns
 from tripnotes.rolls import inventory
 from tripnotes.stills import listing
@@ -183,6 +184,44 @@ class Record(unittest.TestCase):
                 fixed, report = correct(tracks, dict(fix=[[name, 1, "花圆", "花园"]]))
                 self.assertEqual((fixed[0]["rows"][0]["text"], report["applied"]), ("今天第一次看到这么漂亮的花园", 1))
 
+    def test_the_record_names_devices_sources_and_how_each_time_was_found(self):
+        photos = [dict(number=1, sha256="a", roll="camera", name="camera/1.jpg", device="Z 6", time="2026-03-12T14:01:30", local_time="2026-03-12T13:00:00",
+                       offset="", clock="offset", pixels=24, gps=None),
+                  dict(number=2, sha256="b", roll="camera", name="camera/2.jpg", device="Z 6", time="2026-03-12T14:03:30", local_time="2026-03-12T13:02:00",
+                       offset="", clock="offset", pixels=24, gps=None),
+                  dict(number=3, sha256="c", roll="phone", name="phone/3.jpg", device="iPhone", time="2026-03-12T14:05:00", local_time="2026-03-12T15:05:00",
+                       offset="+01:00", clock="zone", pixels=12, gps=[38.7, -9.1],
+                       sources=[dict(roll="phone", name="phone/3.jpg"), dict(roll="camera", name="camera/sent.jpg")]),
+                  # The camera's clock was set again, and a frame after that holds no time of its own.
+                  dict(number=4, sha256="d", roll="camera", name="camera/4.jpg", device="Z 6", time="2026-03-12T16:00:00", local_time="2026-03-12T14:00:00",
+                       offset="", clock="offset", pixels=24, gps=None),
+                  dict(number=5, sha256="e", roll="camera", name="camera/5.jpg", device="Z 6", time="2026-03-12T16:20:00", local_time=None,
+                       offset="", clock="matched", span=["2026-03-12T16:00:00", None], pixels=24, gps=None)]
+        tracks = [dict(sha="one", path=Path("a.m4a"), copies=[Path("b.m4a")], start=datetime(2026, 3, 12, 21), timed="file name", duration=61.5)]
+        record = trip.survey(photos, tracks, ["2026-03-12", "2026-03-12"], "Europe/Lisbon")
+        self.assertEqual(record["trip"], dict(layout=1, window=["2026-03-12", "2026-03-12"], zone="Europe/Lisbon", photographs=5, recordings=1))
+        found = "photographs that match those of another device"
+        self.assertEqual(record["devices"], [
+            dict(id="camera", carrier=None, models={"Z 6": 4}, files=5, photographs=4, times={"offset": 3, "matched": 1},
+                 clock_errors=[dict(seconds=3690, photographs=2, found=found), dict(seconds=7200, photographs=1, found=found)]),
+            dict(id="phone", carrier=None, models={"iPhone": 1}, files=1, photographs=1, times={"zone": 1}, clock_errors=[])])
+        self.assertEqual(record["assets"][2], dict(
+            id="c", kind="photograph", sources=[dict(device="phone", name="phone/3.jpg"), dict(device="camera", name="camera/sent.jpg")], variants=[],
+            time=dict(used="2026-03-12T14:05:00", found="zone", device="2026-03-12T15:05:00", offset="+01:00", range=None),
+            position=[38.7, -9.1], pixels=12))
+        self.assertEqual(record["assets"][4]["time"], dict(used="2026-03-12T16:20:00", found="matched", device=None, offset=None,
+                                                           range=["2026-03-12T16:00:00", None]))
+        self.assertEqual(record["assets"][5], dict(id="one", kind="recording", sources=[dict(name="a.m4a"), dict(name="b.m4a")], variants=[],
+                                                   time=dict(used="2026-03-12T21:00:00", found="file name"), seconds=61.5))
+        self.assertEqual(record["trails"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            trip.save(Path(tmp) / "record", record)
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "record").iterdir()),
+                             ["assets.private.json", "devices.private.json", "trails.private.json", "trip.private.json"])
+            self.assertEqual(trip.names(Path(tmp) / "record"),
+                             dict(a="camera/1.jpg", b="camera/2.jpg", c="phone/3.jpg", d="camera/4.jpg", e="camera/5.jpg", one="a.m4a"))
+        self.assertEqual(trip.names(Path("nowhere")), {})
+
     def test_a_project_through_added_repeated_and_removed_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -228,7 +267,9 @@ class Record(unittest.TestCase):
                     project.run(root, "make")
                 self.assertEqual((len(book()["photos"]), named(6)), (6, "6.jpg"))
                 self.assertNotIn("cover", story())
-                self.assertEqual([(e["choice"], e["photograph"]) for e in story()["lost"]], [("cover", 6)])
+                self.assertEqual([(e["choice"], e["photograph"], e["name"]) for e in story()["lost"]], [("cover", 6, "6.jpg")])
+                kept = {a["id"]: a for a in json.loads((root / "record/assets.private.json").read_text())}
+                self.assertEqual((len(kept), story()["lost"][0]["sha256"] in kept), (5, False))
                 self.assertEqual((story()["omit"], story()["feature"], len(story()["sources"]["photos"])), ({"3": "blurred"}, [5], 5))
                 self.assertEqual(json.loads((root / "draft/review.private.json").read_text())["lost_choices"], story()["lost"])
                 for name in ("album.pdf", "spreads.pdf"):

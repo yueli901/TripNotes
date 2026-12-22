@@ -48,6 +48,20 @@ class ClockTest(unittest.TestCase):
         report = recover(rows, lambda rs: vectors)
         self.assertLessEqual(max(self.errors(rows, truth)), 16)
         self.assertEqual(report["groups"][0]["still_untimed"], 0)
+        # No frame of the camera has a time of its own, so each one is only held by the limits of the trip.
+        self.assertEqual({tuple(r["span"]) for r in rows if r["roll"] == "cam"}, {(None, None)})
+        self.assertEqual(report["frames"]["cam/P0003.JPG"]["span"], [None, None])
+
+    def test_a_placed_frame_keeps_the_span_between_its_timed_neighbours(self):
+        rows, vectors, truth = trip(lambda t: t.isoformat())
+        gap = [r for r in rows if r["name"] in {f"cam/P{k:04}.JPG" for k in range(8, 12)}]
+        for r in gap:
+            r.update(time=None, local_time=None)
+        report = recover(rows, lambda rs: vectors)
+        self.assertEqual({tuple(r["span"]) for r in gap}, {("2026-06-03T10:46:00", "2026-06-03T12:01:00")})
+        self.assertTrue(all(r["span"][0] <= r["time"] <= r["span"][1] for r in gap))
+        self.assertEqual(report["frames"]["cam/P0009.JPG"]["span"], ["2026-06-03T10:46:00", "2026-06-03T12:01:00"])
+        self.assertNotIn("span", rows[0])
 
     def test_camera_set_to_another_year_gets_one_offset(self):
         rows, vectors, truth = trip(lambda t: (t - timedelta(days=9650)).isoformat())

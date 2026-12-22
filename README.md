@@ -151,6 +151,8 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 
 **Story file.** Every choice is keyed by photograph number. Under `sources` the file also records the SHA-256 of every photograph and recording in order. That hash is the permanent identifier of a file. When files are added, removed or put in another order, each build first carries the choices over to the new numbers by identifier, and rewrites the project's story file in the new numbering. The photographs on either side of a chapter start stay in their chapters. New ones between them go with the later day, or to the side of the longest pause of more than 25 minutes. The same file found twice, in one folder or from two devices, is one photograph with two sources, and a recording found twice is heard once and answers to either file name. Only files with the same bytes count as the same, and likeness never does. A choice whose photograph or recording is gone moves to the list `lost` in the story file, and no other photograph takes its place. A hand-picked excerpt is named by the pieces a recogniser cut its recording into. When another recogniser cuts the recording into other pieces, the same numbers would name other words, so the excerpt moves to `lost` too. The proof does not pass while that list holds an entry, so delete the entry once you have read it. A build also stops when photographs have changed their order across a chapter start, and asks for the chapter starts to be reviewed.
 
+**Trip record.** Each build writes the record of its inputs to `record/` as plain files: the devices, every photograph and recording with all its sources and with how its time was found, and the trails that a phone will bring. A lost choice is named after the file as the record last knew it. The layout, with the fields kept for carriers, variants and trails, is in [docs/trip-record.md](docs/trip-record.md).
+
 | Key | Meaning |
 | --- | --- |
 | `window` | First and last day of the trip, inclusive. A day runs to 03:00 the next morning |
@@ -207,7 +209,7 @@ src/tripnotes/          the package: one module per stage of the workflow diagra
   themes.json           theme presets
 tests/                  unit tests and an end-to-end build of the example
 examples/lisboa-porto/  photographs, synthetic memos, cached transcripts, story.json
-docs/                   workflow diagrams (draw.io and SVG, English and Chinese), README images
+docs/                   workflow diagrams (draw.io and SVG, English and Chinese), the layout of the trip record, README images
 ```
 
 ## Development

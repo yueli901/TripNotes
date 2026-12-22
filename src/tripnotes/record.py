@@ -9,15 +9,20 @@ the list, and both are places in the order of one inventory, which the story kee
 whose photograph or recording is gone goes to the list `lost`. It never moves to another one. An excerpt
 is named by the pieces a recogniser cut its recording into, so it goes there too when the recording is
 cut into other pieces.
+
+Each build also writes the record as plain files: the devices, the photographs and recordings with every
+source and with how each time was found, and the trails. Its layout is described in docs/trip-record.md.
 """
 import hashlib
 import json
 import re
+from collections import Counter
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 
 from .days import day, opening
 
+LAYOUT = 1
 LISTS = ("keep", "feature", "clippings", "reserve")
 TABLES = ("omit", "rotate", "develop", "repeats")
 RANGE = re.compile(r"(\d+)\.(\d+-\d+)")
@@ -175,3 +180,54 @@ def carry(story, rows, tracks=None):
     if lost:
         story["lost"] = story.get("lost", []) + lost
     return story
+
+
+def device(row):
+    return row.get("roll") or "photos"
+
+
+def survey(photos, tracks, window=None, zone=None):
+    """The record of a trip as it stands: its devices, its photographs and recordings, and its trails.
+
+    A device is a roll, or the one folder of a trip without rolls. Who carried it is for a person to
+    say. The trails are those a phone records, and photographs alone bring none.
+    """
+    devices = {}
+    for r in photos:
+        for s in r.get("sources", [r]):
+            d = devices.setdefault(device(s), dict(id=device(s), carrier=None, models={}, files=0, photographs=0, times={}, clock_errors=[]))
+            d["files"] += 1
+        d = devices[device(r)]
+        d["photographs"] += 1
+        model = str(r.get("device") or "").strip()
+        if model:
+            d["models"][model] = d["models"].get(model, 0) + 1
+    for d in devices.values():
+        mine = [r for r in photos if device(r) == d["id"]]
+        d["times"] = dict(Counter(r.get("clock") or "unreadable" for r in mine))
+        # A clock that was set again starts a new stretch with an error of its own.
+        errors = Counter(int((datetime.fromisoformat(r["time"]) - datetime.fromisoformat(r["local_time"])).total_seconds())
+                         for r in mine if r.get("clock") == "offset")
+        d["clock_errors"] = [dict(seconds=s, photographs=n, found="photographs that match those of another device")
+                             for s, n in errors.items()]
+    assets = [dict(id=r["sha256"], kind="photograph", sources=[dict(device=device(s), name=s["name"]) for s in r.get("sources", [r])],
+                   variants=[], time=dict(used=r.get("time"), found=r.get("clock"), device=r.get("local_time", r.get("time")),
+                                          offset=r.get("offset") or None, range=r.get("span")),
+                   position=r.get("gps"), pixels=r.get("pixels")) for r in photos]
+    assets += [dict(id=t["sha"], kind="recording", sources=[dict(name=p.name) for p in [t["path"], *t.get("copies", [])]],
+                    variants=[], time=dict(used=t["start"].isoformat() if t["start"] else None, found=t.get("timed")),
+                    seconds=t["duration"]) for t in tracks]
+    return dict(trip=dict(layout=LAYOUT, window=window, zone=zone, photographs=len(photos), recordings=len(tracks)),
+                devices=list(devices.values()), assets=assets, trails=[])
+
+
+def names(folder):
+    """The file name each photograph and recording had when the record in a folder was written."""
+    path = folder / "assets.private.json"
+    return {a["id"]: a["sources"][0]["name"] for a in json.loads(path.read_text(encoding="utf8"))} if path.is_file() else {}
+
+
+def save(folder, record):
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for part, value in record.items():
+        (folder / f"{part}.private.json").write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf8")

@@ -133,9 +133,12 @@ def load_tracks(directory, cache, shift=0, zone=None):
     for p in sources(directory):
         sha = digest(p)
         clock = track_clock(p, shift, zone)
+        timed = clock and ("file name" if ANCHOR.search(p.stem) else "recording")
         if sha in tracks:
-            tracks[sha].setdefault("copies", []).append(p)
-            tracks[sha]["start"] = tracks[sha]["start"] or clock
+            seen = tracks[sha]
+            seen.setdefault("copies", []).append(p)
+            if not seen["start"]:
+                seen.update(start=clock, timed=timed)
             continue
         doc = json.loads((cache/(sha+".private.json")).read_text(encoding="utf8"))
         if doc["sha256"] != sha:
@@ -144,7 +147,7 @@ def load_tracks(directory, cache, shift=0, zone=None):
         for r in rows:
             if not (0 <= r["start"] <= r["end"] <= doc["duration"]+2):
                 raise ValueError("Segment outside recording")
-        tracks[sha] = dict(id=len(tracks)+1, path=p, sha=sha, start=clock, duration=doc["duration"], rows=rows, cut=pieces(rows))
+        tracks[sha] = dict(id=len(tracks)+1, path=p, sha=sha, start=clock, timed=timed, duration=doc["duration"], rows=rows, cut=pieces(rows))
     return list(tracks.values())
 
 
