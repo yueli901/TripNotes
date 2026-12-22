@@ -7,14 +7,21 @@ name with another landmark as close, a stop that prints the name of the town aro
 proposed name. Among doubts of one kind, a stop with more photographs in print comes first, and so
 does a photograph the model was less sure of. A question can be skipped. The next build asks it again
 until a person settles it. A name settles a stop at the next build, and a rotation in the story file
-settles a photograph at once, though the photograph turns only when it is made again.
+settles a photograph at once, though the photograph turns only when it is made again. A name given on
+the board reaches half the way to the nearest other stop, so it names no other stop.
 """
 from collections import Counter
 
-from .places import SPOT
+from .curate import metres
+from .places import OWN, SPOT
 
 PER_DAY = 3
 ORDER = ("unnamed", "upright", "rival", "town", "proposed")
+
+
+def reach(stop, halts):
+    """How far a person's name for a stop may reach: half the way to the nearest other stop, at most OWN metres."""
+    return max(1, int(min([2 * OWN] + [metres(stop["centre"], t["centre"]) for t in halts if t is not stop]) / 2))
 
 
 def collect(photos, halts, pages, story=None):
@@ -35,7 +42,8 @@ def collect(photos, halts, pages, story=None):
                 "rival" if any(p["kind"] == "landmark" and p["metres"] <= SPOT for p in others) else
                 "town" if first["kind"] == "settlement" else "proposed")
         found.append(dict(kind=kind, day=s["day"], order=s.get("order"), name=s["name"], start=s["start"],
-                          end=s["end"], centre=s["centre"], proposals=s["proposals"], printed=len(shown.get(i, [])),
+                          end=s["end"], centre=s["centre"], reach=reach(s, halts), proposals=s["proposals"],
+                          printed=len(shown.get(i, [])),
                           photographs=shown.get(i, [])[:3], settle="places"))
     turned = {int(n) for n in (story or {}).get("rotate", {})}
     for n in sorted(printed):

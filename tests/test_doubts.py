@@ -4,6 +4,7 @@ import json
 from PIL import Image
 
 from tripnotes.contact import board
+from tripnotes.curate import metres
 from tripnotes.doubts import counts, questions
 
 DAY, NEXT = "2026-06-03", "2026-06-04"
@@ -11,7 +12,7 @@ DAY, NEXT = "2026-06-03", "2026-06-04"
 
 def stop(day, name, named, *proposals, order=1, chapter=1):
     return dict(day=day, name=name, named=named, proposals=list(proposals), order=order, chapter=chapter,
-                centre=[38.7, -9.15 + order / 100], start=day + "T10:00:00", end=day + "T10:40:00")
+                centre=[38.7 + (day == NEXT) / 10, -9.15 + order / 100], start=day + "T10:00:00", end=day + "T10:40:00")
 
 
 def near(name, metres, kind="landmark", close=True):
@@ -33,6 +34,7 @@ def trip():
              stop(NEXT, "Cabo", "proposed", near("Cabo", 20)),
              stop(NEXT, "Ponte", "proposed", near("Ponte", 30), order=2),
              stop(NEXT, "", "unnamed", order=3, chapter=None)]
+    halts[4]["centre"] = [halts[3]["centre"][0] + .0006, halts[3]["centre"][1]]
     photos = [shot(1, DAY, 0), shot(2, DAY, 1), shot(3, DAY, 2), shot(4, DAY, 2), shot(5, DAY, 3),
               shot(6, DAY, 4, doubt=.55), shot(7, DAY, doubt=.7), shot(8, NEXT, 5), shot(9, NEXT, 6), shot(10, NEXT, 6),
               shot(11, NEXT, 7), shot(12, NEXT, doubt=.6), shot(13, DAY, doubt=.4, lean=0)]
@@ -52,6 +54,8 @@ def test_each_day_asks_first_what_shows_most_in_print():
         (NEXT, "proposed", "Ponte", None, True),
         (NEXT, "proposed", "Cabo", None, True)]
     assert [d["printed"] for d in found] == [1, 1, 1, 2, 1, 1, 2, 1]
+    near_by = int(metres(found[4]["centre"], found[5]["centre"]) / 2)
+    assert 30 < near_by < 40 and [d.get("reach") for d in found] == [300, None, None, 300, near_by, near_by, 300, 300]
     assert found[3]["photographs"] == [3, 4] and found[3]["settle"] == "places"
     assert (found[1]["angle"], found[1]["suggested"], found[1]["confidence"], found[1]["settle"]) == (0, 90, .55, "rotate")
     assert counts(found) == dict(found=8, asked=5, kinds=dict(unnamed=1, upright=2, rival=1, town=1, proposed=3))
@@ -77,6 +81,7 @@ def test_the_board_opens_with_the_questions_asked(tmp_path):
     for phrase in ("请确认", "6月3日 · 第 2 站 · 10:00 至 10:40 · 入册 1 张", "书里这一站只印了时间",
                    "6月4日 · 第 2 站", "附近的地名：Ponte（30 米）", '<option value="Ponte">', "用这个名字",
                    "模型觉得这张照片也许该逆时针转 90°，可把握只有 55%，所以没有转", 'data-suggested="90"', "按建议转",
+                   'data-reach="300"', "story.places.push([name,lat,lon,Number(q.dataset.reach)])",
                    "方向没错", "跳过"):
         assert phrase in page
     assert page.index('id="questions"') < page.index("<main>")

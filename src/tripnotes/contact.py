@@ -41,7 +41,7 @@ def question(i,q,folder):
     near="、".join(f'{escape(p["name"])}（{round(p["metres"])} 米）' for p in q["proposals"])
     options="".join(f'<option value="{escape(p["name"])}">' for p in q["proposals"])
     lat,lon=q["centre"]
-    return (f'<article data-lat="{lat}" data-lon="{lon}"><div class="shots">{shots}</div><div>'
+    return (f'<article data-lat="{lat}" data-lon="{lon}" data-reach="{q["reach"]}"><div class="shots">{shots}</div><div>'
             f'<b>{date(q["day"])} · 第 {q["order"]} 站 · {q["start"][11:16]} 至 {q["end"][11:16]} · 入册 {q["printed"]} 张</b>'
             f'<p>{why}</p>'+(f'<p>附近的地名：{near}</p>' if near else '')+
             f'<input value="{escape(q["name"])}" list="near{i}" placeholder="这一站的名字"><datalist id="near{i}">{options}</datalist>'
@@ -136,7 +136,7 @@ if(asked)asked.onclick=e=>{
    const name=q.querySelector("input").value.trim(),lat=Number(q.dataset.lat),lon=Number(q.dataset.lon);
    if(!name){msg.textContent="请先写一个名字";return;}
    story.places=(story.places||[]).filter(p=>!(p[1]===lat&&p[2]===lon));
-   story.places.push([name,lat,lon]);
+   story.places.push([name,lat,lon,Number(q.dataset.reach)]);
    msg.textContent="下次生成 · "+name;return;
  }
  const n=Number(q.dataset.n),angle=Number(q.dataset.angle);

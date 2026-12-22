@@ -108,6 +108,7 @@
 | `printed` | 停留点有几张照片入册，或这张照片印了几次 |
 | `settle` | 回答写进故事文件的哪一项：停留点是 `places`，照片是 `rotate` |
 | `order`、`name`、`start`、`end`、`centre` | 用于停留点：在日程页上的序号、印出的名字、最早和最晚的时间、位置 |
+| `reach` | 用于停留点：给它起的名字管多远，以米计。是到最近另一个停留点距离的一半，最多 300 |
 | `proposals` | 用于停留点：附近最多三个地名，最可能的在前。每个有 `name`、以米计的距离 `metres`、种类 `kind`（`landmark` 地标或 `settlement` 城镇）、是否近到可以印出的 `close`，以及地名文件列出的别名 `also` |
 | `photographs` | 用于停留点：最多三张入册照片 |
 | `photograph`、`angle`、`suggested`、`confidence` | 用于照片：哪一张、现在逆时针转了多少度、模型建议逆时针转多少度、模型对这个建议有多大把握（0 到 1） |

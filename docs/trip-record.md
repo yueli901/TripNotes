@@ -108,6 +108,7 @@ What the build is unsure of, in the order a person is asked about it. The list g
 | `printed` | How many photographs of the stop are in print, or how many times the photograph is |
 | `settle` | The key of the story file that settles it: `places` for a stop, `rotate` for a photograph |
 | `order`, `name`, `start`, `end`, `centre` | For a stop: its number on the day page, the name it prints, its first and last time, and its position |
+| `reach` | For a stop: how far a name given for it reaches, in metres. Half the way to the nearest other stop, at most 300 |
 | `proposals` | For a stop: up to three names near it, the likeliest first. Each has its `name`, its distance in `metres`, its `kind` (`landmark` or `settlement`), whether it is `close` enough to print, and under `also` the other names its place file lists |
 | `photographs` | For a stop: up to three of its printed photographs |
 | `photograph`, `angle`, `suggested`, `confidence` | For a photograph: which one it is, the angle it is turned by now, the angle the model would turn it by, both counter-clockwise in degrees, and how sure the model was of its suggestion, from 0 to 1 |
