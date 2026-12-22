@@ -176,6 +176,11 @@ def scan(folder, dest, pinned=(), edge=1900, models=None, rotate=None, inventory
             if models:
                 im,row["rotation"]=orient(im,override)
                 row["people"]=detect(im)
+            elif override:
+                if override not in (90,180,270):
+                    raise ValueError("Rotation is counterclockwise, in quarter turns")
+                im=im.rotate(override,expand=True)
+                row["rotation"]=dict(ccw=override,confidence=None,suggested=None,review=False,override=True)
             row.update(time=row.get("time",when),clock=row.get("clock",origin),width=im.width,height=im.height,ratio=im.width/im.height)
             if not models:
                 fp[row["name"]]=fingerprints(im)

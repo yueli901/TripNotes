@@ -46,6 +46,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     if cached:
         photos=json.loads((folder/"photos.private.json").read_text(encoding="utf8"))
         watch.load(rows=photos)
+        if (folder/"steps.private.json").is_file():
+            watch.states.update(json.loads((folder/"steps.private.json").read_text(encoding="utf8")))
         def keys(rows):
             return [(r["name"],r["time"],r["sha256"]) for r in rows]
         if index and keys(index)!=keys(photos):
@@ -75,6 +77,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             watch.lap("clock")
         contact_sheet(folder)
         watch.lap("scan")
+        write(folder/"steps.private.json",watch.states)
         story=carry(story,photos,tracks)
     watch.lap("record")
     if getattr(args,"insights",None):
@@ -115,8 +118,10 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     options={k:v for k,v in vars(args).items() if k not in ("out","story","project","previous","store","embed_audio")}
     revision=record.fingerprint(photos,tracks,story,{k:True if isinstance(v,Path) else v for k,v in options.items()}
                              |dict(alignment=getattr(args,"alignment",None) and digest(args.alignment)))
+    surveyed=None
     if not sample:
-        record.save(kept,record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None),story.get("carriers"),revision))
+        surveyed=record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None),story.get("carriers"),revision)
+        record.save(kept,surveyed)
     write(out/"story.private.json",story)
     write(out/"rebuild.private.json",{k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in options.items()})
     lap("record")
@@ -171,6 +176,14 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     renderer(single,pages,work,args.city,args.title,args.country).run()
     spreads(single,out/"spreads.pdf",pages)
     lap("render")
+    traced=None
+    if surveyed:
+        from .trace import trace
+        last=getattr(args,"previous",None)
+        last=json.loads((last/"trace.private.json").read_text(encoding="utf8")) if last and (last/"trace.private.json").is_file() else None
+        traced=trace(photos,pages,halts,story,watch.states,{d["id"]:d["carrier"] for d in surveyed["devices"]},revision,last)
+        record.save(kept,dict(trace=traced))
+    lap("trace")
     write(out/"book.private.json",dict(photos=photos,pages=pages,story=story,tracks=[
         {k:v for k,v in t.items() if k!="rows"} for t in tracks]))
     report=pdf_review(single,pages,photos,tracks,out,work)
@@ -215,6 +228,9 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         report["diary"]=journal["counts"]
         report["errors"]+=journal["errors"]
     report["doubts"]=doubts.counts(found)
+    if traced:
+        from .trace import counts
+        report["traced"]=counts(traced)
     if store and store.shelves:
         report["store"]=store.counts()
     report["lost_choices"]=story.get("lost",[])

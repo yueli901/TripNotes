@@ -21,6 +21,7 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | Photographs and recordings | `record/assets.private.json` | Observed and inferred |
 | Trails | `record/trails.private.json` | Observed |
 | Doubts | `record/doubts.private.json` | Inferred. A person settles one in the story file |
+| Trace | `record/trace.private.json` | Inferred, with the decided keys that change it |
 | Words | The transcript cache, one file for each recording and recogniser | Inferred |
 | Choices and corrections | `story.private.json` | Decided |
 | Open conflicts | `lost` in the story file | Waits for a person |
@@ -115,3 +116,25 @@ What the build is unsure of, in the order a person is asked about it. The list g
 | `photograph`, `angle`, `suggested`, `confidence` | For a photograph: which one it is, the angle it is turned by now, the angle the model would turn it by, both counter-clockwise in degrees, and how sure the model was of its suggestion, from 0 to 1 |
 
 A photograph is named by its number, which is its place in `assets`, counted from 1.
+
+## `trace`
+
+For each photograph, what every step of the build decided about it, where it stands in the book, and which key of the story file changes each decision. Held against the trace of the last edition, it says what changed. A sample build writes none.
+
+| Field | Meaning |
+| --- | --- |
+| `revision` | The revision of the build, as in `trip` |
+| `last` | The revision of the last edition, whose trace this one is held against, or null |
+| `keys` | For each kind of decision, the keys of the story file that change it, or null where no key does yet. The kinds are `time`, `rotation`, `scene`, `duplicate`, `printed`, `stop`, `stop name`, `chapter`, `page`, `frame`, `crop` and `development` |
+| `photographs` | One entry for each photograph, in the order of the book's numbering |
+| `gone` | The photographs of the last edition that this build no longer has, each with its `id`, `name` and the `number` it had |
+
+| Field of an entry | Meaning |
+| --- | --- |
+| `number`, `id`, `name` | Its number, the SHA-256 of its original and the name of the file that is read |
+| `sources` | Each file of the photograph, with its `device`, its `name` and its `carrier`, the person who carried the device at the time of the photograph, or null |
+| `outcome` | `printed`, `omitted`, `duplicate`, `backup`, `unreadable` or `not chosen` |
+| `place` | Where it stands: `printed`, the `page` counted from 1 with the `kind` of that page, the `chapter`, the `scene`, the `stop` with its `stop_name` and how it was found (`stop_by`, `position` or `time`), the `frame` on the page as `[x, y, width, height]` in PDF points, and the `crop` |
+| `steps` | For each step that declares fields of the photographs, in the order they run, those fields as the step left them. A render or a reflow takes the work of the earlier steps from the work folder |
+| `story` | What the story file says about the photograph, key by key |
+| `changed` | Null for a build with no edition before it. `new` for a photograph the last edition did not have. Else the parts that differ from the last edition: a field of `place`, `outcome`, `story`, or `steps.` and the name of a step |

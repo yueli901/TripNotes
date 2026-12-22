@@ -11,6 +11,7 @@ the edition, `stills/` and `scenes/` of the work folder, or `record/`. A run of 
 and the folder of one scene *. A score is a place in the review and the words that say what the number
 counts.
 """
+import json
 import os
 import re
 import resource
@@ -51,7 +52,7 @@ STEPS = (
          reads=("photographs", "rows", "models", "story"),
          adds=dict(rows=("time", "clock", "day", "pixels", "gps", "rotation", "people", "width", "height", "ratio", "file",
                          "duplicate", "render_edge", "error")),
-         files=("stills/#.jpg", "stills/photos.private.json", "stills/features.private.npz", "stills/contact.jpg"),
+         files=("stills/#.jpg", "stills/photos.private.json", "stills/steps.private.json", "stills/features.private.npz", "stills/contact.jpg"),
          switch=("--lite", "--edge"),
          scores=(("rotations", "turned upright"), ("orientation_review", "orientations to check by eye"),
                  ("store.stills.found", "stills taken from the project's store"),
@@ -173,6 +174,14 @@ STEPS = (
          adds=dict(rows=("placement", "crop"), pages=("composition", "gutter", "shared_grid", "extension", "frames")),
          files=("album.pdf", "spreads.pdf"), switch=("--style",),
          scores=(("image_frames", "picture frames in the PDF"), ("spreads", "spreads"))),
+    dict(name="trace", does="Writes for each photograph what every step decided about it, where it stands in the book, "
+                             "the keys of the story file that change each decision, and what changed since the last edition",
+         calls=("trace.trace",),
+         reads=("rows", "pages", "stops", "story", "carriers", "the trace of the last edition"),
+         adds={},
+         files=("record/trace.private.json",), switch=(),
+         scores=(("traced.photographs", "photographs traced"), ("traced.changed", "photographs that changed since the last edition"),
+                 ("traced.new", "photographs new since the last edition"), ("traced.gone", "photographs gone since the last edition"))),
     dict(name="checks", does="Checks the finished PDF against the pages, the photographs and the words",
          calls=("review.pdf_review", "review.check_spreads", "review.reject_sheet"),
          reads=("the PDF", "pages", "rows", "tracks"),
@@ -193,6 +202,9 @@ STEPS = (
 BESIDE = ("audit.html", "audit.private.json", "stills/selection.private.json")
 
 
+FIELDS = {s["name"]: s["adds"].get("rows", ()) for s in STEPS}
+
+
 class Watch:
     """Times the steps of one build, and notes the fields that each one adds to the tables."""
 
@@ -200,6 +212,7 @@ class Watch:
         self.seconds = {s["name"]: 0.0 for s in STEPS}
         self.adds = {}
         self.seen = {}
+        self.states = {}
         self.mark = perf_counter()
 
     def load(self, **tables):
@@ -208,7 +221,10 @@ class Watch:
             self.seen.setdefault(table, set()).update(k for r in rows for k in r)
 
     def lap(self, name, **tables):
-        """The time since the last lap goes to this step, and so does every field not seen before."""
+        """The time since the last lap goes to this step, and so does every field not seen before. The
+        fields that the step declares for the photographs are kept as the step left them at its first lap
+        with them, since a step that laps again does so after the work of a later one, as the inventory
+        does after the clock."""
         self.seconds[name] += perf_counter() - self.mark
         for table, rows in tables.items():
             seen = self.seen.setdefault(table, set())
@@ -216,6 +232,10 @@ class Watch:
             if new:
                 self.adds.setdefault(name, {}).setdefault(table, set()).update(new)
                 seen |= new
+        fields = FIELDS.get(name)
+        if fields and tables.get("rows") and name not in self.states:
+            self.states[name] = {r["sha256"]: json.loads(json.dumps({k: r[k] for k in fields if k in r}, default=str))
+                                 for r in tables["rows"] if "sha256" in r}
         self.mark = perf_counter()
 
     def report(self, kind):

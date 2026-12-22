@@ -21,6 +21,7 @@
 | 照片和录音 | `record/assets.private.json` | 观测值和推断值 |
 | 轨迹 | `record/trails.private.json` | 观测值 |
 | 疑问 | `record/doubts.private.json` | 推断值，人在故事文件里作答 |
+| 履历 | `record/trace.private.json` | 推断值，附上能改动它的人的决定 |
 | 文字 | 转写缓存，每段录音、每个识别模型各一个文件 | 推断值 |
 | 选择和更正 | `story.private.json` | 人的决定 |
 | 待处理的冲突 | 故事文件里的 `lost` | 等人处理 |
@@ -115,3 +116,25 @@
 | `photograph`、`angle`、`suggested`、`confidence` | 用于照片：哪一张、现在逆时针转了多少度、模型建议逆时针转多少度、模型对这个建议有多大把握（0 到 1） |
 
 照片用编号表示，编号就是它在 `assets` 里的位置，从 1 数起。
+
+## `trace`
+
+每张照片的履历：这次制作的每个步骤对它做了什么决定，它在书里的位置，以及故事文件里哪个键能改动每一种决定。和上一版的履历对照，标出变了什么。抽样制作不写履历。
+
+| 字段 | 含义 |
+| --- | --- |
+| `revision` | 这次制作的修订号，同 `trip` |
+| `last` | 上一版的修订号，这份履历和它对照，没有时是 null |
+| `keys` | 每一种决定由故事文件里的哪些键改动，还没有键能改的是 null。决定的种类有 `time`、`rotation`、`scene`、`duplicate`、`printed`、`stop`、`stop name`、`chapter`、`page`、`frame`、`crop` 和 `development` |
+| `photographs` | 每张照片一条，按书里的编号排列 |
+| `gone` | 上一版有、这次没有的照片，各带 `id`、`name` 和原来的 `number` |
+
+| 每条的字段 | 含义 |
+| --- | --- |
+| `number`、`id`、`name` | 编号、原片的 SHA-256，以及读取的那个文件的名字 |
+| `sources` | 这张照片的每个文件，带 `device`、`name` 和 `carrier`，即拍摄那一刻携带这台设备的人，没有说明时是 null |
+| `outcome` | `printed`（入册）、`omitted`（被删）、`duplicate`（重复）、`backup`（备选）、`unreadable`（读不出）或 `not chosen`（没选上） |
+| `place` | 它在书里的位置：`printed` 是否入册，`page` 从 1 数起的页码和那一页的 `kind`，`chapter` 章节，`scene` 场景，`stop` 停留点及其 `stop_name` 和找到它的方式 `stop_by`（`position` 按定位，`time` 按时间），`frame` 页面上的位置 `[x, y, 宽, 高]`，单位 PDF 点，以及 `crop` 裁切 |
+| `steps` | 每个给照片添加字段的步骤，按运行顺序，列出它留下的这些字段的值。render 和 reflow 从工作目录取用前面步骤的结果 |
+| `story` | 故事文件对这张照片说了什么，逐键列出 |
+| `changed` | 没有上一版时是 null。上一版没有的照片是 `new`。其余列出和上一版不同的部分：`place` 的某个字段、`outcome`、`story`，或 `steps.` 加步骤名 |
