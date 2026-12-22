@@ -12,8 +12,9 @@ import wave
 from PIL import Image
 from tripnotes import press, voice
 from tripnotes.book import main
-from tripnotes.diary import NO_START, compose, paragraphs, wrap
+from tripnotes.diary import compose, paragraphs
 from tripnotes.passages import letters
+from tripnotes.spacing import NO_START, wrap
 from tripnotes.words import correct
 
 NAME = "evening recap.m4a"
@@ -125,7 +126,7 @@ class Diary(unittest.TestCase):
         text = "我们在Blue Harbour Market吃了午饭，味道很好。然后慢慢走回酒店（很近），路上买了Pastel de Nata。"
         press.fonts(text)
         for width in (60, 75, 90, 120):
-            rows = wrap(text, 20, width, 10.2)
+            rows = wrap(text, 20, width, 10.2, press.length)
             self.assertEqual(letters("".join(rows)), letters(text))
             self.assertFalse([r for r in rows if r[0] in NO_START or r[-1] in "（"])
             self.assertEqual(sum(r.count("Market") + r.count("Pastel") + r.count("Nata") for r in rows), 3)

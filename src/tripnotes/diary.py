@@ -14,6 +14,7 @@ from .days import day as book_day
 from .passages import PUNCT, TO_SIMPLIFIED, letters, marks, place, punctuator, text_for, wide
 from .press import H, INK, PAPER, RUST, W, length
 from .recap import refer
+from .spacing import spans, tokens, wrap
 from .words import named
 
 NEAR = .051
@@ -23,8 +24,6 @@ SIZE, LEAD = 10.2, 1.78
 LEFT, GUTTER, BOTTOM = 42, 22, H - 52
 COLUMN = (W - 2 * LEFT - GUTTER) / 2
 TAG = 8.4
-NO_START = "，。！？、：；”’）》〕」,.?!:;)%"
-NO_END = "“‘（《〔「("
 
 
 def tidy(text):
@@ -150,29 +149,6 @@ def chinese_date(day):
     return f"{d.month}月{d.day}日　星期{WEEK[d.weekday()]}"
 
 
-def tokens(text):
-    return re.findall(r"[A-Za-z0-9\u00c0-\u024f\u2024.'’\-]+ ?|.", text)
-
-
-def wrap(text, first, width, size):
-    """Lines of one paragraph, the first indented by `first` points. Latin words stay whole, closing
-    marks never start a line and opening marks never end one."""
-    rows, line, room = [], [], width - first
-    for tok in tokens(text):
-        if line and length("".join(line) + tok.rstrip(), "S", size) > room:
-            carry = []
-            while tok[0] in NO_START and line and (not carry or carry[0][0] in NO_START):
-                carry.insert(0, line.pop())
-            while line and line[-1][-1] in NO_END:
-                carry.insert(0, line.pop())
-            rows.append("".join(line).rstrip())
-            line, room = carry, width
-        line.append(tok)
-    if line:
-        rows.append("".join(line).rstrip())
-    return [r for r in rows if r]
-
-
 def items(day, ratio):
     lead = SIZE * ratio
     out = []
@@ -180,7 +156,7 @@ def items(day, ratio):
         if e["label"]:
             out.append(dict(kind="tag", text=e["label"], height=lead * 1.55, before=lead * .55))
         for k, para in enumerate(e["paragraphs"]):
-            rows = wrap(para, 2 * SIZE, COLUMN, SIZE)
+            rows = wrap(para, 2 * SIZE, COLUMN, SIZE, length)
             for j, row in enumerate(rows):
                 out.append(dict(kind="line", text=row, indent=2 * SIZE if j == 0 else 0, height=lead,
                                 before=lead * .28 if j == 0 and k else 0, last=j == len(rows) - 1))
@@ -333,14 +309,18 @@ def insert(pages, tracks, story, model=None, opened=(), recap=True):
 
 
 def justified(self, x, y, text, width, full, ink):
+    """One line of a column. A full line is spread to the measure between Han letters and between
+    words, never inside a Latin word."""
     spare = width - length(text, "S", SIZE)
-    gaps = len(text) - 1
+    slots = len(tokens(text)) - 1
+    space = min(spare / slots, SIZE * .3) if full and slots > 0 and spare > 0 else 0
     out = self.c.beginText()
-    out.setTextOrigin(x, H - y)
     out.setFont(press.SERIF, SIZE)
     out.setFillColor(HexColor(ink))
-    out.setCharSpace(min(spare / gaps, SIZE * .3) if full and gaps > 0 and spare > 0 else 0)
-    out.textOut(text)
+    for at, run, loose in spans(text, space, SIZE, length):
+        out.setTextOrigin(x + at, H - y)
+        out.setCharSpace(space if loose else 0)
+        out.textOut(run)
     self.c.drawText(out)
 
 

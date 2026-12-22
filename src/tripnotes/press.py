@@ -17,6 +17,7 @@ from reportlab import rl_config
 
 from .clock import ESTIMATED
 from .layout import options
+from .spacing import GAP, gaps, wrap
 
 W,H = 210*mm, 285*mm
 PAPER, CREAM, INK, BLUE = "#fffcf5","#f8efd9","#222627","#123f77"
@@ -58,34 +59,19 @@ def fonts(content):
 
 
 def length(s,font,size):
-    return pdfmetrics.stringWidth(s,SERIF if font=="S" else font,size)
+    return pdfmetrics.stringWidth(s,SERIF if font=="S" else font,size)+GAP*size*len(gaps(s))
 
 
 def lines(s,w,size):
-    result = []
-    line = ""
-    for ch in s.strip():
-        if length(line+ch,"S",size)>w and line:
-            if ch in "，。？！、：；”）》,.?!":
-                result.append(line[:-1].rstrip())
-                line=line[-1]
-            else:
-                result.append(line.rstrip())
-                line=""
-        if line or not ch.isspace():
-            line+=ch
-    if line:
-        result.append(line)
-    if len(result)>1 and len(result[-1])<=3 and len(result[-2])>=9:
-        k=4
-        while k<len(result[-2])-1 and (result[-2][-k] in "，。！？、：；”》）,." or
-              (result[-2][-k].isascii() and result[-2][-k-1].isascii())):
-            k+=1
-        joined=result[-2][-k:]+result[-1]
-        if length(joined,"S",size)<=w:
-            result[-1]=joined
-            result[-2]=result[-2][:-k]
-    return result
+    """Lines of an excerpt. A last line of three letters or fewer is avoided by setting the whole
+    excerpt a little narrower, which keeps the right edge even."""
+    rows=wrap(s.strip(),0,w,size,length)
+    if len(rows)>1 and len(rows[-1])<=3 and len(rows[-2])>=9:
+        for cut in range(1,5):
+            narrow=wrap(s.strip(),0,w-cut*size,size,length)
+            if len(narrow[-1])>3:
+                return narrow
+    return rows
 
 
 def period(days):
@@ -142,9 +128,14 @@ class Press:
         text=str(text)
         if width and text:
             size=min(size,width*size/length(text,font,size))
-        self.c.setFont(SERIF if font=="S" else font,size)
+        name=SERIF if font=="S" else font
+        self.c.setFont(name,size)
         self.c.setFillColor(HexColor(color))
-        {"left":self.c.drawString,"right":self.c.drawRightString,"center":self.c.drawCentredString}[align](x,H-y,text)
+        x-={"left":0,"right":1,"center":.5}[align]*length(text,font,size)
+        cuts=gaps(text)
+        for a,b in zip([0]+cuts,cuts+[len(text)]):
+            self.c.drawString(x,H-y,text[a:b])
+            x+=pdfmetrics.stringWidth(text[a:b],name,size)+GAP*size
 
     def star(self,x,y,r,color,bg,angle=0):
         c=self.c
