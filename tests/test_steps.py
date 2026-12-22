@@ -1,6 +1,7 @@
 """Every step declares what it adds, and one command prints every score."""
 import contextlib
 import io
+import json
 import sys
 from unittest.mock import patch
 
@@ -68,3 +69,11 @@ def test_one_command_prints_every_score_of_a_project(tmp_path):
     printed = out.getvalue()
     assert printed.startswith(f"Scorecard   {root / 'book'}") and ", reflow build, " in printed
     assert printed.count("not measured") == 5 and "every field, file and number of this build is declared" in printed
+    review = root / "book" / "review.private.json"
+    older = json.loads(review.read_text(encoding="utf8"))
+    older["steps"] = [s for s in older["steps"] if s["name"] != "doubts"]
+    del older["doubts"]
+    review.write_text(json.dumps(older), encoding="utf8")
+    lines, odd = card(root)
+    at = next(i for i, line in enumerate(lines) if line.endswith("doubts  ·  not run in this build"))
+    assert odd == [] and lines[at + 2].split()[-1] == "-"

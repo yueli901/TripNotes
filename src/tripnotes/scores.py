@@ -83,7 +83,8 @@ def card(folder):
         proofs += [read(p) for p in [draft, *folder.glob("book-*/review.private.json")] if p.is_file()]
     took = {s["name"]: s["seconds"] for s in review["steps"]}
     for number, step in enumerate(STEPS, 1):
-        lines += ["", f'{number:2}  {step["name"]}  ·  {took[step["name"]]:.1f} s', f'    {step["does"]}']
+        ran = f'{took[step["name"]]:.1f} s' if step["name"] in took else "not run in this build"
+        lines += ["", f'{number:2}  {step["name"]}  ·  {ran}', f'    {step["does"]}']
         lines += [f"      {label:<58}{shown(value(review, path)):>10}" for path, label in step["scores"]] or ["      no score yet"]
         for label, items in (("evidence", step["files"]), ("switch", step["switch"])):
             if items:

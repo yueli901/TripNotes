@@ -131,7 +131,7 @@ STEPS = (
          files=("record/doubts.private.json",), switch=(),
          scores=(("doubts.found", "doubts"), ("doubts.asked", "questions for a person, three a day at most"),
                  ("doubts.kinds.unnamed", "stops printed without a name"),
-                 ("doubts.kinds.upright", "photographs in print that the model would turn but is unsure of"),
+                 ("doubts.kinds.upright", "printed photographs the model would turn but is unsure of"),
                  ("doubts.kinds.rival", "proposed names with another landmark as close"),
                  ("doubts.kinds.town", "stops that print the name of the town around them"),
                  ("doubts.kinds.proposed", "other proposed names"))),
