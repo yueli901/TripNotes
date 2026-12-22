@@ -59,7 +59,8 @@ def held(edition, work, record):
     files = [p.relative_to(edition).as_posix() for p in edition.rglob("*") if p.is_file()]
     if work != edition:
         files += [p.relative_to(work).as_posix() for d in ("stills", "scenes") for p in (work / d).rglob("*") if p.is_file()]
-        files += ["record/" + p.name for p in record.glob("*") if p.is_file()]
+        if not (edition / "record").is_dir():
+            files += ["record/" + p.name for p in record.glob("*") if p.is_file()]
     return tables, [f for f in files if f not in BESIDE]
 
 

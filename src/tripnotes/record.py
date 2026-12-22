@@ -10,8 +10,11 @@ whose photograph or recording is gone goes to the list `lost`. It never moves to
 is named by the pieces a recogniser cut its recording into, so it goes there too when the recording is
 cut into other pieces.
 
-Each build also writes the record as plain files: the devices, the photographs and recordings with every
-source and with how each time was found, and the trails. Its layout is described in docs/trip-record.md.
+Each build also writes the record as plain files into its own output: the devices with the people who
+carried them, the photographs and recordings with every source and with how each time was found, the
+trails, and the revision, a fingerprint of all that the build read. A later build reads it only for the
+names of files that are gone, so nothing a person or a device supplies is kept there. Its layout is
+described in docs/trip-record.md.
 """
 import hashlib
 import json
@@ -186,11 +189,43 @@ def device(row):
     return row.get("roll") or "photos"
 
 
-def survey(photos, tracks, window=None, zone=None):
+def fingerprint(photos, tracks, story, settings):
+    """A fingerprint of what a build read: the photographs and recordings by identifier with the words of
+    each recording, the story in their numbering and the settings. Code and models are not part of it."""
+    read = dict(photos=[r["sha256"] for r in photos], recordings=[[t["sha"], [r["text"] for r in t["rows"]]] for t in tracks],
+                story={k: v for k, v in story.items() if k != "sources"}, settings=settings)
+    return hashlib.sha256(json.dumps(read, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def carriers(said, devices):
+    """Who carried each device, as the story says it: one name for the whole trip, or spans of time in the
+    trip's zone, each with a name. A span without a start or an end runs to the edge of the trip."""
+    unknown = sorted(set(said) - set(devices))
+    if unknown:
+        raise ValueError("The story names who carried " + ", ".join(unknown) + ", and the trip has no such device")
+    found = {}
+    for key, value in said.items():
+        spans, last = [], None
+        for given in [dict(who=value)] if isinstance(value, str) else value if isinstance(value, list) else [None]:
+            if not isinstance(given, dict) or not given.get("who"):
+                raise ValueError(f"Say who carried {key} by a name, or by a list of spans that each have one")
+            start, end = (datetime.fromisoformat(given[k]) if given.get(k) else None for k in ("from", "to"))
+            if any(t and t.tzinfo for t in (start, end)):
+                raise ValueError(f"Give the spans of {key} in the time of the trip, without a zone")
+            if (start and end and start >= end) or (spans and (last is None or start is None or start < last)):
+                raise ValueError(f"The spans that say who carried {key} overlap or run backwards")
+            spans.append({"who": given["who"], "from": given.get("from"), "to": given.get("to")})
+            last = end
+        found[key] = spans
+    return found
+
+
+def survey(photos, tracks, window=None, zone=None, said=None, revision=None):
     """The record of a trip as it stands: its devices, its photographs and recordings, and its trails.
 
-    A device is a roll, or the one folder of a trip without rolls. Who carried it is for a person to
-    say. The trails are those a phone records, and photographs alone bring none.
+    A device is a roll, or the one folder of a trip without rolls. Who carried it is what a person says
+    under `carriers` in the story, else null. The trails are those a phone records, and photographs alone
+    bring none.
     """
     devices = {}
     for r in photos:
@@ -202,6 +237,8 @@ def survey(photos, tracks, window=None, zone=None):
         model = str(r.get("device") or "").strip()
         if model:
             d["models"][model] = d["models"].get(model, 0) + 1
+    for key, spans in carriers(said or {}, devices).items():
+        devices[key]["carrier"] = spans
     for d in devices.values():
         mine = [r for r in photos if device(r) == d["id"]]
         d["times"] = dict(Counter(r.get("clock") or "unreadable" for r in mine))
@@ -217,7 +254,7 @@ def survey(photos, tracks, window=None, zone=None):
     assets += [dict(id=t["sha"], kind="recording", sources=[dict(name=p.name) for p in [t["path"], *t.get("copies", [])]],
                     variants=[], time=dict(used=t["start"].isoformat() if t["start"] else None, found=t.get("timed")),
                     seconds=t["duration"]) for t in tracks]
-    return dict(trip=dict(layout=LAYOUT, window=window, zone=zone, photographs=len(photos), recordings=len(tracks)),
+    return dict(trip=dict(layout=LAYOUT, revision=revision, window=window, zone=zone, photographs=len(photos), recordings=len(tracks)),
                 devices=list(devices.values()), assets=assets, trails=[])
 
 

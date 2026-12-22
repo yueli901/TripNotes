@@ -135,7 +135,8 @@ def run(root,cmd,selection=None):
             (work/".tripnotes").write_text(token)
         draft=root/(".proof-"+uuid4().hex[:10])
         story=root/"story.private.json"
-        args=argparse.Namespace(**settings,story=selection or story,out=draft,record=root/"record",store=root/"store")
+        last=next((d for d in (book/"record",root/"record") if (d/"assets.private.json").is_file()),None)
+        args=argparse.Namespace(**settings,story=selection or story,out=draft,previous=last,store=root/"store")
         if cmd=="prepare":
             edition=work/"stills"/"selection.private.json"
             from .store import Store
@@ -167,6 +168,9 @@ def run(root,cmd,selection=None):
             if previous.exists():
                 previous.rename(book)
             raise
+        if (root/"record").is_dir():
+            # Earlier builds wrote the record beside the editions. Each edition now holds its own.
+            shutil.rmtree(root/"record")
         print("Ready",book/"spreads.pdf",flush=True)
 
 

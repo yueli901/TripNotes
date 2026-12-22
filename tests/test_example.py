@@ -95,7 +95,9 @@ def test_example_builds_without_models(tmp_path):
     for name in ("album.pdf", "spreads.pdf", "review.html", "adjustments.html"):
         assert (out / name).stat().st_size > 0
     record = {p.name.split(".")[0]: json.loads(p.read_text(encoding="utf8")) for p in (out / "record").iterdir()}
-    assert record["trip"] == dict(layout=1, window=["2025-12-02", "2025-12-05"], zone="Europe/Lisbon", photographs=41, recordings=11)
+    assert record["trip"] == dict(layout=1, revision=review["build"]["revision"], window=["2025-12-02", "2025-12-05"],
+                                  zone="Europe/Lisbon", photographs=41, recordings=11)
+    assert len(review["build"]["revision"]) == 16
     assert {d["id"]: d["photographs"] for d in record["devices"]} == {"phone-a": 4, "phone-b": 10, "camera": 27}
     assert all(d["carrier"] is None and d["models"] for d in record["devices"])
     assert [a["kind"] for a in record["assets"]] == ["photograph"] * 41 + ["recording"] * 11

@@ -58,7 +58,7 @@ STEPS = (
                  ("store.stills.kept", "stills made and kept in it"),
                  ("store.stills.new_days", "days with no still from the store"))),
     dict(name="record", does="Carries the choices of a person to the present numbering, and writes the trip record",
-         calls=("record.carry", "record.survey", "record.save"),
+         calls=("record.carry", "record.fingerprint", "record.survey", "record.save"),
          reads=("story", "rows", "tracks"),
          adds={},
          files=("record/trip.private.json", "record/devices.private.json", "record/assets.private.json",

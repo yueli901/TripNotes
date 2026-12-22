@@ -101,8 +101,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     folder=args.stills or work/"stills"
     store=Store(args.store) if getattr(args,"store",None) else None
     photos,story=prepare(args,folder,story,watch,cached or bool(args.stills),tracks,store)
-    kept=getattr(args,"record",None) or out/"record"
-    known=record.names(kept)
+    kept=out/"record"
+    known=record.names(getattr(args,"previous",None) or kept)
     for entry in story.get("lost",[]):
         if entry["sha256"] in known:
             entry.setdefault("name",known[entry["sha256"]])
@@ -112,12 +112,13 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         for r in photos:
             if "render_edge" in r:
                 r["render_edge"]=min(1440,r["render_edge"])
-    else:
-        record.save(kept,record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None)))
+    options={k:v for k,v in vars(args).items() if k not in ("out","story","project","previous","store","embed_audio")}
+    revision=record.fingerprint(photos,tracks,story,{k:True if isinstance(v,Path) else v for k,v in options.items()}
+                             |dict(alignment=getattr(args,"alignment",None) and digest(args.alignment)))
+    if not sample:
+        record.save(kept,record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None),story.get("carriers"),revision))
     write(out/"story.private.json",story)
-    settings={k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in vars(args).items()
-              if k not in ("out","story","project","record","store","embed_audio")}
-    write(out/"rebuild.private.json",settings)
+    write(out/"rebuild.private.json",{k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in options.items()})
     lap("record")
     if (folder/"features.private.npz").is_file():
         write(out/"pairs.private.json",select(photos,folder,story))
@@ -237,6 +238,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     warm=store and any(s.found for s in store.shelves.values())
     report["build"],report["steps"]=watch.report("sample" if sample else "reflow" if reflow else "render" if cached or args.stills
                                                  else "warm" if warm else "cold")
+    report["build"]["revision"]=revision
     write(out/"review.private.json",report)
     print(report,flush=True)
     if report["errors"]:

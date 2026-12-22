@@ -1,6 +1,6 @@
 # The trip record
 
-One trip is one record: plain JSON files in a fixed layout. Every build writes the record of its inputs into `record/`, inside the project folder or, for a single build with `--out`, inside the output folder. A phone app or a web page that works with the engine reads and writes the same files.
+One trip is one record: plain JSON files in a fixed layout. Every build writes the record of its inputs into `record/` inside its own output: the edition or the draft of a project, or the output folder of a single build with `--out`. The record describes one build. A later build reads it only for the names of files that are gone, and writes its own. So nothing that a person or a device supplies is ever kept in the record. A phone app or a web page reads the record, and hands what it has to say to the engine as the inputs below.
 
 This page describes layout 1. The number stands in `trip.private.json`, and it changes when a field changes its meaning. A [Chinese version](trip-record.zh-CN.md) is also available.
 
@@ -10,14 +10,14 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | --- | --- | --- |
 | Observed | A device wrote it: a file, the time in it, a position | Never changed |
 | Inferred | A module worked it out, such as the time of a frame from a camera with a wrong clock | Can be computed again at any time |
-| Decided | A person chose it: a cover, a correction, who carried a device | Never overwritten by a build |
+| Decided | A person chose it: a cover, a correction, who carried a device | Kept in the story file, which a build carries to the present numbering and never otherwise changes. The record shows it |
 
 ## Where each part lives
 
 | Part | File | Kind |
 | --- | --- | --- |
 | The trip | `record/trip.private.json` | `window` and `zone` are decided |
-| Devices | `record/devices.private.json` | Observed and inferred. `carrier` is decided |
+| Devices | `record/devices.private.json` | Observed and inferred. `carrier` shows `carriers` from the story file |
 | Photographs and recordings | `record/assets.private.json` | Observed and inferred |
 | Trails | `record/trails.private.json` | Observed |
 | Doubts | `record/doubts.private.json` | Inferred. A person settles one in the story file |
@@ -37,6 +37,7 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | Field | Meaning |
 | --- | --- |
 | `layout` | 1 |
+| `revision` | A fingerprint of what the build read: the photographs and recordings by identifier, the words of each recording, the story file in the present numbering and the settings. Two builds that read the same things have the same revision. The code and the models are not part of it |
 | `window` | First and last day of the trip, or null |
 | `zone` | The time zone of the trip, or null |
 | `photographs`, `recordings` | How many distinct files the record holds |
@@ -48,7 +49,7 @@ One entry for each roll. A trip without rolls has one device named `photos`.
 | Field | Meaning |
 | --- | --- |
 | `id` | The name of the roll |
-| `carrier` | Who carried the device. Null until a person says. The field is reserved, and no command sets it yet |
+| `carrier` | Who carried the device, as `carriers` in the story file says, else null. A list of spans, each with `who`, and with `from` and `to` in the time of the trip. Null in `from` or `to` runs to the edge of the trip. The spans follow each other and do not overlap. In the story file one name stands for one span over the whole trip |
 | `models` | The camera models that the files name, with the number of photographs of each |
 | `files` | Files found on the device |
 | `photographs` | Photographs read from the device. A file also found on an earlier device counts there |
@@ -88,7 +89,7 @@ One entry for each distinct file. Photographs come first, in the order of the bo
 
 ## `trails`
 
-Reserved, and empty for a trip made from photographs alone. A phone records one trail. Two travellers who walk apart stay two trails.
+Reserved, and empty until the engine takes in trails from a phone. A trail is an observation, so it will come in beside the photographs, never by a write into the record. A phone records one trail. Two travellers who walk apart stay two trails.
 
 | Field | Meaning |
 | --- | --- |

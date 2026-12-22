@@ -200,7 +200,8 @@ class Record(unittest.TestCase):
                        offset="", clock="matched", span=["2026-03-12T16:00:00", None], pixels=24, gps=None)]
         tracks = [dict(sha="one", path=Path("a.m4a"), copies=[Path("b.m4a")], start=datetime(2026, 3, 12, 21), timed="file name", duration=61.5)]
         record = trip.survey(photos, tracks, ["2026-03-12", "2026-03-12"], "Europe/Lisbon")
-        self.assertEqual(record["trip"], dict(layout=1, window=["2026-03-12", "2026-03-12"], zone="Europe/Lisbon", photographs=5, recordings=1))
+        self.assertEqual(record["trip"], dict(layout=1, revision=None, window=["2026-03-12", "2026-03-12"], zone="Europe/Lisbon",
+                                              photographs=5, recordings=1))
         found = "photographs that match those of another device"
         self.assertEqual(record["devices"], [
             dict(id="camera", carrier=None, models={"Z 6": 4}, files=5, photographs=4, times={"offset": 3, "matched": 1},
@@ -222,6 +223,91 @@ class Record(unittest.TestCase):
             self.assertEqual(trip.names(Path(tmp) / "record"),
                              dict(a="camera/1.jpg", b="camera/2.jpg", c="phone/3.jpg", d="camera/4.jpg", e="camera/5.jpg", one="a.m4a"))
         self.assertEqual(trip.names(Path("nowhere")), {})
+
+    def test_who_carried_a_device_is_what_the_story_says(self):
+        photos = [dict(number=1, sha256="a", roll="camera", name="camera/1.jpg", time="2026-03-12T10:00:00", clock="original"),
+                  dict(number=2, sha256="b", roll="phone", name="phone/2.jpg", time="2026-03-12T11:00:00", clock="original")]
+        # The camera changes hands at noon.
+        said = dict(camera=[{"who": "traveller-a", "to": "2026-03-12T12:00:00"}, {"who": "traveller-b", "from": "2026-03-12T12:00:00"}],
+                    phone="traveller-b")
+        carried = {d["id"]: d["carrier"] for d in trip.survey(photos, [], said=said)["devices"]}
+        self.assertEqual(carried, dict(camera=[{"who": "traveller-a", "from": None, "to": "2026-03-12T12:00:00"},
+                                               {"who": "traveller-b", "from": "2026-03-12T12:00:00", "to": None}],
+                                       phone=[{"who": "traveller-b", "from": None, "to": None}]))
+        self.assertEqual({d["id"]: d["carrier"] for d in trip.survey(photos, [])["devices"]}, dict(camera=None, phone=None))
+        for wrong, why in ((dict(watch="traveller-a"), "no such device"),
+                           (dict(camera=[{"who": "a", "to": "2026-03-12T12:00:00"}, {"who": "b", "from": "2026-03-12T11:00:00"}]), "overlap"),
+                           (dict(camera=[{"who": "a"}, {"who": "b"}]), "overlap"),
+                           (dict(camera=[{"who": "a", "from": "2026-03-12T12:00:00", "to": "2026-03-12T11:00:00"}]), "backwards"),
+                           (dict(camera=[{"to": "2026-03-12T12:00:00"}]), "by a name"),
+                           (dict(camera={"who": "a"}), "by a name"),
+                           (dict(camera=[{"who": "a", "to": "2026-03-12T12:00:00+01:00"}]), "without a zone")):
+            with self.assertRaisesRegex(ValueError, why):
+                trip.survey(photos, [], said=wrong)
+
+    def test_what_a_person_says_outlives_every_build_and_each_edition_holds_its_own_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            folder, root = base / "photos", base / "project"
+            folder.mkdir()
+            for n in range(1, 6):
+                photo(folder / f"{n}.jpg", 2 * n, n)
+            (base / "story.json").write_text(json.dumps(dict(cover=4, feature=[5], carriers=dict(photos="traveller-a"))))
+            args = ["book.py", "--lite", "--project", str(root), "--photos", str(folder), "--story", str(base / "story.json"),
+                    "--title", "花园", "--city", "Garden"]
+
+            def read(path):
+                return json.loads((root / path).read_text())
+
+            def carried(edition="book"):
+                return [d["carrier"] for d in read(f"{edition}/record/devices.private.json")]
+
+            def revision(edition="book"):
+                found = read(f"{edition}/record/trip.private.json")["revision"]
+                self.assertEqual(read(f"{edition}/review.private.json")["build"]["revision"], found)
+                return found
+            alone = [[{"who": "traveller-a", "from": None, "to": None}]]
+            with contextlib.redirect_stdout(io.StringIO()):
+                with patch.object(sys, "argv", args):
+                    main()
+                first = revision()
+                self.assertEqual((carried(), (root / "record").exists()), (alone, False))
+                # A build that reads the same things has the same revision, whatever an earlier record says.
+                (root / "book/record/devices.private.json").write_text("[]")
+                project.run(root, "make")
+                self.assertEqual((revision(), carried()), (first, alone))
+                # An earlier photograph arrives, and the cover is found a second time under another name.
+                photo(folder / "0.jpg", 1, 0)
+                (folder / "6.jpg").write_bytes((folder / "4.jpg").read_bytes())
+                project.run(root, "make")
+                added = revision()
+                self.assertNotEqual(added, first)
+                self.assertEqual((carried(), read("story.private.json")["cover"]), (alone, 5))
+                story = read("story.private.json")
+                story["carriers"] = dict(photos=[{"who": "traveller-a", "to": "2026-03-12T14:05:00"}, {"who": "traveller-b", "from": "2026-03-12T14:05:00"}])
+                (root / "story.private.json").write_text(json.dumps(story))
+                project.run(root, "reflow")
+                handed = [[{"who": "traveller-a", "from": None, "to": "2026-03-12T14:05:00"}, {"who": "traveller-b", "from": "2026-03-12T14:05:00", "to": None}]]
+                self.assertEqual(carried(), handed)
+                self.assertNotEqual(revision(), added)
+                # A proof that fails keeps its record in the draft, and the edition keeps its own.
+                (folder / "4.jpg").unlink()
+                (folder / "6.jpg").unlink()
+                before = revision()
+                with self.assertRaisesRegex(ValueError, "choices without their photograph"):
+                    project.run(root, "make")
+                self.assertEqual((revision(), carried(), carried("draft")), (before, handed, handed))
+                self.assertEqual(read("story.private.json")["carriers"], story["carriers"])
+                # Clean takes the work and the store, and the story keeps what a person said.
+                project.run(root, "clean")
+                settled = read("story.private.json")
+                del settled["lost"]
+                (root / "story.private.json").write_text(json.dumps(settled))
+                # The record of an older project, beside its editions, goes with the next edition.
+                (root / "record").mkdir()
+                (root / "record/assets.private.json").write_text("[]")
+                project.run(root, "make")
+                self.assertEqual((carried(), (root / "record").exists(), (root / "draft").exists()), (handed, False, False))
 
     def test_a_project_through_added_repeated_and_removed_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -269,7 +355,7 @@ class Record(unittest.TestCase):
                 self.assertEqual((len(book()["photos"]), named(6)), (6, "6.jpg"))
                 self.assertNotIn("cover", story())
                 self.assertEqual([(e["choice"], e["photograph"], e["name"]) for e in story()["lost"]], [("cover", 6, "6.jpg")])
-                kept = {a["id"]: a for a in json.loads((root / "record/assets.private.json").read_text())}
+                kept = {a["id"]: a for a in json.loads((root / "draft/record/assets.private.json").read_text())}
                 self.assertEqual((len(kept), story()["lost"][0]["sha256"] in kept), (5, False))
                 self.assertEqual((story()["omit"], story()["feature"], len(story()["sources"]["photos"])), ({"3": "blurred"}, [5], 5))
                 self.assertEqual(json.loads((root / "draft/review.private.json").read_text())["lost_choices"], story()["lost"])
