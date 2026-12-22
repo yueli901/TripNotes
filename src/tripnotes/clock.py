@@ -126,7 +126,9 @@ def place(part,refs,vectors,lo,hi,pinned=(False,False)):
 
 
 def recover(rows,lookup,window=None):
-    """Fill in missing or astray times in place. lookup(rows) returns {sha256: unit vector}."""
+    """Fill in missing or astray times in place. lookup(rows) returns {sha256: unit vector} for at least
+    the rows asked for. Only the photographs that a frame could be compared with are asked for: a stretch
+    too short to reach LEAST matches, one at most for each frame, is not compared at all."""
     groups=defaultdict(list)
     for r in rows:
         if str(r.get("device") or "").strip():
@@ -144,9 +146,17 @@ def recover(rows,lookup,window=None):
     todo={k:g for k,g in groups.items() if any(not r["time"] for r in g)}
     if not todo or not any(r["time"] for g in groups.values() for r in g):
         return None
-    vectors=lookup([r for g in groups.values() for r in g])
+    vectors={}
     report=dict(groups=[],frames={})
-    known=lambda: [r for g in groups.values() for r in g if r["time"] and r["sha256"] in vectors]
+
+    def look(some):
+        missing=[r for r in some if r["sha256"] not in vectors]
+        if missing:
+            vectors.update(lookup(missing))
+        return [r for r in some if r["sha256"] in vectors]
+
+    def known(key):
+        return look([r for k,g in groups.items() if k!=key for r in g if r["time"]])
 
     def note(r,how,cos=None,source=None,span=None):
         r.update(clock=how,match=None if cos is None else round(float(cos),3),span=span)
@@ -157,10 +167,13 @@ def recover(rows,lookup,window=None):
         lo,hi=limits(roll,window)
         entry=dict(roll=roll,device=device,frames=len(group),untimed=sum(not r["time"] for r in group),
                    bounds=[stamp(v) if np.isfinite(v) else None for v in (lo,hi)])
-        stamped=[r for r in group if not r["time"] and r.get("local_time") and r["sha256"] in vectors]
-        refs=[r for r in known() if (r["roll"],str(r["device"]).strip())!=key]
+        stamped=[r for r in group if not r["time"] and r.get("local_time")]
         entry["offsets"]=[]
-        for run in stretches(stamped):
+        for run in stretches(look(stamped) if len(stamped)>=LEAST else stamped):
+            if len(run)<LEAST:
+                entry["offsets"].append(dict(frames=len(run),matches=None,seconds=None,iqr=None))
+                continue
+            refs=known(key)
             found=offsets(run,refs,vectors) if refs else np.array([])
             spread=float(np.subtract(*np.percentile(found,[75,25]))) if len(found) else None
             entry["offsets"].append(dict(frames=len(run),matches=len(found),
@@ -170,8 +183,9 @@ def recover(rows,lookup,window=None):
                 for r in run:
                     r["time"]=stamp(seconds(r["local_time"])+shift)
                     note(r,"offset")
-        twins=[r for r in known() if str(r["device"]).strip()==device and r["roll"]!=roll]
+        twins=look([r for k,g in groups.items() if k[1]==device and k[0]!=roll for r in g if r["time"]])
         if twins:
+            look([r for r in group if not r["time"]])
             tv=np.stack([vectors[r["sha256"]] for r in twins])
             for r in group:
                 if not r["time"] and r["sha256"] in vectors:
@@ -180,13 +194,15 @@ def recover(rows,lookup,window=None):
                     if sim[j]>=TWIN:
                         r["time"]=twins[j]["time"]
                         note(r,"copy",sim[j],twins[j]["name"],twins[j].get("span"))
-        refs=[r for r in known() if (r["roll"],str(r["device"]).strip())!=key]
+        look([r for r in group if not r["time"] and not r.get("local_time")])
+        refs=None
         fixed=[i for i,r in enumerate(group) if r["time"] and r.get("clock") not in PLACED]
         edges=[(-1,lo,False)]+[(i,seconds(group[i]["time"]),True) for i in fixed]+[(len(group),hi,False)]
         for (a,ta,fa),(b,tb,fb) in zip(edges,edges[1:]):
             part=[r for r in group[a+1:b] if not r["time"] and not r.get("local_time") and r["sha256"] in vectors]
             if not part or tb<ta:
                 continue
+            refs=known(key) if refs is None else refs
             times,cos,source,method=place(part,refs,vectors,ta,tb,(fa,fb))
             span=[stamp(v) if np.isfinite(v) else None for v in (ta,tb)]
             for r,t,c,s,m in zip(part,times,cos,source,method):
@@ -196,13 +212,13 @@ def recover(rows,lookup,window=None):
         entry["placed"]=dict(Counter(r["clock"] for r in group if r.get("clock") in PLACED))
         entry["still_untimed"]=sum(not r["time"] for r in group)
         report["groups"].append(entry)
-    report["references"]=len(known())
+    report["references"]=sum(bool(r["time"]) for g in groups.values() for r in g)
+    report["compared"]=len(vectors)
     return report
 
 
-def embed(rows,root,models):
-    from .vision import scene_vector,session,weights
-    net=session(str(weights(models,"scene")))
+def embed(rows,root,net):
+    from .vision import scene_vector
     out={}
     for r in rows:
         try:
@@ -220,11 +236,15 @@ class Recovery:
     def __init__(self,root,models,cache=None,window=None):
         self.root,self.models,self.window=root,models,window
         self.vectors={k:v for k,v in np.load(cache).items()} if cache and cache.is_file() else {}
-        self.report=None
+        self.report=self.net=None
 
     def lookup(self,rows):
         missing=[r for r in rows if r["sha256"] not in self.vectors]
-        self.vectors.update(embed(missing,self.root,self.models))
+        if missing:
+            if self.net is None:
+                from .vision import session,weights
+                self.net=session(str(weights(self.models,"scene")))
+            self.vectors.update(embed(missing,self.root,self.net))
         return self.vectors
 
     def __call__(self,rows):
@@ -232,7 +252,7 @@ class Recovery:
         if self.report:
             counts=Counter(r["clock"] for r in self.report["frames"].values())
             print("Clock",sum(counts.values()),"frames placed from",self.report["references"],"timed photographs",
-                  dict(counts),flush=True)
+                  dict(counts),"after comparing",self.report["compared"],flush=True)
 
     def save(self,folder):
         if self.report:

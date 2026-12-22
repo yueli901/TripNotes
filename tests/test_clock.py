@@ -87,6 +87,25 @@ class ClockTest(unittest.TestCase):
             raise AssertionError("no vectors needed")
         self.assertIsNone(recover(rows, refuse))
 
+    def test_a_stretch_too_short_for_an_offset_compares_nothing(self):
+        def camera(frames):
+            rows, vectors, truth = trip(lambda t: (t - timedelta(days=9650)).isoformat())
+            return [r for r in rows if r["roll"] == "phone" or int(r["name"][5:9]) < frames], vectors
+
+        def refuse(rs):
+            raise AssertionError("no vectors needed")
+        rows, vectors = camera(7)
+        report = recover(rows, refuse)
+        self.assertEqual((report["groups"][0]["offsets"], report["compared"], report["references"]),
+                         ([dict(frames=7, matches=None, seconds=None, iqr=None)], 0, 12))
+        self.assertEqual({(r["time"], r["clock"]) for r in rows if r["roll"] == "cam"}, {(None, "outlier")})
+        rows, vectors = camera(8)
+        asked = []
+        report = recover(rows, lambda rs: asked.extend(r["sha256"] for r in rs) or {r["sha256"]: vectors[r["sha256"]] for r in rs})
+        self.assertEqual((report["groups"][0]["offsets"][0]["matches"], sorted(asked)),
+                         (8, sorted([f"c{k}" for k in range(8)] + [f"p{k}" for k in range(12)])))
+        self.assertEqual({r["clock"] for r in rows if r["roll"] == "cam"}, {"offset"})
+
     def test_folder_dates_bound_the_frames(self):
         lo, hi = limits("100MEDIA_20250602_20250604")
         self.assertEqual((lo, hi), (seconds("2025-06-02T00:00:00"), seconds("2025-06-05T03:00:00")))
