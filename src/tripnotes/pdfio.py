@@ -59,6 +59,38 @@ def intersects(a, b, tolerance=0.5):
     return min(a[2], b[2]) - max(a[0], b[0]) > tolerance and min(a[3], b[3]) - max(a[1], b[1]) > tolerance
 
 
+def stamp(path, tag, notes):
+    """Print a band across the top of every page: the tag, and under it the notes of that page.
+
+    notes maps a page, counted from 0, to its lines. Letters outside Latin-1 are replaced, so the
+    band needs no embedded font.
+    """
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen.canvas import Canvas
+
+    writer = PdfWriter(clone_from=str(path))
+    for index, page in enumerate(writer.pages):
+        width, height = float(page.mediabox.width), float(page.mediabox.height)
+        lines = [tag] + notes.get(index, [])
+        band = 9 + 11 * len(lines)
+        buf = io.BytesIO()
+        c = Canvas(buf, pagesize=(width, height))
+        c.setFillColor(Color(.62, .12, .1, alpha=.94))
+        c.rect(0, height - band, width, band, stroke=0, fill=1)
+        c.setFillColor(Color(1, 1, 1))
+        c.setFont("Helvetica", 8)
+        for k, line in enumerate(lines):
+            c.drawString(14, height - 13 - 11 * k, line.encode("latin-1", "replace").decode("latin-1"))
+        c.save()
+        buf.seek(0)
+        page.merge_page(PdfReader(buf).pages[0])
+    marked = path.with_name(path.name + ".marked")
+    with open(marked, "wb") as out:
+        writer.write(out)
+    marked.replace(path)
+
+
 def impose(src, dest, pages, width, height, dpi=175, threshold=200, quality=88):
     """Pair single pages into reader spreads, back and front cover first. Photos placed small enough
     to exceed `threshold` dpi are downsampled to `dpi`, and every photo is re-encoded at `quality`

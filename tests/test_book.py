@@ -120,6 +120,32 @@ class Book(unittest.TestCase):
         del old["pixels"]
         self.assertEqual(representative({1,2},{1:old,2:dict(old,quality=2.4)}),2)
 
+    def test_a_proof_that_failed_is_marked_page_by_page(self):
+        from reportlab.pdfgen.canvas import Canvas
+        from tripnotes import pdfio
+        from tripnotes.proofs import mark
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            for name,count,width in (("album.pdf",6,200),("spreads.pdf",3,400)):
+                sheet=Canvas(str(out/name),pagesize=(width,300))
+                for n in range(count):
+                    sheet.drawString(20,40,f"sheet {n+1}")
+                    sheet.showPage()
+                sheet.save()
+            errors=["text bounds 3","image count 6","no recording time for 录音.m4a"]
+            mark(out,dict(errors=errors,pages=6,failed_pages={3:errors[:1],6:errors[1:2]}))
+            def read(name):
+                pdf=pdfio.open_pdf(out/name)
+                try:
+                    return [" ".join(pdfio.text(pdf[i]).split()) for i in range(len(pdf))]
+                finally:
+                    pdf.close()
+            tag="Draft. The checks did not pass."
+            listed=tag+" text bounds 3 image count 6 no recording time for ??.m4a"
+            self.assertEqual(read("album.pdf"),["sheet 1 "+listed,"sheet 2 "+tag,"sheet 3 "+tag+" text bounds 3",
+                                                "sheet 4 "+tag,"sheet 5 "+tag,"sheet 6 "+tag+" image count 6"])
+            self.assertEqual(read("spreads.pdf"),["sheet 1 "+listed,"sheet 2 "+tag+" text bounds 3","sheet 3 "+tag])
+
     def test_cover_considers_other_scenes(self):
         photos={i:dict(number=i,scene=i) for i in range(1,4)}
         with tempfile.TemporaryDirectory() as tmp:

@@ -84,7 +84,9 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
         if len(book) != len(pages):
             errors.append("page count")
         boxes = []
+        failed = {}
         for i, p in enumerate(pages[:len(book)]):
+            known = len(errors)
             pdf = book[i]
             width, height = pdf.get_size()
             page_rect = (0, 0, width, height)
@@ -151,6 +153,8 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
             if i%20 == 19 or i+1 == len(book):
                 montage.save(folder/f"spread-{1+i//20:02d}.jpg", quality=89)
             pdf.close()
+            if errors[known:]:
+                failed[i+1] = errors[known:]
     finally:
         book.close()
     return dict(pages=len(pages), images=sum(placed.values()), image_frames=image_count, excerpts=quote_count,
@@ -160,7 +164,7 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
                 segments=sum(len(t["rows"]) for t in tracks),
                 duplicates=sum("duplicate" in r for r in photos), omitted=sum("omitted" in r for r in photos),
                 repeated_files=sum(len(r.get("sources", [r]))-1 for r in photos)+sum(len(t.get("copies", [])) for t in tracks),
-                characters=sum(len(q["text"]) for p in pages for q in p["quotes"]), errors=errors)
+                characters=sum(len(q["text"]) for p in pages for q in p["quotes"]), errors=errors, failed_pages=failed)
 
 
 def check_spreads(out,pages,report):
@@ -176,6 +180,7 @@ def check_spreads(out,pages,report):
             errors.append("spread count")
         diffs=[]
         for i in range(len(spreads)):
+            known=len(errors)
             page=spreads[i]
             full,height=page.get_size()
             width=full/2
@@ -199,6 +204,9 @@ def check_spreads(out,pages,report):
                 if "".join(q["text"].split()) not in content:
                     errors.append("missing paired excerpt "+str(i+1))
             page.close()
+            if errors[known:]:
+                for index in ([len(book)-1,0] if i==0 else [i*2-1,i*2]):
+                    report["failed_pages"].setdefault(index+1,[]).extend(errors[known:])
         report["spreads"]=len(spreads)
         report["max_spread_delta"]=max(diffs)
     finally:

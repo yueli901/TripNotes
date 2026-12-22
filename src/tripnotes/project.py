@@ -79,6 +79,11 @@ def tied(path):
     return json.loads(path.read_text(encoding="utf8")).get("sources")
 
 
+def failures(proof):
+    path=proof/"review.private.json"
+    return json.loads(path.read_text(encoding="utf8"))["errors"] if path.is_file() else []
+
+
 def adopt(story,edition):
     updated=story.with_name(".story-"+uuid4().hex[:10]+".private.json")
     shutil.copyfile(edition,updated)
@@ -93,12 +98,13 @@ def run(root,cmd,selection=None):
         raise ValueError("Invalid project identifier")
     work=root/"work"
     book=root/"book"
+    kept=root/"draft"
     if selection and (cmd not in ("make","render","reflow") or work in selection.resolve().parents):
         raise ValueError("Use an external story file with make, render or reflow")
     settings=info["settings"]
     if not settings.get("photos") or settings.get("stills"):
         raise ValueError("Use original photographs for project builds")
-    if book.is_symlink() or (book.exists() and not (book/"review.private.json").is_file()):
+    if any(d.is_symlink() or (d.exists() and not (d/"review.private.json").is_file()) for d in (book,kept)):
         raise ValueError("Unexpected output directory")
     for key in PATHS:
         if settings.get(key):
@@ -141,6 +147,11 @@ def run(root,cmd,selection=None):
             # to name the same photograph in the project's story, also when the proof did not pass.
             if edition.is_file() and (passed if selection else tied(edition)!=tied(story)):
                 adopt(story,edition)
+            if (passed or failures(draft)) and kept.exists():
+                shutil.rmtree(kept)
+            if failures(draft):
+                draft.rename(kept)
+                print("Draft with its failed checks marked",kept/"spreads.pdf",flush=True)
         previous=root/("book-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
         if book.exists():
             book.rename(previous)

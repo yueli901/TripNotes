@@ -95,6 +95,25 @@ document.getElementById("save").onclick=()=>{
 </script></html>"""
 
 
+def mark(book,review):
+    """Stamp both PDFs of a proof that did not pass: every page says so, the first lists the failures,
+    and each failure stands on the page it concerns."""
+    from . import pdfio
+    errors=review["errors"]
+    notes={0:errors[:24]+([f"and {len(errors)-24} more"] if len(errors)>24 else [])}
+    for n,found in review.get("failed_pages",{}).items():
+        if int(n)>1:
+            notes[int(n)-1]=found
+    tag="Draft. The checks did not pass."
+    pdfio.stamp(book/"album.pdf",tag,notes)
+    # The first spread holds the back and the front cover, and every other one the two pages that face each other.
+    sheets={0:notes[0]}
+    for index,found in notes.items():
+        if 0<index<review["pages"]-1:
+            sheets.setdefault((index+1)//2,[]).extend(found)
+    pdfio.stamp(book/"spreads.pdf",tag,sheets)
+
+
 def publish(work,book):
     path=book/"review.private.json"
     review=json.loads(path.read_text(encoding="utf8"))

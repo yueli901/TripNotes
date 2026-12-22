@@ -12,7 +12,7 @@ import wave
 
 from PIL import Image
 
-from tripnotes import project
+from tripnotes import pdfio, project
 from tripnotes.book import main
 from tripnotes.passages import load_tracks
 from tripnotes.record import carry, merge, pieces, turns
@@ -230,14 +230,23 @@ class Record(unittest.TestCase):
                 self.assertNotIn("cover", story())
                 self.assertEqual([(e["choice"], e["photograph"]) for e in story()["lost"]], [("cover", 6)])
                 self.assertEqual((story()["omit"], story()["feature"], len(story()["sources"]["photos"])), ({"3": "blurred"}, [5], 5))
-                failed = [json.loads(p.read_text()) for p in root.glob(".proof-*/review.private.json")]
-                self.assertEqual([r["lost_choices"] for r in failed], [story()["lost"]])
+                self.assertEqual(json.loads((root / "draft/review.private.json").read_text())["lost_choices"], story()["lost"])
+                for name in ("album.pdf", "spreads.pdf"):
+                    pdf = pdfio.open_pdf(root / "draft" / name)
+                    try:
+                        marks = [pdfio.text(pdf[i]) for i in range(len(pdf))]
+                    finally:
+                        pdf.close()
+                    self.assertTrue(all("Draft. The checks did not pass." in page for page in marks))
+                    self.assertEqual(["choices without their photograph" in page for page in marks], [True] + [False] * (len(marks) - 1))
+                self.assertEqual(list(root.glob(".proof-*")), [])
                 # The proof passes again once a person has taken the lost choice off the list.
                 settled = story()
                 del settled["lost"]
                 (root / "story.private.json").write_text(json.dumps(settled))
                 project.run(root, "make")
                 self.assertEqual((len(book()["photos"]), story()["omit"]), (5, {"3": "blurred"}))
+                self.assertFalse((root / "draft").exists())
 
 
 if __name__ == "__main__":

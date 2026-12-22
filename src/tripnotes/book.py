@@ -176,9 +176,10 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
     write(out/"review.private.json",report)
     print(report,flush=True)
+    from .proofs import mark,publish
     if report["errors"]:
+        mark(out,report)
         raise ValueError("Proof did not pass preflight: "+", ".join(report["errors"][:6]))
-    from .proofs import publish
     publish(work,out)
 
 
