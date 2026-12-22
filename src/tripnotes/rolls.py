@@ -1,13 +1,14 @@
 """Build a single chronological, content-addressed index from named camera rolls."""
 from collections import defaultdict
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image
 
 from .clock import PLACED
+from .days import day, inside, opening
 from .voice import digest
 
 
@@ -50,7 +51,7 @@ def inventory(root,rolls,zone=None,window=None,recovery=None):
         if not batch:
             raise ValueError("Empty roll "+roll)
         for r in batch:
-            if window and r["time"] and not start<=r["time"][:10]<=end:
+            if window and r["time"] and not inside(datetime.fromisoformat(r["time"]),window):
                 r.update(time=None,clock="outlier")
         batches.append((roll,batch))
     if recovery:
@@ -105,8 +106,8 @@ def extend(source,rows):
             previous=rows[move(oldstart-1)-1].get("time")
             if current and previous:
                 a,b=map(datetime.fromisoformat,(previous,current))
-                if (b-timedelta(hours=4)).date()>(a-timedelta(hours=4)).date():
-                    cutoff=(b-timedelta(hours=4)).date().isoformat()+"T04:00:00"
+                if day(b)>day(a):
+                    cutoff=opening(day(b)).isoformat()
                     start=next((r["number"] for r in rows if r["time"] and r["time"]>=cutoff),start)
                 elif b-a>timedelta(minutes=25):
                     gap=timedelta(minutes=25)
@@ -118,9 +119,9 @@ def extend(source,rows):
                                 gap,start=t-last_known,r["number"]
                             last_known=t
         else:
-            day=ch["day"]
+            cutoff=opening(date.fromisoformat(ch["day"])).isoformat()
             start=next((r["number"] for r in rows if r["number"]>last and r["time"] and
-                        r["time"]>=day+"T04:00:00"),len(rows)+1)
+                        r["time"]>=cutoff),len(rows)+1)
             if starts and start<=starts[-1]:
                 if start<=len(rows):
                     raise ValueError("Two voice chapters need a distinct time anchor")

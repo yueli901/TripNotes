@@ -153,11 +153,38 @@ class Book(unittest.TestCase):
     def test_window_ignores_earlier_and_later_audio_preserving_ids(self):
         from tripnotes.passages import trip_tracks
         from tripnotes.sequence import dates
-        tracks=[dict(id=i,rows=[{}],start=datetime(2024,6,i)) for i in (1,2,3)]
+        tracks=[dict(id=i,rows=[{}],start=datetime(2024,6,i,12)) for i in (1,2,3)]
         result=trip_tracks(tracks,["2024-06-02"]*2)
         self.assertEqual(dates([],result),["2024-06-02"])
         self.assertEqual([t["id"] for t in result if t["rows"]],[2])
         self.assertTrue(tracks[0]["rows"])
+
+    def test_one_rule_for_the_start_of_a_day(self):
+        from tripnotes.days import day,inside
+        from tripnotes.passages import trip_tracks
+        from tripnotes.sequence import dates,day as book_day
+        self.assertEqual(day(datetime(2026,6,4,2,59)).isoformat(),"2026-06-03")
+        self.assertEqual(day(datetime(2026,6,4,3)).isoformat(),"2026-06-04")
+        window=["2026-06-02","2026-06-03"]
+        self.assertEqual([inside(t,window) for t in (datetime(2026,6,1,23,59),datetime(2026,6,2,0,30),
+                                                    datetime(2026,6,4,2,30),datetime(2026,6,4,3))],[False,True,True,False])
+        # A recap spoken after midnight belongs to the evening it follows, also after the last day of the trip.
+        late=[dict(id=1,rows=[{}],start=datetime(2026,6,4,0,29))]
+        self.assertEqual(dates([],trip_tracks(late,window)),["2026-06-03"])
+        rows=[dict(time=t,number=i+1,sha256=k) for i,(t,k) in enumerate(
+            [("2026-06-03T22:00:00","a"),("2026-06-04T03:30:00","added"),("2026-06-04T09:00:00","b")])]
+        source=dict(sources=dict(photos=["a","b"],audio=[]),chapters=[{"from":1},{"from":2}])
+        self.assertEqual([c["from"] for c in extend(source,rows)["chapters"]],[1,2])
+        self.assertEqual(book_day(rows[1]),"2026-06-04")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/"camera"
+            folder.mkdir()
+            for name,stamp in (("a.jpg","2026:06:03 23:50:00"),("b.jpg","2026:06:04 01:10:00"),("c.jpg","2026:06:04 09:00:00")):
+                tags=Image.Exif()
+                tags[36867]=stamp
+                Image.new("RGB",(64,48),(90,20,20)).save(folder/name,exif=tags)
+            found=inventory(Path(tmp),["camera"],window=["2026-06-03","2026-06-03"])
+            self.assertEqual([r["clock"] for r in found],["original","original","outlier"])
 
     def test_screenshot_backup_and_undated_camera(self):
         from tripnotes.curate import reserve

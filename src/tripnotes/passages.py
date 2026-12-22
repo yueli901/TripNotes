@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from opencc import OpenCC
 from .clock import ESTIMATED
+from .days import day, inside
 from .voice import digest, sources, audio_clock
 from zoneinfo import ZoneInfo
 import struct
@@ -141,7 +142,7 @@ def trip_tracks(tracks,window):
     if lo>hi:
         raise ValueError("Invalid trip window")
     # Preserve track IDs for saved excerpt ranges and alignment keys.
-    return [dict(t,rows=[],excluded=True) if t["start"] and not lo<=t["start"].date()<=hi else t
+    return [dict(t,rows=[],excluded=True) if t["start"] and not inside(t["start"],window) else t
             for t in tracks]
 
 
@@ -232,7 +233,7 @@ def assign(pages, tracks, minutes, reserved=()):
         if page["kind"] != "voices":
             continue
         pool = [(i, it) for i, it in enumerate(items) if i not in used and it["cues"]
-                and it["time"].date().isoformat() == page["day"] and it["text"] not in printed]
+                and day(it["time"]).isoformat() == page["day"] and it["text"] not in printed]
         for _ in range(4):
             seen = {q["track"] for q in page["quotes"]}
             eligible = [(it["score"]+3*(it["track"] not in seen), i, it) for i, it in pool

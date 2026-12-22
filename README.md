@@ -134,11 +134,11 @@ tripnotes build --photos trip --audio recordings --cache transcripts \
 
 Each successful build moves the previous edition into a timestamped folder. A failed build never replaces a good one.
 
-**Story file.** Every choice is keyed by photograph number, so a person's edits survive any rebuild.
+**Story file.** Every choice is keyed by photograph number. The file also records the SHA-256 of every source in order, and a build with other sources stops with an error. With `--roll`, `--extend` moves the choices to the new numbers by content.
 
 | Key | Meaning |
 | --- | --- |
-| `window` | First and last day of the trip, inclusive |
+| `window` | First and last day of the trip, inclusive. A day runs to 03:00 the next morning |
 | `days` | Per date: `title`, `latin` subtitle, `city` group and `theme` |
 | `chapters` | Chapter starts by photograph number, with titles and hand-picked quotes such as `{"range": "1.4-8", "with": 3}` |
 | `cover` | Cover photograph |

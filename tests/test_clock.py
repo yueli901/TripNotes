@@ -75,10 +75,10 @@ class ClockTest(unittest.TestCase):
 
     def test_folder_dates_bound_the_frames(self):
         lo, hi = limits("100MEDIA_20250602_20250604")
-        self.assertEqual((lo, hi), (seconds("2025-06-02T00:00:00"), seconds("2025-06-05T04:00:00")))
+        self.assertEqual((lo, hi), (seconds("2025-06-02T00:00:00"), seconds("2025-06-05T03:00:00")))
         self.assertEqual(limits("DCIM"), (-np.inf, np.inf))
         self.assertEqual(limits("100MEDIA_20250602_20250604", ("2025-06-03", "2025-06-03")),
-                         (seconds("2025-06-03T00:00:00"), seconds("2025-06-04T04:00:00")))
+                         (seconds("2025-06-03T00:00:00"), seconds("2025-06-04T03:00:00")))
 
     def test_inventory_orders_by_recovered_time(self):
         with tempfile.TemporaryDirectory() as tmp:

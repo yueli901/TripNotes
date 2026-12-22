@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 import numpy as np
 from PIL import Image, ImageOps
 
+from .days import START
+
 EPOCH=datetime(2000,1,1)
 TWIN=.97
 FIRM=.6
@@ -44,10 +46,10 @@ def limits(roll,window=None):
             pass
     lo,hi=-np.inf,np.inf
     if days:
-        lo,hi=seconds(min(days).isoformat()),seconds((max(days)+timedelta(days=1,hours=4)).isoformat())
+        lo,hi=seconds(min(days).isoformat()),seconds((max(days)+timedelta(days=1)+START).isoformat())
     if window:
         lo=max(lo,seconds(window[0]+"T00:00:00"))
-        hi=min(hi,seconds((datetime.fromisoformat(window[1])+timedelta(days=1,hours=4)).isoformat()))
+        hi=min(hi,seconds((datetime.fromisoformat(window[1])+timedelta(days=1)+START).isoformat()))
     return lo,hi
 
 

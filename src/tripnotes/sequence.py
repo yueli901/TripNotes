@@ -8,6 +8,7 @@ from PIL import Image, ImageStat
 import numpy as np
 
 from .clock import ESTIMATED
+from .days import HOUR, START, day as book_day
 from .editor import excerpt
 from .passages import assign, letters
 
@@ -49,7 +50,7 @@ def when(r):
 
 def day(r):
     t = when(r)
-    return (t - timedelta(hours=3)).date().isoformat() if t else r["day"]
+    return book_day(t).isoformat() if t else r["day"]
 
 
 def between(a,b):
@@ -91,7 +92,7 @@ def partition(roll):
 
 def dates(rows, tracks):
     return sorted({day(r) for r in rows if day(r)!="undated"} |
-                  {t["start"].date().isoformat() for t in tracks if t["start"] and t["rows"]})
+                  {book_day(t["start"]).isoformat() for t in tracks if t["start"] and t["rows"]})
 
 
 def chapters(rows, tracks, story):
@@ -141,7 +142,7 @@ def recall_hours(text):
     periods=[(r"早餐|早上|早饭|清晨",4,12),(r"午餐|午饭|中午",11,16),
              (r"下午茶|下午",12,19),(r"晚餐|晚饭|晚上|夜景|天黑",17,27)]
     intervals=[(a,b) for pattern,a,b in periods if re.search(pattern,text)]
-    return range(max(a for a,b in intervals),min(b for a,b in intervals)) if intervals else range(3,27)
+    return range(max(a for a,b in intervals),min(b for a,b in intervals)) if intervals else range(HOUR,HOUR+24)
 
 
 def recollect(pages,tracks,reserved=()):
@@ -170,7 +171,7 @@ def recollect(pages,tracks,reserved=()):
             continue
         hours=recall_hours(q["text"])
         # After-midnight diaries often describe the preceding daytime outing.
-        d=q["time"]-timedelta(days=1) if "昨天" in q["text"] else q["time"]-timedelta(hours=3)
+        d=q["time"]-timedelta(days=1) if "昨天" in q["text"] else q["time"]-START
         candidates=[]
         for page in available:
             if page["quotes"]:
@@ -180,7 +181,7 @@ def recollect(pages,tracks,reserved=()):
                     continue
                 seconds=(q["time"]-when(r)).total_seconds()
                 kind=next(iter(r.get("topics",{})),None)
-                if ((when(r).hour-3)%24+3 not in hours):
+                if ((when(r).hour-HOUR)%24+HOUR not in hours):
                     continue
                 # A memo may also be spoken on arrival, up to an hour before the matching photo.
                 if (kind in actionable and (day(r),kind) not in seen and r["topics"][kind]>=.235
