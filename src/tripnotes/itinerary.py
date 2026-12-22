@@ -38,6 +38,27 @@ def taken(stop):
     return len(stop["located"]) + len(stop["timed"])
 
 
+def areas(marks):
+    """The name of each mark on the diagram of the whole trip.
+
+    One mark can hold a whole city there. A mark with several places takes the city a person gave to
+    more than half of its days. A city names one mark only, the one where most of its days stopped.
+    Every other mark takes the name of its busiest stop.
+    """
+    def names(mark):
+        return {s["name"] for s in mark["stops"] if s["name"]}
+
+    def days(mark, city=None):
+        return len({s["day"] for s in mark["stops"] if city in (None, s.get("city"))})
+
+    out = [max((s for s in m["stops"] if s["name"]), key=taken, default=dict(name=""))["name"] for m in marks]
+    for city in sorted({s.get("city") for m in marks for s in m["stops"]} - {"", None}):
+        found = [k for k, m in enumerate(marks) if len(names(m)) > 1 and days(m, city) * 2 > days(m)]
+        if found:
+            out[max(found, key=lambda k: (days(marks[k], city), len(names(marks[k]))))] = city
+    return out
+
+
 def project(points):
     """Positions in metres east and south of their middle, on a flat sheet."""
     lat = sum(p[0] for p in points) / len(points)
@@ -106,6 +127,8 @@ def insert(pages, halts, story):
         for k, s in enumerate(stops, 1):
             s["order"] = k
     events = {d: v.get("events", []) for d, v in story.get("days", {}).items()}
+    for s in halts:
+        s["city"] = story.get("days", {}).get(s["day"], {}).get("city") or ""
     out, opened = [], {}
     for p in pages:
         d = chapters.get(p.get("chapter"))
@@ -139,7 +162,7 @@ def insert(pages, halts, story):
                          elsewhere=sum(bool(s["chapter"]) for s in halts) - len(whole))]
     if halts and out:
         # The body face is cut down to the characters in use, so every page learns these through the first.
-        text = "".join(s["name"] for s in halts) + "".join(e for v in events.values() for e in v)
+        text = "".join(s["name"] + s["city"] for s in halts) + "".join(e for v in events.values() for e in v)
         out[0]["glyphs"] = out[0].get("glyphs", "") + text + NOTE + ELSEWHERE + BEYOND + MORE + LATER + PLACES + EVENTS + WORDS
     return out, opened
 
@@ -322,14 +345,14 @@ def draw_route(self, p, i):
 
 
 def draw_overview(self, p, i):
-    """The whole trip on one page: each mark says which days stopped there, and its busiest stop."""
+    """The whole trip on one page: each mark says which days stopped there, and where that is."""
     t, numeral, script = sheet(self, p, i, "全 程", self.city)
+    marks = plan(p["stops"])[0]
+    name = {id(m["stops"][0]): n for m, n in zip(marks, areas(marks))}
 
     def label(mark):
         days = sorted({s["chapter"] for s in mark["stops"]})
-        named = [s for s in mark["stops"] if s["name"]]
-        name = max(named, key=taken)["name"] if named else ""
-        return [(runs(days, lambda n: figure(self, n)) + "  " + name).strip()], runs(days)
+        return [(runs(days, lambda n: figure(self, n)) + "  " + name[id(mark["stops"][0])]).strip()], runs(days)
 
     chart(self, p["stops"], label, t, numeral, script)
     note = NOTE + (BEYOND.format(p["elsewhere"]) if p["elsewhere"] else "")

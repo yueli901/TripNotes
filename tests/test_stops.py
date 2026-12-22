@@ -11,11 +11,12 @@ from unittest.mock import patch
 from PIL import Image
 from tripnotes import pdfio
 from tripnotes.book import main
-from tripnotes.itinerary import drawable, insert, plan, runs
+from tripnotes.itinerary import areas, drawable, insert, plan, runs
 from tripnotes.places import load, name, propose
 from tripnotes.stops import attach, find, merge, regions, visited
 
 QUAY, CAPE, TOWN, HALT, AWAY = [38.7, -9.15], [38.78, -9.5], [41.14, -8.61], [39.6, -9.0], [47.0, 2.0]
+PIER = [38.704, -9.146]
 
 
 def photo(number, time, gps=None, clock="original"):
@@ -142,9 +143,11 @@ class Opening(unittest.TestCase):
         def book(*body):
             return [dict(kind="cover", photos=[], quotes=[]), *body, dict(kind="back", photos=[], quotes=[])]
         pages = book(page(photos[:4], 1, "海边"), page(photos[4:], 2, ""))
-        out, opened = insert(pages, stops, dict(days={"2026-06-04": dict(events=["赶路"])}))
+        out, opened = insert(pages, stops, dict(days={"2026-06-04": dict(events=["赶路"], city="Norte")}))
         self.assertEqual([p["kind"] for p in out],
                          ["cover", "itinerary", "overview", "day", "route", "photos", "photos", "back"])
+        self.assertEqual([s["city"] for s in out[2]["stops"]], ["", "", "Norte", "Norte"])
+        self.assertIn("Norte", out[0]["glyphs"])
         self.assertEqual(opened, {"2026-06-03": 3})
         self.assertEqual([(r["chapter"], r["day"], r["title"], r["names"], r["events"]) for r in out[1]["rows"]],
                          [(1, "2026-06-03", "海边", ["老码头", "Cabo Claro"], []),
@@ -159,20 +162,37 @@ class Opening(unittest.TestCase):
         self.assertEqual([p["kind"] for p in insert(book(page(day, 1, "海边")), alone, {})[0]],
                          ["cover", "day", "route", "photos", "back"])
 
+    def test_a_city_names_the_one_mark_where_most_of_its_days_stopped(self):
+        def mark(*stops):
+            return dict(stops=[dict(name=label, day=day, city=city, located=[0] * frames, timed=[])
+                               for label, day, city, frames in stops])
+        town = mark(("老码头", 1, "南岸", 2), ("Mercado Novo", 2, "南岸", 5), ("老码头", 3, "北城", 2))
+        coast = mark(("Cabo Claro", 2, "南岸", 9), ("Farol Velho", 2, "南岸", 2))
+        north = mark(("Vila Alta", 3, "北城", 4), ("Ponte Alta", 4, "北城", 2))
+        self.assertEqual(areas([town, coast, north]), ["南岸", "Cabo Claro", "北城"])
+        self.assertEqual(areas([coast, town]), ["Cabo Claro", "南岸"])
+        self.assertEqual(areas([mark(("老码头", 1, "南岸", 2), ("老码头", 2, "南岸", 5))]), ["老码头"])
+        self.assertEqual(areas([mark(("老码头", 1, "南岸", 2), ("Cabo Claro", 2, "北城", 5))]), ["Cabo Claro"])
+        self.assertEqual(areas([mark(("老码头", 1, "", 2), ("Cabo Claro", 2, None, 5))]), ["Cabo Claro"])
+        self.assertEqual(areas([mark(("", 1, "南岸", 2), ("Cabo Claro", 2, "南岸", 5)), mark(("", 1, "", 2))]),
+                         ["Cabo Claro", ""])
+
     def test_a_build_prints_the_day_page_the_route_and_the_stop_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             roll = base / "photos"
             roll.mkdir()
-            shots = [(9, 10, QUAY)] * 6 + [(9, 13, CAPE)] * 6 + [(10, 9, QUAY)] * 3 + [(10, 16, TOWN)] * 3
+            shots = [(9, 10, QUAY)] * 6 + [(9, 13, CAPE)] * 6 + [(10, 9, QUAY)] * 3 + [(10, 11, PIER)] * 3
+            shots += [(10, 16, TOWN)] * 3
             for n, (date, hour, (lat, lon)) in enumerate(shots):
                 tags = Image.Exif()
                 tags[36867] = f"2025:02:{date:02d} {hour:02d}:{n % 6 * 4:02d}:00"
                 if n % 3 == 0:
                     tags[34853] = {1: "N", 2: (int(lat), (lat % 1) * 60, 0.0), 3: "W", 4: (int(-lon), (-lon % 1) * 60, 0.0)}
                 Image.new("RGB", (640, 480), (n * 13, 22 + n * 9, 85)).save(roll / f"photo{n:02d}.jpg", exif=tags)
-            story = dict(days={"2025-02-09": dict(title="海边", latin="Costa", events=["看海", "吃鱼"])},
-                         places=[["老码头", *QUAY], ["Cabo Claro", *CAPE]])
+            story = dict(days={"2025-02-09": dict(title="海边", latin="Costa", city="南岸", events=["看海", "吃鱼"]),
+                               "2025-02-10": dict(city="南岸")},
+                         places=[["老码头", *QUAY], ["Cabo Claro", *CAPE], ["Mercado Novo", *PIER]])
             (base / "story.json").write_text(json.dumps(story), encoding="utf8")
             args = ["book.py", "--lite", "--photos", str(roll), "--story", str(base / "story.json"),
                     "--out", str(base / "out"), "--title", "海边", "--city", "Costa"]
@@ -181,9 +201,9 @@ class Opening(unittest.TestCase):
                 main()
                 report = json.loads((base / "out" / "review.private.json").read_text())
                 self.assertEqual(report["errors"], [])
-                self.assertEqual(report["stops"], dict(stops=4, days_opened=1, trip_opened=True,
-                                                       names=dict(person=3, proposed=0, unnamed=1),
-                                                       photos_by_position=6, photos_by_time=12))
+                self.assertEqual(report["stops"], dict(stops=5, days_opened=2, trip_opened=True,
+                                                       names=dict(person=4, proposed=0, unnamed=1),
+                                                       photos_by_position=7, photos_by_time=14))
                 pdf = pdfio.open_pdf(base / "out" / "album.pdf")
                 try:
                     printed = ["".join(pdfio.text(pdf[i]).split()) for i in range(len(pdf))]
@@ -191,7 +211,7 @@ class Opening(unittest.TestCase):
                     pdf.close()
                 for phrase in ("行程", "I09.02", "海边Costa", "老码头·CaboClaro", "II10.02"):
                     self.assertIn(phrase, printed[1])
-                for phrase in ("全程", "I–II老码头", "ICaboClaro", "km"):
+                for phrase in ("全程", "I–II南岸", "ICaboClaro", "km"):
                     self.assertIn(phrase, printed[2])
                 for phrase in ("看海·吃鱼", "老码头", "CaboClaro", "10:00–10:12"):
                     self.assertIn(phrase, printed[3])
@@ -202,7 +222,7 @@ class Opening(unittest.TestCase):
                 with patch.object(sys, "argv", args + ["--disable", "route"]):
                     main()
                 plain = json.loads((base / "plain" / "review.private.json").read_text())
-                self.assertEqual((plain["errors"], plain["pages"]), ([], report["pages"] - 4))
+                self.assertEqual((plain["errors"], plain["pages"]), ([], report["pages"] - 6))
 
 
 if __name__ == "__main__":
