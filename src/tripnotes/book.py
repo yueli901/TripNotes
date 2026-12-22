@@ -102,7 +102,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     if "route" not in getattr(args,"disable",[]):
         pages,opened=open_days(pages,halts,story)
     from .diary import insert
-    pages,journal=insert(pages,tracks,story,args.punctuation,opened)
+    pages,journal=insert(pages,tracks,story,args.punctuation,opened,"recap" not in getattr(args,"disable",[]))
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
     board(photos,folder,out,story)
@@ -211,8 +211,9 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route"],default=[],
-                        help="switch off one photo adjustment, clock recovery, or the trip, day and route pages; repeatable")
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap"],default=[],
+                        help="switch off one photo adjustment, clock recovery, the trip, day and route pages, "
+                             "or the move of a recap recording to the day it tells; repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
     parser.add_argument("--title",required=True,help="book title, set under the place name")
     parser.add_argument("--country",default="",help="small line at the top of the cover")

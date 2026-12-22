@@ -1,8 +1,8 @@
 """The diary: every recognised word of a day in the speakers' own wording, set in two columns.
 
 Nothing is summarised and nothing is left out. Only punctuation is added to the corrected transcript.
-A person may say which day a passage describes and in what order. Every other word goes to the day
-on which it was recorded.
+A person may say which day a passage describes and in what order. A recording that opens by naming
+an earlier day goes to that day. Every other word goes to the day on which it was recorded.
 """
 import re
 from datetime import date, datetime, timedelta
@@ -13,6 +13,7 @@ from . import press
 from .days import day as book_day
 from .passages import PUNCT, TO_SIMPLIFIED, letters, marks, place, punctuator, text_for, wide
 from .press import H, INK, PAPER, RUST, W, length
+from .recap import refer
 from .words import named
 
 NEAR = .051
@@ -91,7 +92,7 @@ def entry(track, picked, engine, by):
                 paragraphs=paragraphs(rows, engine))
 
 
-def compose(tracks, spec, engine=None):
+def compose(tracks, spec, engine=None, recap=True):
     """Days in order with their entries, and the faults found on the way."""
     by_name = {named(t["path"]): t for t in tracks}
     listed = spec.get("days", {})
@@ -117,13 +118,19 @@ def compose(tracks, spec, engine=None):
                 runs, run = runs + [run], []
             elif letters(r["text"]):
                 run.append((k, r))
+        first = next((k for k, r in enumerate(t["rows"]) if letters(r["text"]) and not r.get("skipped")), None)
         for run in runs + [run]:
             if run and not t["start"]:
                 errors.append("no recording time for " + t["path"].name)
             elif run:
-                rest.append(entry(t, run, engine, "rule"))
+                e = entry(t, run, engine, "rule")
+                # Only the words that open a recording can say which day all of it tells.
+                told = refer(text_for([r for _, r in run[:6]]), t["start"]) if recap and run[0][0] == first else None
+                if told:
+                    e.update(by="recap", told=told[0].isoformat(), refers=told[1])
+                rest.append(e)
     for e in sorted(rest, key=lambda e: e["recorded"]):
-        found.setdefault(book_day(e["recorded"]).isoformat(), []).append(e)
+        found.setdefault(e.get("told") or book_day(e["recorded"]).isoformat(), []).append(e)
     for old, new in spec.get("marks", []):
         hits = [(e, k) for d in found.values() for e in d for k, text in enumerate(e["paragraphs"]) if old in text]
         if len(hits) != 1 or hits[0][0]["paragraphs"][hits[0][1]].count(old) != 1 or letters(old) != letters(new):
@@ -270,7 +277,7 @@ def chapter_days(pages):
     return found
 
 
-def insert(pages, tracks, story, model=None, opened=()):
+def insert(pages, tracks, story, model=None, opened=(), recap=True):
     """Pages with each day's diary after the last page of that day, and what was placed.
 
     A day in opened has a day page that prints its events, so its diary leaves them out.
@@ -278,7 +285,7 @@ def insert(pages, tracks, story, model=None, opened=()):
     spec = story.get("diary")
     if spec is None:
         return pages, None
-    days, errors = compose(tracks, spec, punctuator(model))
+    days, errors = compose(tracks, spec, punctuator(model), recap)
     for d in days:
         d["events"] = [] if d["day"] in opened else story.get("days", {}).get(d["day"], {}).get("events", [])
     chapters = chapter_days(pages)
@@ -320,6 +327,7 @@ def insert(pages, tracks, story, model=None, opened=()):
     counts = dict(days=len(days), pages=sheets, entries=sum(len(d["entries"]) for d in days),
                   segments=sum(len(e["rows"]) for d in days for e in d["entries"]),
                   placed_by_person=sum(len(e["rows"]) for d in days for e in d["entries"] if e["by"] == "person"),
+                  placed_by_recap=sum(len(e["rows"]) for d in days for e in d["entries"] if e["by"] == "recap"),
                   characters=sum(len(letters(p)) for d in days for e in d["entries"] for p in e["paragraphs"]))
     return out, dict(days=days, counts=counts, errors=errors)
 
