@@ -1,5 +1,6 @@
 """Single-page and facing-page PDFs from the same ReportLab layouts."""
 import io
+from functools import lru_cache
 from hashlib import sha256
 from datetime import date
 from pathlib import Path
@@ -57,6 +58,17 @@ def fonts(content):
     body=TTFont(SERIF,buf)
     body.face.name+=b"-"+SERIF.encode()
     pdfmetrics.registerFont(body)
+
+
+@lru_cache(maxsize=1)
+def drawn():
+    """The characters the body type has a letter for."""
+    return frozenset(Font(FONTS/"NotoSerifSC.ttf",lazy=True).getBestCmap())
+
+
+def printable(text):
+    """The text without the characters the body type cannot set, such as emoji."""
+    return "".join(c for c in text if c.isspace() or ord(c) in drawn())
 
 
 def length(s,font,size):

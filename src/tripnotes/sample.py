@@ -59,7 +59,7 @@ def proof(root,out,ids,selection=None):
     with locked(root):
         current=root/"story.private.json"
         default=prepared if prepared.exists() and prepared.stat().st_mtime_ns>current.stat().st_mtime_ns else current
-        settings.update(story=selection or default,out=out,stills=root/"work/stills")
+        settings.update(story=selection or default,out=out,stills=root/"work/stills",trip=root/"trip")
         build(argparse.Namespace(**settings),work=out,cached=True,sample=ids)
 
 

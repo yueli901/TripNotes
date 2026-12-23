@@ -67,10 +67,10 @@ def outcome(row, printed):
     return "not chosen"
 
 
-def trace(photos, pages, stops, story, states, carriers, revision, last=None):
+def trace(photos, pages, stops, story, states, carriers, revision, last=None, shown=None):
     """The trace of one build. states holds, step by step, the fields each step left on each photograph,
     by its identifier. carriers are the devices' carriers as the record holds them. last is the trace of
-    the last edition, or None."""
+    the last edition, or None. shown holds the posts that show each photograph, by its identifier."""
     where = {}
     for i, page in enumerate(pages, 1):
         for r in page.get("photos", []):
@@ -90,6 +90,8 @@ def trace(photos, pages, stops, story, states, carriers, revision, last=None):
                      outcome=outcome(r, place["printed"]), place=place, story=said(story, r["number"]),
                      steps={name: kept for name, fields in FIELDS.items() if fields
                             for kept in [states[name].get(r["sha256"], {}) if name in states else {k: r[k] for k in fields if k in r}] if kept})
+        if (shown or {}).get(r["sha256"]):
+            entry["posts"] = shown[r["sha256"]]
         # Held against a trace read from its file, a value must have the form that the file gives it.
         entry = json.loads(json.dumps(entry, default=str))
         old = before.get(r["sha256"])
@@ -97,7 +99,7 @@ def trace(photos, pages, stops, story, states, carriers, revision, last=None):
             entry["changed"] = "new" if last else None
         else:
             changed = [k for k in PLACE if old["place"].get(k) != entry["place"].get(k)]
-            changed += [k for k in ("outcome", "story") if old[k] != entry[k]]
+            changed += [k for k in ("outcome", "story", "posts") if old.get(k) != entry.get(k)]
             changed += [f"steps.{s}" for s in sorted(set(old["steps"]) | set(entry["steps"])) if old["steps"].get(s) != entry["steps"].get(s)]
             entry["changed"] = changed
         entries.append(entry)

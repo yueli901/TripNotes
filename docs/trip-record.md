@@ -1,6 +1,6 @@
 # The trip record
 
-One trip is one record: plain JSON files in a fixed layout. Every build writes the record of its inputs into `record/` inside its own output: the edition or the draft of a project, or the output folder of a single build with `--out`. The record describes one build. A later build reads it only for the names of files that are gone, and writes its own. So nothing that a person or a device supplies is ever kept in the record. A phone app or a web page reads the record, and hands what it has to say to the engine as the inputs below.
+One trip is one record: plain JSON files in a fixed layout. Every build writes the record of its inputs into `record/` inside its own output: the edition or the draft of a project, or the output folder of a single build with `--out`. The record describes one build. A later build reads it only for the names of files that are gone, and writes its own. So nothing that a person or a device supplies is ever kept in the record. A phone app or a web page reads the record, and hands what it has to say to the engine as the inputs below. What the travellers write and the photographs they pick arrive as posts, kept in the project's `trip/posts/` as they arrived ([posts.md](posts.md)).
 
 This page describes layout 1. The number stands in `trip.private.json`, and it changes when a field changes its meaning. A [Chinese version](trip-record.zh-CN.md) is also available.
 
@@ -24,6 +24,9 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | Trace | `record/trace.private.json` | Inferred, with the decided keys that change it |
 | Words | The transcript cache, one file for each recording and recogniser | Inferred |
 | Choices and corrections | `story.private.json` | Decided |
+| Members | `members` in the story file | Decided |
+| Posts | `trip/posts/` of a project, one file a post | Observed. An author corrects or withdraws a post with a later post |
+| What became of each post | `record/posts.private.json` | Inferred |
 | Open conflicts | `lost` in the story file | Waits for a person |
 
 ## The rules of identity
@@ -38,7 +41,7 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 | Field | Meaning |
 | --- | --- |
 | `layout` | 1 |
-| `revision` | A fingerprint of what the build read: the photographs and recordings by identifier, the words of each recording, the story file in the present numbering and the settings. Two builds that read the same things have the same revision. The code and the models are not part of it |
+| `revision` | A fingerprint of what the build read: the photographs and recordings by identifier, the words of each recording, the story file in the present numbering, the settings, and the posts of the travellers without their time of arrival. Two builds that read the same things have the same revision. The code and the models are not part of it |
 | `window` | First and last day of the trip, or null |
 | `zone` | The time zone of the trip, or null |
 | `photographs`, `recordings` | How many distinct files the record holds |
@@ -50,7 +53,7 @@ One entry for each roll. A trip without rolls has one device named `photos`.
 | Field | Meaning |
 | --- | --- |
 | `id` | The name of the roll |
-| `carrier` | Who carried the device, as `carriers` in the story file says, else null. A list of spans, each with `who`, and with `from` and `to` in the time of the trip. Null in `from` or `to` runs to the edge of the trip. The spans follow each other and do not overlap. In the story file one name stands for one span over the whole trip |
+| `carrier` | Who carried the device, as `carriers` in the story file says, else null. A list of spans, each with `who`, and with `from` and `to` in the time of the trip. Null in `from` or `to` runs to the edge of the trip. The spans follow each other and do not overlap. In the story file one name stands for one span over the whole trip. A trip with `members` names a member |
 | `models` | The camera models that the files name, with the number of photographs of each |
 | `files` | Files found on the device |
 | `photographs` | Photographs read from the device. A file also found on an earlier device counts there |
@@ -137,4 +140,5 @@ For each photograph, what every step of the build decided about it, where it sta
 | `place` | Where it stands: `printed`, the `page` counted from 1 with the `kind` of that page, the `chapter`, the `scene`, the `stop` with its `stop_name` and how it was found (`stop_by`, `position` or `time`), the `frame` on the page as `[x, y, width, height]` in PDF points, and the `crop` |
 | `steps` | For each step that declares fields of the photographs, in the order they run, those fields as the step left them. A render or a reflow takes the work of the earlier steps from the work folder |
 | `story` | What the story file says about the photograph, key by key |
-| `changed` | Null for a build with no edition before it. `new` for a photograph the last edition did not have. Else the parts that differ from the last edition: a field of `place`, `outcome`, `story`, or `steps.` and the name of a step |
+| `posts` | The identifiers of the posts that show the photograph, when any do |
+| `changed` | Null for a build with no edition before it. `new` for a photograph the last edition did not have. Else the parts that differ from the last edition: a field of `place`, `outcome`, `story`, `posts`, or `steps.` and the name of a step |

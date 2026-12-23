@@ -20,7 +20,7 @@ def create(root,args):
         raise ValueError("A reusable project needs --photos")
     root=root.resolve()
     settings={k:str(v.resolve()) if isinstance(v,Path) else v for k,v in vars(args).items()
-              if k not in ("story","project","out")}
+              if k not in ("story","project","out","trip")}
     story=args.story.read_text(encoding="utf8") if args.story else "{}"
     json.loads(story)
     root.mkdir(mode=0o700,parents=True,exist_ok=False)
@@ -136,7 +136,7 @@ def run(root,cmd,selection=None):
         draft=root/(".proof-"+uuid4().hex[:10])
         story=root/"story.private.json"
         last=next((d for d in (book/"record",root/"record") if (d/"assets.private.json").is_file()),None)
-        args=argparse.Namespace(**settings,story=selection or story,out=draft,previous=last,store=root/"store")
+        args=argparse.Namespace(**settings,story=selection or story,out=draft,previous=last,store=root/"store",trip=root/"trip")
         if cmd=="prepare":
             edition=work/"stills"/"selection.private.json"
             from .store import Store

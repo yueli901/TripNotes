@@ -101,6 +101,9 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     from .words import correct
     tracks,amended=correct(tracks,story.get("words"))
     lap("words")
+    from . import posts as sent
+    members=sent.members(story)
+    accepted=sent.read(getattr(args,"trip",None))
     folder=args.stills or work/"stills"
     store=Store(args.store) if getattr(args,"store",None) else None
     photos,story=prepare(args,folder,story,watch,cached or bool(args.stills),tracks,store)
@@ -116,15 +119,19 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
             if "render_edge" in r:
                 r["render_edge"]=min(1440,r["render_edge"])
     options={k:v for k,v in vars(args).items() if k not in ("out","story","project","previous","store","embed_audio")}
-    revision=record.fingerprint(photos,tracks,story,{k:True if isinstance(v,Path) else v for k,v in options.items()}
-                             |dict(alignment=getattr(args,"alignment",None) and digest(args.alignment)))
+    revision=record.fingerprint(photos,tracks,story,{k:True if isinstance(v,Path) else v for k,v in options.items() if k!="trip"}
+                             |dict(alignment=getattr(args,"alignment",None) and digest(args.alignment)),accepted)
     surveyed=None
     if not sample:
-        surveyed=record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None),story.get("carriers"),revision)
+        surveyed=record.survey(photos,tracks,story.get("window"),getattr(args,"zone",None),story.get("carriers"),revision,members)
         record.save(kept,surveyed)
     write(out/"story.private.json",story)
     write(out/"rebuild.private.json",{k:(str(v.resolve()) if isinstance(v,Path) else v) for k,v in options.items()})
     lap("record")
+    notes,fates=sent.place(sent.state(accepted),members,photos,getattr(args,"zone",None),"recap" not in getattr(args,"disable",[]))
+    if accepted and not sample:
+        record.save(kept,dict(posts=fates))
+    lap("posts")
     if (folder/"features.private.npz").is_file():
         write(out/"pairs.private.json",select(photos,folder,story))
     else:
@@ -150,7 +157,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         pages,opened=open_days(pages,halts,story)
     lap("itinerary")
     from .diary import insert
-    pages,journal=insert(pages,tracks,story,args.punctuation,opened,"recap" not in getattr(args,"disable",[]))
+    pages,journal=insert(pages,tracks,story,args.punctuation,opened,"recap" not in getattr(args,"disable",[]),notes)
     lap("diary")
     from .themes import attach
     attach(pages,story,folder,automatic=bool(getattr(args,'insights',None)))
@@ -181,7 +188,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         from .trace import trace
         last=getattr(args,"previous",None)
         last=json.loads((last/"trace.private.json").read_text(encoding="utf8")) if last and (last/"trace.private.json").is_file() else None
-        traced=trace(photos,pages,halts,story,watch.states,{d["id"]:d["carrier"] for d in surveyed["devices"]},revision,last)
+        traced=trace(photos,pages,halts,story,watch.states,{d["id"]:d["carrier"] for d in surveyed["devices"]},revision,last,
+                     sent.shown(fates))
         record.save(kept,dict(trace=traced))
     lap("trace")
     write(out/"book.private.json",dict(photos=photos,pages=pages,story=story,tracks=[
@@ -231,6 +239,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     if traced:
         from .trace import counts
         report["traced"]=counts(traced)
+    if accepted:
+        report["posts"]=sent.counts(accepted,fates)
     if store and store.shelves:
         report["store"]=store.counts()
     report["lost_choices"]=story.get("lost",[])
@@ -272,7 +282,7 @@ def main(argv=None):
         parser.add_argument("out",type=Path,help="new output folder")
         args=parser.parse_args(argv)
         options=json.loads((args.edition/"rebuild.private.json").read_text(encoding="utf8"))
-        for k in ("photos","stills","audio","cache","alignment","punctuation","models","insights","theme"):
+        for k in ("photos","stills","audio","cache","alignment","punctuation","models","insights","theme","trip"):
             if options.get(k):
                 options[k]=Path(options[k])
         build(argparse.Namespace(**options,out=args.out,story=args.edition/"story.private.json"))
@@ -294,6 +304,7 @@ def main(argv=None):
                         help="no models: heuristic orientation and pixel-level duplicate checks")
     parser.add_argument("--style",choices=["catalogue","tiles"],default="catalogue",help="page style (default: catalogue)")
     parser.add_argument("--story",type=Path,help="story JSON: trip window, day titles, chapters, cover, keep, omit, quotes")
+    parser.add_argument("--trip",type=Path,help="trip folder holding the travellers' posts (a project keeps its own)")
     parser.add_argument("--roll",action="append",default=[],
                         help="sub-folder of --photos holding one device's photos; repeat for each device")
     parser.add_argument("--zone",help="IANA time zone of the trip, such as Europe/Lisbon")
@@ -317,6 +328,8 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if (args.roll and not args.photos) or (args.prepare and not args.project):
         parser.error("--roll requires --photos and --prepare requires --project")
+    if args.trip and args.project:
+        parser.error("a project keeps its posts in its own trip folder: send them with 'tripnotes post'")
     stage=vars(args).pop("prepare")
     if args.audio and not args.cache:
         parser.error("Use voice.py first and supply --cache with --audio")

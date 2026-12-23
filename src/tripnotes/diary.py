@@ -1,8 +1,11 @@
-"""The diary: every recognised word of a day in the speakers' own wording, set in two columns.
+"""The diary: every recognised word of a day in the speakers' own wording, and every post of the
+travellers in the words they typed, set in two columns.
 
-Nothing is summarised and nothing is left out. Only punctuation is added to the corrected transcript.
+Nothing is summarised and nothing is left out. Only punctuation is added to the corrected transcript,
+and a post is printed as it was typed, without the characters the type has no letter for, such as emoji.
 A person may say which day a passage describes and in what order. A recording that opens by naming
-an earlier day goes to that day. Every other word goes to the day on which it was recorded.
+an earlier day goes to that day. Every other word goes to the day on which it was recorded. A post goes
+to the day and the moment it tells of, under its author's name and the time it was written.
 """
 import re
 from datetime import date, datetime, timedelta
@@ -12,7 +15,7 @@ from reportlab.lib.colors import HexColor
 from . import press
 from .days import day as book_day
 from .passages import PUNCT, TO_SIMPLIFIED, letters, marks, place, punctuator, text_for, wide
-from .press import H, INK, PAPER, RUST, W, length
+from .press import H, INK, PAPER, RUST, W, length, printable
 from .recap import refer
 from .spacing import spans, tokens, wrap
 from .words import names, recording
@@ -91,8 +94,18 @@ def entry(track, picked, engine, by):
                 paragraphs=paragraphs(rows, engine))
 
 
-def compose(tracks, spec, engine=None, recap=True):
-    """Days in order with their entries, and the faults found on the way."""
+def note(n):
+    """A post in the diary: its author's words as typed, one paragraph to a line."""
+    w = datetime.fromisoformat(n["written"])
+    lines = (re.sub(r"\s+", " ", printable(line)).strip() for line in n["text"].splitlines())
+    return dict(post=n["id"], author=n["author"], track=None, recording=None, rows=[], by=n["by"], start=0, end=0,
+                recorded=datetime.fromisoformat(n["at"]), told=n["day"],
+                label=f'{printable(n["name"]).strip()}\u3000{w.month}月{w.day}日 {w:%H:%M} 写', paragraphs=[s for s in lines if s])
+
+
+def compose(tracks, spec, engine=None, recap=True, notes=()):
+    """Days in order with their entries, and the faults found on the way. notes are the posts for the
+    book, each with the day and the moment it tells of."""
     by_name = names(tracks)
     listed = spec.get("days", {})
     used, found, errors = set(), {}, []
@@ -107,7 +120,7 @@ def compose(tracks, spec, engine=None, recap=True):
                 raise ValueError(f"Diary passage {name} {a}-{b} is empty or overlaps another")
             used |= keys
             found.setdefault(d, []).append(entry(t, picked, engine, "person"))
-    rest = []
+    rest = [note(n) for n in notes]
     for t in tracks:
         runs, run = [], []
         for k, r in enumerate(t["rows"]):
@@ -134,8 +147,13 @@ def compose(tracks, spec, engine=None, recap=True):
             raise ValueError("A diary mark must match one place and keep the words: " + old)
         e, k = hits[0]
         e["paragraphs"][k] = e["paragraphs"][k].replace(old, new)
+    typed = {n["id"]: n["text"] for n in notes}
     for d in found.values():
         for e in d:
+            if e.get("post"):
+                if letters("".join(e["paragraphs"])) != letters(printable(typed[e["post"]])):
+                    errors.append(f'diary words differ from post {e["post"]}')
+                continue
             rows = [next(t for t in tracks if t["id"] == e["track"])["rows"][k] for k in e["rows"]]
             if letters("".join(e["paragraphs"])) != letters(text_for(rows)):
                 errors.append(f'diary words differ from the transcript {e["recording"]} {e["start"]}')
@@ -251,15 +269,16 @@ def chapter_days(pages):
     return found
 
 
-def insert(pages, tracks, story, model=None, opened=(), recap=True):
+def insert(pages, tracks, story, model=None, opened=(), recap=True, notes=()):
     """Pages with each day's diary after the last page of that day, and what was placed.
 
-    A day in opened has a day page that prints its events, so its diary leaves them out.
+    A day in opened has a day page that prints its events, so its diary leaves them out. Posts for the
+    book make a diary of their own when the story asks for none.
     """
     spec = story.get("diary")
-    if spec is None:
+    if spec is None and not notes:
         return pages, None
-    days, errors = compose(tracks, spec, punctuator(model), recap)
+    days, errors = compose(tracks, spec or {}, punctuator(model), recap, notes)
     for d in days:
         d["events"] = [] if d["day"] in opened else story.get("days", {}).get(d["day"], {}).get("events", [])
     chapters = chapter_days(pages)
@@ -302,6 +321,8 @@ def insert(pages, tracks, story, model=None, opened=(), recap=True):
                   segments=sum(len(e["rows"]) for d in days for e in d["entries"]),
                   placed_by_person=sum(len(e["rows"]) for d in days for e in d["entries"] if e["by"] == "person"),
                   placed_by_recap=sum(len(e["rows"]) for d in days for e in d["entries"] if e["by"] == "recap"),
+                  notes=sum(bool(e.get("post")) for d in days for e in d["entries"]),
+                  unprinted=sum(len("".join(n["text"].split())) - len("".join(printable(n["text"]).split())) for n in notes),
                   characters=sum(len(letters(p)) for d in days for e in d["entries"] for p in e["paragraphs"]))
     return out, dict(days=days, counts=counts, errors=errors)
 

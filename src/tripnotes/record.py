@@ -189,17 +189,21 @@ def device(row):
     return row.get("roll") or "photos"
 
 
-def fingerprint(photos, tracks, story, settings):
+def fingerprint(photos, tracks, story, settings, posts=()):
     """A fingerprint of what a build read: the photographs and recordings by identifier with the words of
-    each recording, the story in their numbering and the settings. Code and models are not part of it."""
+    each recording, the story in their numbering, the settings and the posts of the travellers. Code and
+    models are not part of it, nor the time a post arrived."""
     read = dict(photos=[r["sha256"] for r in photos], recordings=[[t["sha"], [r["text"] for r in t["rows"]]] for t in tracks],
                 story={k: v for k, v in story.items() if k != "sources"}, settings=settings)
+    if posts:
+        read["posts"] = [{k: v for k, v in p.items() if k != "received"} for p in posts]
     return hashlib.sha256(json.dumps(read, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 
-def carriers(said, devices):
+def carriers(said, devices, members=None):
     """Who carried each device, as the story says it: one name for the whole trip, or spans of time in the
-    trip's zone, each with a name. A span without a start or an end runs to the edge of the trip."""
+    trip's zone, each with a name. A span without a start or an end runs to the edge of the trip. A trip
+    with members names a member."""
     unknown = sorted(set(said) - set(devices))
     if unknown:
         raise ValueError("The story names who carried " + ", ".join(unknown) + ", and the trip has no such device")
@@ -209,6 +213,8 @@ def carriers(said, devices):
         for given in [dict(who=value)] if isinstance(value, str) else value if isinstance(value, list) else [None]:
             if not isinstance(given, dict) or not given.get("who"):
                 raise ValueError(f"Say who carried {key} by a name, or by a list of spans that each have one")
+            if members and given["who"] not in members:
+                raise ValueError(f"The story says {given['who']} carried {key}, and the trip has no such member")
             start, end = (datetime.fromisoformat(given[k]) if given.get(k) else None for k in ("from", "to"))
             if any(t and t.tzinfo for t in (start, end)):
                 raise ValueError(f"Give the spans of {key} in the time of the trip, without a zone")
@@ -220,7 +226,7 @@ def carriers(said, devices):
     return found
 
 
-def survey(photos, tracks, window=None, zone=None, said=None, revision=None):
+def survey(photos, tracks, window=None, zone=None, said=None, revision=None, members=None):
     """The record of a trip as it stands: its devices, its photographs and recordings, and its trails.
 
     A device is a roll, or the one folder of a trip without rolls. Who carried it is what a person says
@@ -237,7 +243,7 @@ def survey(photos, tracks, window=None, zone=None, said=None, revision=None):
         model = str(r.get("device") or "").strip()
         if model:
             d["models"][model] = d["models"].get(model, 0) + 1
-    for key, spans in carriers(said or {}, devices).items():
+    for key, spans in carriers(said or {}, devices, members).items():
         devices[key]["carrier"] = spans
     for d in devices.values():
         mine = [r for r in photos if device(r) == d["id"]]
