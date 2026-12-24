@@ -175,8 +175,8 @@ def make(root, when, out=None, member=None, only=None):
             members = sent.members(story)
             if member and member not in (members or {}):
                 raise ValueError(f"{member} is not a member of the trip")
-            photos, story = prepare(args, folder, story, Watch(), cached=True)
             store = Store(root / "store")
+            photos, story = prepare(args, folder, story, Watch(), cached=True, store=store)
             rows = [r for r in photos if day_of(r) == when.isoformat()]
             if not rows:
                 raise ValueError(f"The project has no photograph of {when.isoformat()}")

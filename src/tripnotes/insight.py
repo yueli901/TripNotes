@@ -12,7 +12,9 @@ from zipfile import ZipFile
 import cv2
 import numpy as np
 from PIL import Image,ImageOps
+from . import vision
 from .vision import session
+from .voice import digest
 
 
 WEIGHTS={
@@ -143,19 +145,23 @@ class Judge:
         self.rec=cv2.FaceRecognizerSF.create(str(paths["sface"]),"")
         cv2.setNumThreads(1)
 
-    def __call__(self,path):
+    def __call__(self,path,image=True):
+        """The topics, the aesthetic score and the faces of a still, with the features of the faces of some
+        size by their index. Without image, the faces and their features alone."""
         with Image.open(path) as im:
             im.draft("RGB",(625,625))
             im=im.convert("RGB")
-            sample=ImageOps.fit(im,(224,224),Image.Resampling.BICUBIC)
+            sample=ImageOps.fit(im,(224,224),Image.Resampling.BICUBIC) if image else None
             im.thumbnail((864,864))
             frame=cv2.cvtColor(np.asarray(im),cv2.COLOR_RGB2BGR)
-        data=np.asarray(sample,np.float32)/255
-        data=((data-[.48145466,.4578275,.40821073])/[.26862954,.26130258,.27577711]).astype(np.float32)
-        vec=unit(self.net.run(None,{"pixel_values":data.transpose(2,0,1)[None]})[0][0])
-        scores=self.prompts@vec
-        topics={self.keys[k]:round(float(scores[k]),4) for k in np.argsort(-scores)[:5]}
-        score=round(float(vec@self.weights+self.bias[0]),3)
+        found={}
+        if image:
+            data=np.asarray(sample,np.float32)/255
+            data=((data-[.48145466,.4578275,.40821073])/[.26862954,.26130258,.27577711]).astype(np.float32)
+            vec=unit(self.net.run(None,{"pixel_values":data.transpose(2,0,1)[None]})[0][0])
+            scores=self.prompts@vec
+            found["topics"]={self.keys[k]:round(float(scores[k]),4) for k in np.argsort(-scores)[:5]}
+            found["aesthetic"]=round(float(vec@self.weights+self.bias[0]),3)
         h,w=frame.shape[:2]
         self.det.setInputSize((w,h))
         boxes=self.det.detect(frame)[1]
@@ -169,7 +175,8 @@ class Judge:
             if min(a,b)>=36 and box[-1]>.88:
                 aligned=self.rec.alignCrop(frame,box)
                 features.append((len(face_boxes)-1,unit(self.rec.feature(aligned)[0].copy())))
-        return dict(topics=topics,aesthetic=score,faces=face_boxes),features
+        found["faces"]=face_boxes
+        return found,features
 
 
 def recurring(rows,results,features,apart=3600):
@@ -188,7 +195,11 @@ def recurring(rows,results,features,apart=3600):
             results[k].setdefault("recurring",[]).append(j)
 
 
-def inspect(rows,folder,model_dir,cache=None):
+def inspect(rows,folder,model_dir,cache=None,store=None):
+    """Topics, an aesthetic score and faces for each photograph with a still, and the faces that come back
+    across the trip. A store keeps what each still gave by the bytes of the still, with the indices of the
+    faces that were described but never their features, and the result for the whole trip. A still kept
+    there is looked at again only for the features of its faces, when the faces of the trip are compared."""
     fingerprint=hashlib.sha256(json.dumps([(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
                                            for r in rows]).encode()).hexdigest()
     key=hashlib.sha256(Path(__file__).read_bytes()+fingerprint.encode()).hexdigest()
@@ -199,22 +210,44 @@ def inspect(rows,folder,model_dir,cache=None):
                 r.pop("recurring",None)
                 r.update(saved["results"].get(str(r["number"]),{}))
             return
-    judge=Judge(model_dir)
-    features=[]
-    results={}
-    for count,r in enumerate(rows,1):
-        if not r.get("file"):
-            continue
-        k=r["number"]
-        item,faces=judge(folder/r["file"])
-        results[k]=item
-        features.extend((k,j,v) for j,v in faces)
-        if count%100==0:
-            print("Local photo review",count,flush=True)
-    recurring(rows,results,features)
+    from . import curate
+    shelf=store and store.shelf("insights",[__file__,vision.__file__],("onnxruntime","cv2"))
+    stills={r["number"]:digest(folder/r["file"]) for r in rows if r.get("file")} if shelf else {}
+    trip=shelf and shelf.key(hashlib.sha256(Path(curate.__file__).read_bytes()).hexdigest(),
+                             [(stills.get(r["number"]),r.get("time"),r.get("clock"),r.get("roll"),r.get("local_time")) for r in rows])
+    saved=shelf and shelf.get(trip)
+    if saved:
+        results=saved["results"]
+    else:
+        judge=None
+        features=[]
+        results={}
+        for count,r in enumerate(rows,1):
+            if not r.get("file"):
+                continue
+            k=r["number"]
+            known=shelf and shelf.get(shelf.key(stills[k]))
+            faces=[]
+            if known:
+                item={n:known[n] for n in ("topics","aesthetic","faces")}
+            if not known or known["described"]:
+                judge=judge or Judge(model_dir)
+                found,faces=judge(folder/r["file"],image=not known)
+                if not known:
+                    item=found
+                    if shelf:
+                        shelf.keep(shelf.key(stills[k]),dict(found,described=[j for j,_ in faces]))
+            results[k]=item
+            features.extend((k,j,v) for j,v in faces)
+            if count%100==0:
+                print("Local photo review",count,flush=True)
+        recurring(rows,results,features)
+        results={str(k):v for k,v in results.items()}
+        if shelf:
+            shelf.keep(trip,dict(results=results))
     for r in rows:
         r.pop("recurring",None)
-        r.update(results.get(r["number"],{}))
+        r.update(results.get(str(r["number"]),{}))
     if cache:
         cache.write_text(json.dumps(dict(key=key,results=results)))
 

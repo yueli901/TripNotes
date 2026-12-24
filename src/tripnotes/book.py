@@ -86,7 +86,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     watch.lap("record")
     if getattr(args,"insights",None):
         from .insight import inspect
-        inspect(photos,folder,args.insights,folder/"insights.private.json")
+        inspect(photos,folder,args.insights,folder/"insights.private.json",store)
         watch.lap("insights",rows=photos)
     return photos,story
 

@@ -13,6 +13,7 @@ from PIL import Image
 from tripnotes import develop, measures, project
 from tripnotes.book import main
 from tripnotes.curate import select
+from tripnotes.insight import inspect
 from tripnotes.poster import strangers
 from tripnotes.stills import scan
 from tripnotes.store import Store
@@ -147,6 +148,50 @@ def test_the_measures_of_stills_are_kept_by_their_bytes(tmp_path):
     Image.fromarray(np.roll(base, 40, axis=0)).save(folder / "2.jpg", quality=90)
     fresh = measured()
     assert fresh[:2] != plain[:2] and measured(Store(shelves)) == fresh[:2] + (4, 3, dict(found=3, kept=3))
+
+
+def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_path):
+    folder = tmp_path / "stills"
+    folder.mkdir()
+    for n in range(1, 6):
+        Image.new("RGB", (64, 48), (40 * n, 90, 60)).save(folder / f"{n}.jpg")
+    ran = dict(loaded=0, image=0, faces=0)
+
+    class Judge:
+        """A stand-in for the models: the first four stills show one face, the fifth none."""
+        def __init__(self, folder):
+            ran["loaded"] += 1
+
+        def __call__(self, path, image=True):
+            ran["image" if image else "faces"] += 1
+            found = dict(topics={"view": .3}, aesthetic=5.0) if image else {}
+            if path.name == "5.jpg":
+                return dict(found, faces=[]), []
+            return dict(found, faces=[[.1, .1, .3, .3]]), [(0, np.full(4, .5))]
+
+    def reviewed(store=None, times=("10:00", "11:30", "13:00", "14:30", "16:00")):
+        rows = [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{t}:00")
+                for n, t in enumerate(times, 1)]
+        with patch("tripnotes.insight.Judge", Judge):
+            inspect(rows, folder, tmp_path / "models", store=store)
+        counts = dict(ran)
+        ran.update(loaded=0, image=0, faces=0)
+        return rows, counts, store and store.counts()["insights"]
+
+    plain, counts, _ = reviewed()
+    assert counts == dict(loaded=1, image=5, faces=0) and [r.get("recurring") for r in plain] == [[0]] * 4 + [None]
+    shelves = tmp_path / "store"
+    assert reviewed(Store(shelves)) == (plain, dict(loaded=1, image=5, faces=0), dict(found=0, kept=6))
+    assert reviewed(Store(shelves)) == (plain, dict(loaded=0, image=0, faces=0), dict(found=1, kept=0))
+
+    # Another time for one photograph: each still keeps what it gave, and its faces are described again to be compared.
+    late = ("10:00", "11:30", "13:00", "10:30", "16:00")
+    fresh = reviewed(times=late)[0]
+    assert [r.get("recurring") for r in fresh] == [None, None, [0], None, None]
+    assert reviewed(Store(shelves), late) == (fresh, dict(loaded=1, image=0, faces=4), dict(found=5, kept=1))
+    [shelf] = (shelves / "insights").iterdir()
+    assert {p.suffix for p in shelf.iterdir()} == {".json"}
+    assert {tuple(json.loads(p.read_text())) for p in shelf.iterdir()} == {("topics", "aesthetic", "faces", "described"), ("results",)}
 
 
 def test_a_print_from_the_store_gives_its_photograph_what_a_fresh_print_gives(tmp_path):
