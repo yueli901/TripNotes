@@ -13,8 +13,10 @@ from PIL import Image
 from tripnotes import develop, measures, project
 from tripnotes.book import main
 from tripnotes.curate import select
+from tripnotes.poster import strangers
 from tripnotes.stills import scan
 from tripnotes.store import Store
+from tripnotes.voice import digest
 
 
 def photo(path, stamp, colour):
@@ -145,6 +147,24 @@ def test_the_measures_of_stills_are_kept_by_their_bytes(tmp_path):
     Image.fromarray(np.roll(base, 40, axis=0)).save(folder / "2.jpg", quality=90)
     fresh = measured()
     assert fresh[:2] != plain[:2] and measured(Store(shelves)) == fresh[:2] + (4, 3, dict(found=3, kept=3))
+
+
+def test_a_print_from_the_store_gives_its_photograph_what_a_fresh_print_gives(tmp_path):
+    folder, store = tmp_path / "stills", Store(tmp_path / "store")
+    folder.mkdir()
+    Image.new("RGB", (400, 300), (120, 90, 60)).save(folder / "a.jpg", quality=95)
+
+    def made(name):
+        row = dict(number=1, name="a.jpg", file="a.jpg", sha256=digest(folder / "a.jpg"), time="2026-03-12T10:00:00", scene=0,
+                   width=400, height=300, ratio=4 / 3, people=[[.3, .2, .7, .9, .9]], faces=[[.4, .25, .6, .5]])
+        (tmp_path / name).mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            develop.develop([row], folder, folder, tmp_path / name, {}, store=store)
+        return row, [[type(v) for v in box] for box in row["people"] + row["faces"]]
+
+    fresh, kept = made("fresh"), made("kept")
+    assert store.counts()["developed"] == dict(found=1, kept=0) and fresh == kept
+    assert type(strangers(fresh[0])) is int
 
 
 def test_a_second_make_takes_every_print_from_the_store(tmp_path):

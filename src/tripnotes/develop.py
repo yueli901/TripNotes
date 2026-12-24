@@ -78,7 +78,7 @@ def finish(frame,row,options):
     if options["tone"]:
         settings=tone.recipe(small,row.get("reference_median"))
         result=tone.render(result,settings)
-    meta=dict(framing=choice,detected=tilt,protected=len(people)+len(faces),
+    meta=dict(framing=choice,detected=list(tilt),protected=len(people)+len(faces),
               curve=None,vibrance=0,options=options)
     if settings:
         meta.update(settings)

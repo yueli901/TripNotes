@@ -72,7 +72,7 @@ def project(m,points):
 
 def bounds(m,box):
     p=project(m,corners(box))
-    return [*p.min(axis=0),*p.max(axis=0),*box[4:]]
+    return [*map(float,p.min(axis=0)),*map(float,p.max(axis=0)),*box[4:]]
 
 
 def safe(m,boxes):
