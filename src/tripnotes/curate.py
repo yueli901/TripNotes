@@ -9,6 +9,9 @@ from PIL import Image
 from .clock import ESTIMATED
 from .stills import fingerprints,overlap,similarity
 
+PORTRAIT=.025
+"""The least share of a frame that a person covers in a portrait, times the detector's score."""
+
 
 def metres(a,b):
     if not (a and b):
@@ -241,7 +244,7 @@ def representative(candidates,by_id):
         return best
     # Repeated, well-contained figures are stronger evidence of a portrait than a lone passerby.
     portraits={k for k in candidates if any(
-        s>=.75 and .02<a<c<.98 and .02<b<d<.98 and d-b>=.25 and (c-a)*(d-b)*s>=.025
+        s>=.75 and .02<a<c<.98 and .02<b<d<.98 and d-b>=.25 and (c-a)*(d-b)*s>=PORTRAIT
         for a,b,c,d,s in by_id[k].get("people",[]))}
     if len(portraits)>=2:
         portrait=max(portraits,key=score)
@@ -250,7 +253,69 @@ def representative(candidates,by_id):
     return best
 
 
-def select(rows,folder,story):
+def turned(a,b):
+    """An upright frame and a wide one are two views."""
+    return (a["ratio"]>=1)!=(b["ratio"]>=1)
+
+
+def figures(row):
+    """The people of some size in a frame: each as large as the subject of a portrait, by the share of the
+    frame its box covers times the detector's score."""
+    return sum((c-a)*(d-b)*s>=PORTRAIT for a,b,c,d,s in row.get("people",[]))
+
+
+def others(a,b,cos):
+    """Different people: another number of people of some size, unless the two frames are all but the same."""
+    return cos<.965 and figures(a)!=figures(b)
+
+
+def close(x):
+    """Whether two frames of one group look alike enough. After a short exact gap likeness will do. Without
+    one, only close likeness does, and two frames measured as a pair must also pass the rule for a pair
+    themselves, so that the stages of a sunrise are not gathered one link at a time. Two frames never
+    measured must be all but the same."""
+    if x.get("dt") is not None:
+        return x.get("cos",1)>=.68
+    if "sift" in x:
+        return x["cos"]>=.85 and similar(x)
+    return x.get("cos",1)>=.93
+
+
+def bursts(items,pairs,vectors,apart=()):
+    """The groups of frames that show one view, by number. Every two frames of a group look alike, are the
+    same way up and show the same people, so that groups do not chain. A frame under apart stands alone."""
+    by_id={r["number"]:r for r in items}
+    groups={n:{n} for n in by_id}
+    evidence={(p["a"],p["b"]):p for p in pairs}
+    def link(i,j):
+        found=evidence.get(tuple(sorted((i,j))))
+        return found or (dict(cos=float(vectors[i]@vectors[j])) if i in vectors and j in vectors else {})
+    for pair in sorted(pairs,key=lambda item:-item["cos"]):
+        left,right=by_id[pair["a"]],by_id[pair["b"]]
+        sizes=left["human_share"],right["human_share"]
+        if pair["cos"]<.965 and left.get("recurring") and right.get("recurring") and len(left["recurring"])!=len(right["recurring"]):
+            pair["pose_change"]=True
+            continue
+        pair["pose_change"]=min(sizes)>.2 and abs(sizes[0]-sizes[1])>.13
+        pair["washed_out"]=abs(left["highlights"]-right["highlights"])>.155
+        if not similar(pair):
+            continue
+        a,b=pair["a"],pair["b"]
+        links=[(i,j,link(i,j)) for i in groups[a] for j in groups[b]]
+        if any(i in apart or j in apart or turned(by_id[i],by_id[j]) or others(by_id[i],by_id[j],x.get("cos",1))
+               for i,j,x in links):
+            continue
+        if any(not close(x) or x.get("pose_change") for i,j,x in links if i!=a or j!=b):
+            continue
+        members=groups[a]|groups[b]
+        for i in members:
+            groups[i]=members
+    return groups
+
+
+def select(rows,folder,story,shown=()):
+    """Scenes, duplicates and the photographs set aside. shown holds the identifiers of the photographs
+    that posts show: like a person's own choice, such a photograph is never dropped as a duplicate."""
     items=[r for r in rows if "file" in r and "error" not in r]
     ordered=sorted(items,key=lambda r:r["time"]) if all(r.get("time") for r in items) else items
     vectors=features(folder)
@@ -259,33 +324,11 @@ def select(rows,folder,story):
     reserve(items,story)
     items=[r for r in items if "file" in r]
     pairs=measurements(items,folder)
-    def link(i,j):
-        # Every pair in a merged group must look alike, measured or not, so groups do not chain.
-        found=evidence.get(tuple(sorted((i,j))))
-        return found or (dict(cos=float(vectors[i]@vectors[j])) if i in vectors and j in vectors else {})
-    groups={r["number"]:{r["number"]} for r in items}
+    apart=set(story.get("apart",[]))
+    groups=bursts(items,pairs,vectors,apart)
     by_id={r["number"]:r for r in items}
-    def join(a,b):
-        members=groups[a]|groups[b]
-        for i in members:
-            groups[i]=members
-    evidence={(p["a"],p["b"]):p for p in pairs}
-    for pair in sorted(pairs,key=lambda item:-item["cos"]):
-        left,right=by_id[pair["a"]],by_id[pair["b"]]
-        sizes=left["human_share"],right["human_share"]
-        if pair["cos"]<.965 and left.get("recurring") and right.get("recurring") and len(left["recurring"])!=len(right["recurring"]):
-            pair["pose_change"]=True
-            continue
-        pair["pose_change"]=min(sizes)>.2 and abs(sizes[0]-sizes[1])>.13
-        pair["washed_out"]=abs(by_id[pair["a"]]["highlights"]-by_id[pair["b"]]["highlights"])>.155
-        if similar(pair):
-            a,b=pair["a"],pair["b"]
-            links=[link(i,j) for i in groups[a] for j in groups[b] if i!=a or j!=b]
-            # A short exact gap makes a burst; without one, only close likeness does.
-            if any(x.get("cos",1)<(.68 if x.get("dt") is not None else .85) or x.get("pose_change") for x in links):
-                continue
-            join(a,b)
-    protected=set(story.get("keep",[])) | set(story.get("clippings",[])) | set(story.get("feature",[]))
+    protected=(set(story.get("keep",[])) | set(story.get("clippings",[])) | set(story.get("feature",[]))
+               | {r["number"] for r in items if r["sha256"] in shown})
     if story.get("cover"):
         protected.add(story["cover"])
     for i,group in groups.items():
@@ -302,6 +345,7 @@ def select(rows,folder,story):
         a,b=by_id[p["a"]],by_id[p["b"]]
         if ("file" not in a or "file" not in b or not same_view(a,b,p)
                 or a["number"] in protected or b["number"] in protected
+                or {a["number"],b["number"]}&apart or others(a,b,p["cos"])
                 or any(str(r["number"]) in story.get("omit",{}) for r in (a,b))):
             continue
         winner=by_id[representative([a["number"],b["number"]],by_id)]
@@ -332,11 +376,11 @@ def select(rows,folder,story):
     return pairs
 
 
-def choose(photos,folder,story):
+def choose(photos,folder,story,shown=()):
     """Scenes, duplicates and the photographs set aside, as the book and a day both take them. Without
     the vectors of a scan with models, the scenes and the set-aside photographs alone."""
     if (folder/"features.private.npz").is_file():
-        return select(photos,folder,story)
+        return select(photos,folder,story,shown)
     cluster(photos)
     scenes(photos,{},story)
     reserve(photos,story)

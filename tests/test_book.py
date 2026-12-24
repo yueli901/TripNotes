@@ -467,6 +467,44 @@ class Book(unittest.TestCase):
         self.assertEqual(split(40,dict(join=[4]),{})[0],[1]*6)
         self.assertEqual(split(6,dict(split=[3]),{}),([1,1,2,2,2,2],["first",None,"story",None,None,None]))
 
+    def test_a_group_keeps_out_turned_frames_other_people_and_stages_of_light(self):
+        from tripnotes.curate import bursts
+        def row(n,ratio=1.5,people=()):
+            return dict(number=n,ratio=ratio,human_share=0,highlights=0,people=list(people))
+        def pair(a,b,**k):
+            return dict(dict(a=a,b=b,dt=3,cos=.95,sift=.3,ham=20,mad=20,rms=30,shared=0,residual=255),**k)
+        self.assertEqual(bursts([row(1),row(2),row(3)],[pair(1,2),pair(2,3),pair(1,3)],{})[1],{1,2,3})
+        self.assertEqual(bursts([row(1),row(2,ratio=.75)],[pair(1,2)],{})[1],{1})
+        one,two=[(.1,.1,.4,.9,.9)],[(.1,.1,.4,.9,.9),(.5,.1,.8,.9,.9)]
+        self.assertEqual(bursts([row(1,people=one),row(2,people=two)],[pair(1,2)],{})[1],{1})
+        self.assertEqual(bursts([row(1,people=one),row(2,people=two)],[pair(1,2,cos=.97)],{})[1],{1,2})
+        # Without exact times, the first and the last stage of a sunrise do not meet through the middle one.
+        stages=[pair(1,2,dt=None,cos=.94,sift=0),pair(2,3,dt=None,cos=.94,sift=0),
+                pair(1,3,dt=None,cos=.9,sift=0,ham=30,mad=40,rms=50)]
+        found=bursts([row(1),row(2),row(3)],stages,{})
+        self.assertEqual((found[1],found[3]),({1,2},{3}))
+        # Poses before one background match by their points, but a group still needs close likeness.
+        poses=[pair(1,2,dt=None,cos=.82),pair(2,3,dt=None,cos=.83),pair(1,3,dt=None,cos=.78)]
+        found=bursts([row(1),row(2),row(3)],poses,{})
+        self.assertEqual((found[1],found[2]),({1},{2,3}))
+        self.assertEqual(bursts([row(1),row(2)],[pair(1,2)],{},apart={2})[1],{1})
+
+    def test_a_photograph_a_post_shows_is_never_dropped_as_a_duplicate(self):
+        from tripnotes.curate import select
+        def rows():
+            return [dict(number=n,name=f"p{n}.jpg",file=f"{n}.jpg",sha256=f"h{n}",time=f"2026-03-12T14:00:0{n}",
+                         day="2026-03-12",ratio=1.5,human_share=0,highlights=0,quality=q,pixels=12e6) for n,q in ((1,3.),(2,1.))]
+        pair=dict(a=1,b=2,dt=1,cos=.98,sift=.5,ham=3,mad=5,rms=8,shared=.99,residual=2)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            np.savez(folder/"features.private.npz",**{"1":np.array([1.,0.]),"2":np.array([1.,0.])})
+            with patch("tripnotes.curate.measurements",side_effect=lambda items,folder:[dict(pair)]):
+                plain,posted=rows(),rows()
+                select(plain,folder,{})
+                select(posted,folder,{},{"h2"})
+        self.assertEqual([("file" in r,r.get("duplicate",{}).get("of")) for r in plain],[(True,None),(False,"p1.jpg")])
+        self.assertEqual([("file" in r,r.get("duplicate",{}).get("of")) for r in posted],[(False,"p2.jpg"),(True,None)])
+
     def test_not_every_burst_is_a_duplicate(self):
         base=dict(dt=3,ham=30,sift=0,shared=.2,mad=45,rms=55)
         self.assertTrue(similar(dict(base,cos=.92)))

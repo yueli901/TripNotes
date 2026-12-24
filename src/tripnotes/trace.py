@@ -17,7 +17,7 @@ KEYS = {
     "time": None,
     "rotation": ("rotate",),
     "scene": ("split", "join"),
-    "duplicate": ("repeats", "keep", "omit"),
+    "duplicate": ("repeats", "keep", "omit", "apart"),
     "printed": ("keep", "omit", "reserve", "clippings", "feature", "cover"),
     "stop": None,
     "stop name": ("places", "said"),
@@ -42,7 +42,7 @@ def carrier(spans, when):
 def said(story, n):
     """What the story file says about photograph n, key by key."""
     found = {}
-    for key in ("keep", "reserve", "clippings", "feature", "split", "join"):
+    for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart"):
         if n in story.get(key, []):
             found[key] = True
     for key in ("omit", "rotate", "develop"):

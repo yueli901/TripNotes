@@ -179,18 +179,19 @@ def make(root, when, out=None, member=None, only=None):
             rows = [r for r in photos if day_of(r) == when.isoformat()]
             if not rows:
                 raise ValueError(f"The project has no photograph of {when.isoformat()}")
-            choose(rows, folder, story)
+            accepted = sent.read(args.trip)
+            notes, fates = sent.place(sent.state(accepted), members, photos, args.zone, "recap" not in args.disable)
+            fates = [f for f in fates if f["visible"] == "trip" or f["author"] == member]
+            shown = sent.shown(fates)
+            choose(rows, folder, story, shown)
             for r in rows:
                 if "file" in r and "quality" not in r:
                     measure(folder, r)
             halts, _ = survey(rows, story, args.models)
-            accepted = sent.read(args.trip)
-            notes, fates = sent.place(sent.state(accepted), members, photos, args.zone, "recap" not in args.disable)
-            fates = [f for f in fates if f["visible"] == "trip" or f["author"] == member]
             seen = {f["id"]: f["visible"] for f in fates}
             notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
-            chosen, passed = picks(rows, story, sent.shown(fates), features(folder))
+            chosen, passed = picks(rows, story, shown, features(folder))
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
                 for p in chosen:
