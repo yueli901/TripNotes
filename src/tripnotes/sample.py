@@ -1,8 +1,7 @@
 """Render a proof of selected ranges through the production engine, leaving the book alone."""
 import argparse
-import json
 from pathlib import Path
-from .project import PATHS,locked
+from .project import latest,locked,settings
 
 
 def numbers(ranges):
@@ -49,18 +48,12 @@ def subset(rows,story,ids):
 
 def proof(root,out,ids,selection=None):
     from .book import build
-    settings=json.loads((root/"project.private.json").read_text())["settings"]
-    for key in PATHS:
-        if settings.get(key):
-            settings[key]=Path(settings[key])
-    if settings.get("alignment") and not settings["alignment"].exists():
-        settings["alignment"]=None
-    prepared=root/"work/stills/selection.private.json"
+    found=settings(root)
+    if found.get("alignment") and not found["alignment"].exists():
+        found["alignment"]=None
     with locked(root):
-        current=root/"story.private.json"
-        default=prepared if prepared.exists() and prepared.stat().st_mtime_ns>current.stat().st_mtime_ns else current
-        settings.update(story=selection or default,out=out,stills=root/"work/stills",trip=root/"trip")
-        build(argparse.Namespace(**settings),work=out,cached=True,sample=ids)
+        found.update(story=selection or latest(root),out=out,stills=root/"work/stills",trip=root/"trip")
+        build(argparse.Namespace(**found),work=out,cached=True,sample=ids)
 
 
 def main(argv=None):

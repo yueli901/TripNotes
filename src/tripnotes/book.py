@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .passages import load_tracks,punctuate,trip_tracks
 from .press import Press, faces, spreads
-from .curate import cluster, select
+from .curate import choose
 from .contact import board
 from .develop import develop, intact
 from .retime import apply_alignment
@@ -132,12 +132,9 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     if accepted and not sample:
         record.save(kept,dict(posts=fates))
     lap("posts")
-    if (folder/"features.private.npz").is_file():
-        write(out/"pairs.private.json",select(photos,folder,story))
-    else:
-        from .curate import reserve
-        cluster(photos)
-        reserve(photos,story)
+    pairs=choose(photos,folder,story)
+    if pairs is not None:
+        write(out/"pairs.private.json",pairs)
     lap("selection")
     from .passages import punctuator
     from .itinerary import insert as open_days,survey

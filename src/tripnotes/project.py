@@ -15,6 +15,21 @@ ACTIONS=("make","clean","prepare","render","reflow")
 PATHS=("photos","audio","cache","models","punctuation","alignment","stills","insights","theme")
 
 
+def settings(root):
+    """A project's settings, with its paths as paths."""
+    found=json.loads((root/"project.private.json").read_text(encoding="utf8"))["settings"]
+    for key in PATHS:
+        if found.get(key):
+            found[key]=Path(found[key])
+    return found
+
+
+def latest(root):
+    """The story a build from the prepared stills starts from: the one the last prepare wrote, when it is newer."""
+    prepared,current=root/"work/stills/selection.private.json",root/"story.private.json"
+    return prepared if prepared.exists() and prepared.stat().st_mtime_ns>current.stat().st_mtime_ns else current
+
+
 def create(root,args):
     if not args.photos:
         raise ValueError("A reusable project needs --photos")

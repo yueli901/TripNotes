@@ -1,0 +1,18 @@
+{
+  "id": "route",
+  "version": 1,
+  "name": "一日路线",
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.012,
+  "needs": {"stops": 3},
+  "elements": [
+    {"kind": "text", "text": "DAY {issue:02}", "box": [72, 64, 760, 150], "font": "display", "size": 132, "tracking": 6, "lines": 1, "colour": "accent"},
+    {"kind": "text", "text": "{date:%Y.%m.%d}", "box": [860, 96, 508, 60], "font": "bodoni", "weight": 500, "size": 40, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "text": "{weekday}", "box": [860, 158, 508, 50], "font": "serif", "weight": 430, "size": 30, "tracking": 4, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "text": ["{title}", "{place}"], "box": [72, 236, 1296, 110], "font": "serif", "weight": 700, "size": 80, "lines": 1, "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [72, 350, 1296, 64], "font": "display-italic", "size": 50, "lines": 1, "colour": "accent"},
+    {"kind": "rule", "box": [72, 436, 1296, 3], "colour": "ink"},
+    {"kind": "route", "box": [72, 470, 1296, 1380], "node": 230, "pitch": 250, "thumb": 220, "radius": 26, "size": 52, "most": 6}
+  ]
+}

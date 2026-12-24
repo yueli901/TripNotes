@@ -172,25 +172,31 @@ class Judge:
         return dict(topics=topics,aesthetic=score,faces=face_boxes),features
 
 
-def recurring(results,features):
-    # Keep only per-photo counts. Face descriptors never enter the project or the book.
+def recurring(rows,results,features,apart=3600):
+    # A face comes back when three photographs taken more than an hour away show it: the travellers
+    # do across a trip, a stranger photographed at one spot does not. A photograph without a time
+    # counts as away. Keep only per-photo face indices. Face descriptors never enter the project or the book.
+    from .curate import elapsed
     if not features:
         return
+    by_number={r["number"]:r for r in rows}
     vectors=np.stack([v for _,_,v in features])
     sims=vectors@vectors.T
     for i,(k,j,_) in enumerate(features):
-        matches={features[t][0] for t in np.flatnonzero(sims[i]>=.48)}-{k}
-        if len(matches)>=3:
+        gaps=[elapsed(by_number[k],by_number[n]) for n in {features[t][0] for t in np.flatnonzero(sims[i]>=.48)}-{k}]
+        if sum(g is None or g>apart for g in gaps)>=3:
             results[k].setdefault("recurring",[]).append(j)
 
 
 def inspect(rows,folder,model_dir,cache=None):
-    fingerprint=hashlib.sha256(json.dumps([(r.get("sha256"),r.get("rotation",{}).get("ccw")) for r in rows]).encode()).hexdigest()
+    fingerprint=hashlib.sha256(json.dumps([(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
+                                           for r in rows]).encode()).hexdigest()
     key=hashlib.sha256(Path(__file__).read_bytes()+fingerprint.encode()).hexdigest()
     if cache and cache.is_file():
         saved=json.loads(cache.read_text())
         if saved["key"]==key:
             for r in rows:
+                r.pop("recurring",None)
                 r.update(saved["results"].get(str(r["number"]),{}))
             return
     judge=Judge(model_dir)
@@ -205,8 +211,9 @@ def inspect(rows,folder,model_dir,cache=None):
         features.extend((k,j,v) for j,v in faces)
         if count%100==0:
             print("Local photo review",count,flush=True)
-    recurring(results,features)
+    recurring(rows,results,features)
     for r in rows:
+        r.pop("recurring",None)
         r.update(results.get(r["number"],{}))
     if cache:
         cache.write_text(json.dumps(dict(key=key,results=results)))

@@ -120,13 +120,18 @@ def geometry(one,two):
     return round(float(mask.sum()/n),3) if mask is not None else 0
 
 
+def features(folder):
+    """The likeness vector of each photograph by its number, when the scan had models."""
+    archive=folder/"features.private.npz"
+    if not archive.exists():
+        return {}
+    with np.load(archive) as vec:
+        return {int(k):vec[k] for k in vec.files}
+
+
 def measurements(rows,folder):
     fp={r["number"]:measure(folder,r) for r in rows}
-    archive=folder/"features.private.npz"
-    vectors={}
-    if archive.exists():
-        with np.load(archive) as vec:
-            vectors={int(k):vec[k] for k in vec.files}
+    vectors=features(folder)
     pairs=[]
     for j,b in enumerate(rows):
         for a in rows[max(0,j-20):j]:
@@ -184,15 +189,19 @@ def same_view(a,b,pair):
             and max(a["human_share"],b["human_share"])<.015)
 
 
+def merit(row):
+    """How well a photograph is made, with the travellers in it counted for it."""
+    return (row["quality"]-2.2*row["highlights"]+.19*(row.get("aesthetic",5)-5)
+            +.42*min(2,len(row.get("recurring",[]))))
+
+
 def representative(candidates,by_id):
     # A page at 300 dots per inch takes about eight megapixels. A smaller picture, such as a frame of a
     # video clip, gives way to one with twice its pixels.
     most=max(by_id[k].get("pixels",0) for k in candidates)
     candidates=[k for k in candidates if by_id[k].get("pixels",0)>=min(8e6,most/2)]
     def score(k):
-        row=by_id[k]
-        return (row["quality"]-2.2*row["highlights"]+.19*(row.get("aesthetic",5)-5)
-                +.42*min(2,len(row.get("recurring",[]))),-k)
+        return merit(by_id[k]),-k
     best=max(candidates,key=score)
     if by_id[best]["human_share"]>=.01:
         return best
@@ -213,11 +222,7 @@ def select(rows,folder,story):
     reserve(items,story)
     items=[r for r in items if "file" in r]
     pairs=measurements(items,folder)
-    archive=folder/"features.private.npz"
-    vectors={}
-    if archive.exists():
-        with np.load(archive) as vec:
-            vectors={int(k):vec[k] for k in vec.files}
+    vectors=features(folder)
     def link(i,j):
         # Every pair in a merged group must look alike, measured or not, so groups do not chain.
         found=evidence.get(tuple(sorted((i,j))))
@@ -289,6 +294,16 @@ def select(rows,folder,story):
                 r.update(backup="同一航程",omitted="同一航程")
                 r.pop("file")
     return pairs
+
+
+def choose(photos,folder,story):
+    """Scenes, duplicates and the photographs set aside, as the book and a day both take them. Without
+    the vectors of a scan with models, the scenes and the set-aside photographs alone."""
+    if (folder/"features.private.npz").is_file():
+        return select(photos,folder,story)
+    cluster(photos)
+    reserve(photos,story)
+    return None
 
 
 def main(argv=None):

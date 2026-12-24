@@ -1,0 +1,68 @@
+# One day
+
+What `tripnotes day` makes of one day of a project, without building the book. A [Chinese version](day.zh-CN.md) is also available.
+
+```sh
+tripnotes build --photos trip --roll phone-a --roll camera --story story.json --project my-book --prepare
+tripnotes day my-book 2025-12-03
+tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-0312
+```
+
+`--prepare` registers the project and scans its photographs without composing a page. `make` does the same and builds the book as well. The day command then reads the scan, runs the book's own steps for scenes, duplicates, stops and posts, develops the photographs it chooses as the book develops its photographs, and writes into `days/DATE/`, or into a new folder named by `--out`. It never writes into `work/` or `book/`. A day runs from three in the morning to three in the morning, as in the book.
+
+| Option | Use |
+| --- | --- |
+| `--out` | A new folder for the outputs. The default, `days/DATE/` in the project, is replaced in one step when the day is made again |
+| `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes. The default is the whole trip |
+| `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
+
+An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
+
+## What it writes
+
+| Path | Holds |
+| --- | --- |
+| `day.private.json` | The record of the day, described below |
+| `picks/01.jpg` and on | The chosen photographs, developed, in the order they were taken |
+| `posters/TEMPLATE.jpg` | One poster for each template the day can fill, 1440 × 1920 pixels |
+| `carousel/01.jpg` and on | Each chosen photograph as a picture of the posters' shape, for a post that holds pictures of one shape |
+
+## The best photographs
+
+At most nine photographs, in the order they were taken. A person's own choice comes first: the cover, a featured or kept photograph, then one that a post the viewer may see shows. A post kept for its author's eyes never makes a photograph count as shown to the trip. The others follow by the score the book chooses frames by: how well a photograph is made, with the travellers in it counted for it. A photograph that looks like one already chosen is passed over (cosine likeness of 0.85 or more between the vectors of the scan), and so is one whose moment already holds three chosen photographs. Without the vectors of a scan with models, nothing tells two photographs of a moment apart, so a moment gives one. A day of fewer different photographs gives fewer than nine.
+
+A face counts for a photograph when it comes back: when three other photographs taken more than an hour away from it show the same face. A stranger photographed again and again at one spot does not count, and the travellers do across a trip. Face vectors stay in memory and are never written.
+
+## The posters
+
+A template is a JSON file in `src/tripnotes/posters/`: its canvas, its ground and its elements in the order they are drawn: photographs, shades, rules, texts, legends, tapes and the route of the day. A text may carry a `name`, and an element that lists names under `with` is drawn only when those texts printed words, so a rule under a title goes when the day has no title. A photograph slot takes a chosen photograph cut to its shape. A cut never passes through a face or a person's head and chest, and a photograph that cannot be cut so does not go into the slot. The first slot leads the poster. There a scene goes before a dish, a document or a screen, the travellers before a stranger (a face of some size that does not come back), a calm part under the words before a busy one, and a cut that loses much counts against a photograph. Among slots of one shape the photographs stand in the order they were taken.
+
+Texts take the story file's words for the day (`title`, `latin`, `city`, with the project's `--city` when the day has none), the date and the names of the stops. They never take the words of a post, and never the name of a place to stay, such as a hotel or a guest house. A text lists the words it may take in order of preference, and takes the first whose fields all have a value and that the poster does not print already. A poster never prints the same words twice. Words over a photograph take the tone that reads on what lies beneath and a soft halo of the other tone. A template the day cannot fill is skipped, with the reason: too few chosen photographs, no photograph that fits a slot without cutting a person, or too few named stops for a route.
+
+| Template | Shows |
+| --- | --- |
+| `magazine` | One photograph across the page, a masthead over a calm part of it, the day's title and stops at the foot |
+| `frames` | One wide photograph above four smaller ones, each numbered, with its time and stop below |
+| `film` | Three prints on paper tape, in the order they were taken, with the date a film camera stamps |
+| `route` | The day's named stops down a broken line, each at its time with a photograph of it. Needs three named stops |
+
+The fields a text may name are `title`, `latin`, `city`, `place` (the stop with most photographs, never a place to stay), `stops` (the first three named stops), `date`, `year`, `month`, `dayn`, `weekday`, `weekday_en`, `issue` (the day's number in the trip) and `film`. A text tied to a slot may also name `time`, `spot` (the stop of its photograph) and `numeral`.
+
+## The record
+
+`day.private.json` holds:
+
+| Field | Meaning |
+| --- | --- |
+| `date`, `project`, `member` | The day, the project's identifier and the member who saw it, or `null` for the whole trip |
+| `issue`, `title`, `latin`, `city`, `events` | The day's number in the trip and its words from the story file. `city` is the project's `--city` when the day has none |
+| `design` | The colours of the posters: the story file's theme, or with `auto` colours derived from the chosen photographs |
+| `stops` | The day's stops: `start`, `end`, `name` and the photographs `located` there or `timed` to it |
+| `moments` | The day's scenes in order: `start`, `end`, `stop` and `place`, the `photographs`, the `candidates` that may be chosen, the counts of `duplicates` and of photographs `set_aside`, the `representative` the book would show, the `picks`, the `devices`, the members who carried them (`carriers`) and the `posts` that tell of the moment |
+| `picks` | The chosen photographs, each with `number`, `name`, `sha256`, `time`, the `rule` that chose it (`cover`, `featured`, `kept`, `posted` or `best of the rest`), its `score` and its `rank` among the `of` candidates of its moment, `topic`, `aesthetic`, `quality`, `highlights`, the boxes of its `people` and `faces`, the faces that come back (`recurring`), the closest chosen photograph (`like`, `likeness`), its `moment` and `place`, its `print` with its `width`, `height` and `development` |
+| `passed` | Every other candidate, with its `score` and the `reason`: `looks like a chosen photograph` (with `like` and `likeness`), `its moment holds enough chosen photographs` (with `held`) or `the day is full` |
+| `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
+| `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
+| `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |
+| `carousel` | Each chosen photograph's picture: cut to the shape when that loses at most 18 % and nobody, with its `box` and `lost`, else set on the paper of the day with its time and stop, as `mat` |
+| `made` | The version, the time it `finished`, the `seconds` it took, its `peak_memory` in bytes and the `cores` it could use |

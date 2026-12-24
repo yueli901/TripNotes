@@ -1,0 +1,308 @@
+"""One day of a project without building the book: its moments, best photographs, posters and the
+pictures of one shape for a post, as the whole trip or one member sees them."""
+import contextlib
+from datetime import date
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from tripnotes import day as D
+from tripnotes import poster as P
+from tripnotes import project
+from tripnotes.book import main as book
+from tripnotes.cli import main as command
+from tripnotes.example import ROLLS
+from tripnotes.insight import recurring
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
+MEMBERS = {"a": "旅人甲", "b": "旅人乙"}
+RULES = {"cover", "featured", "kept", "posted", "best of the rest"}
+
+
+def photo(path, when, shade):
+    tags = Image.Exif()
+    tags[36867] = when
+    Image.new("RGB", (324, 243), (28 + shade * 30, 21 + shade * 25, 65 + shade * 15)).save(path, exif=tags)
+
+
+def quiet(call, *args):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return call(*args)
+
+
+def size(path):
+    with Image.open(path) as im:
+        return im.size, im.format
+
+
+def record(folder):
+    return json.loads((folder / "day.private.json").read_text(encoding="utf8"))
+
+
+class Posters(unittest.TestCase):
+    def test_a_cut_keeps_faces_and_upper_bodies_whole(self):
+        pick = dict(people=[[.40, .30, .60, .90, .9], [.05, .5, .08, .55, .4]], faces=[[.45, .32, .55, .42]])
+        boxes = P.guarded(pick)
+        self.assertEqual(len(boxes), 2)
+        self.assertAlmostEqual(boxes[0][3], .30 + .45 * .60)
+        self.assertEqual(boxes[1][4], 1)
+        upright = P.window(3000, 2000, boxes, .75)
+        x, _, w, _ = upright["box"]
+        self.assertTrue(x <= .40 and x + w >= .60)
+        self.assertEqual(upright["lost"], .5)
+        wide = P.window(2000, 3000, boxes, 2.025)
+        self.assertTrue(wide["box"][1] <= .30 and wide["box"][1] + wide["box"][3] >= .57)
+        self.assertIsNone(P.window(2000, 3000, [[.40, .30, .60, .90, .9]], 2.025))
+        self.assertIsNone(P.window(3000, 2000, [[.10, .30, .90, .40, 1]], .75))
+
+    def test_a_place_to_stay_is_never_named_and_no_words_come_twice(self):
+        for name in ("湖畔宾馆", "西岭饭店", "Hotel Aurora", "Pousada do Rio", "Grande Hostel", "B&B Serra", "Pensão Lua"):
+            self.assertEqual(P.shown(name), "", name)
+        for name in ("望湖台", "Mercado Azul", "Innsbruck", "Café Aurora"):
+            self.assertEqual(P.shown(name), name)
+        day = dict(date="2026-03-12", stops=[dict(name="湖畔宾馆", located=[1] * 9, timed=[]),
+                                             dict(name="望湖台", located=[2, 3], timed=[4]),
+                                             dict(name="听松亭", located=[5], timed=[])])
+        found = P.fields(day)
+        self.assertEqual((found["place"], found["stops"]), ("望湖台", "望湖台  ·  听松亭"))
+        self.assertEqual(P.words(["{title}", "{place}"], found), "望湖台")
+        self.assertIsNone(P.words(["{title}", "{place}", "{city}"], found, ["望湖台"]))
+        self.assertEqual(P.words(["{latin}", "{city}"], dict(latin="Serra", city="Vila"), ["Serra"]), "Vila")
+
+    def test_a_rule_that_goes_with_a_title_is_left_out_when_the_title_has_no_words(self):
+        template = dict(id="t", version=1, name="t", canvas=[200, 100], ground="white", elements=[
+            dict(kind="text", name="title", text=["{title}"], box=[10, 10, 180, 40], size=30, colour="black"),
+            {"kind": "rule", "with": ["title"], "box": [10, 60, 180, 10], "colour": "black"}])
+        with tempfile.TemporaryDirectory() as tmp:
+            for title, words in (("海边", ["海边"]), ("", [])):
+                made = P.poster(template, dict(date="2026-03-12", title=title, stops=[], picks=[], moments=[]), Path(tmp), dict(P.BASE))
+                self.assertEqual(made["words"], words)
+                with Image.open(Path(tmp) / made["file"]) as im:
+                    self.assertEqual(im.convert("L").getpixel((100, 65)) < 60, bool(words))
+
+    def test_strangers_are_faces_of_some_size_that_do_not_come_back(self):
+        pick = dict(faces=[[.1, .1, .2, .2], [.3, .1, .32, .13], [.5, .1, .6, .25]], recurring=[2])
+        self.assertEqual(P.strangers(pick), 1)
+        self.assertEqual(P.strangers(dict(faces=[], recurring=[])), 0)
+
+    def test_a_busy_wall_reads_busier_than_a_clear_sky(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sky, wall = Path(tmp) / "sky.jpg", Path(tmp) / "wall.jpg"
+            Image.new("RGB", (600, 800), (120, 160, 200)).save(sky)
+            blocks = np.random.default_rng(3).integers(0, 256, (200, 150, 3), dtype=np.uint8)
+            Image.fromarray(blocks).resize((600, 800), Image.Resampling.NEAREST).save(wall)
+            clear = [[0, 0, 1, .3]]
+            self.assertLess(P.busy(sky, [0, 0, 1, 1], clear), .05)
+            self.assertGreater(P.busy(wall, [0, 0, 1, 1], clear), .5)
+            self.assertEqual(P.busy(wall, [0, 0, 1, 1], []), 0)
+
+    def test_a_template_the_day_cannot_fill_is_skipped_with_the_reason(self):
+        self.assertEqual({t["id"] for t in P.templates()}, {"film", "frames", "magazine", "route"})
+        frames, = P.templates(["frames"])
+        picks = [dict(number=k, score=1, width=400, height=300) for k in range(3)]
+        self.assertEqual(P.assign(frames, picks, Path("."))[1], "needs 5 photographs, the day has 3")
+        with self.assertRaisesRegex(ValueError, "No poster template nonesuch"):
+            P.templates(["magazine", "nonesuch"])
+
+
+class Picks(unittest.TestCase):
+    def rows(self):
+        return [dict(number=k, name=f"IMG_{k:04}.jpg", sha256=f"{k:064x}", file=f"{k}.jpg", scene=1 if k <= 6 else 2,
+                     quality=1 - k / 10, highlights=0, time=f"2026-03-12T10:{k:02}:00") for k in range(1, 9)]
+
+    def vectors(self):
+        found = {k: np.eye(8)[k - 1] for k in range(1, 9)}
+        found[2] = np.eye(8)[0] * .95 + np.eye(8)[1] * .31
+        found[2] /= np.linalg.norm(found[2])
+        return found
+
+    def test_a_moment_gives_at_most_three_and_no_look_alikes(self):
+        chosen, passed = D.picks(self.rows(), {}, {}, self.vectors())
+        self.assertEqual([p["number"] for p in chosen], [1, 3, 4, 7, 8])
+        self.assertEqual({p["number"]: p["reason"] for p in passed},
+                         {2: "looks like a chosen photograph", 5: "its moment holds enough chosen photographs",
+                          6: "its moment holds enough chosen photographs"})
+        self.assertEqual([p["number"] for p in D.picks(self.rows(), {}, {}, {})[0]], [1, 7])
+
+    def test_a_persons_choice_comes_first_and_counts_in_its_moment(self):
+        chosen, _ = D.picks(self.rows(), {"keep": [6]}, {}, self.vectors())
+        self.assertEqual([(p["number"], p["rule"]) for p in chosen],
+                         [(1, "best of the rest"), (3, "best of the rest"), (6, "kept"), (7, "best of the rest"), (8, "best of the rest")])
+        shown = {f"{5:064x}": ["a-1"]}
+        self.assertEqual(D.picks(self.rows(), {"omit": {"1": "blurred"}}, shown, self.vectors())[0][0]["number"], 2)
+        self.assertIn((5, "posted"), [(p["number"], p["rule"]) for p in D.picks(self.rows(), {}, shown, self.vectors())[0]])
+
+
+class Faces(unittest.TestCase):
+    def test_a_face_comes_back_only_across_an_hour(self):
+        times = {1: "2026-03-12T10:00:00", 2: "2026-03-12T10:02:00", 3: "2026-03-12T10:05:00", 4: "2026-03-12T10:09:00",
+                 5: "2026-03-12T13:00:00", 6: "2026-03-12T16:00:00", 7: "2026-03-13T09:00:00"}
+        rows = [dict(number=k, roll="a", time=t, local_time=t) for k, t in times.items()]
+        stranger, traveller = np.eye(4)[0], np.eye(4)[1]
+        features = [(1, 0, stranger), (1, 1, traveller), (2, 0, stranger), (3, 0, stranger), (4, 0, stranger),
+                    (5, 0, traveller), (6, 0, traveller), (7, 0, traveller)]
+        results = {k: {} for k in times}
+        recurring(rows, results, features)
+        self.assertEqual({k: r["recurring"] for k, r in results.items() if r.get("recurring")}, {1: [1], 5: [0], 6: [0], 7: [0]})
+        results = {k: {} for k in times}
+        recurring([dict(r, time=None) for r in rows], results, features)
+        self.assertEqual(results[2].get("recurring"), [0])
+
+
+class Day(unittest.TestCase):
+    def test_the_example_day_without_models(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            args = ["--photos", str(EXAMPLE / "photos"), "--story", str(EXAMPLE / "story.json"), "--zone", "Europe/Lisbon", "--lite",
+                    "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"]
+            for roll in ROLLS:
+                args += ["--roll", roll]
+            quiet(book, args)
+            quiet(command, ["day", str(root), "2025-12-03"])
+            out = root / "days" / "2025-12-03"
+            day = record(out)
+            picks = day["picks"]
+            self.assertEqual((day["date"], day["member"], day["counts"]["picks"]), ("2025-12-03", None, len(picks)))
+            self.assertTrue(1 <= len(picks) <= 9)
+            self.assertEqual([p["time"] or "" for p in picks], sorted(p["time"] or "" for p in picks))
+            self.assertLessEqual({p["rule"] for p in picks}, RULES)
+            self.assertEqual(len({p["moment"] for p in picks}), len(picks))
+            for k, p in enumerate(picks, 1):
+                self.assertEqual(p["print"], f"picks/{k:02}.jpg")
+                self.assertEqual(size(out / p["print"])[1], "JPEG")
+            candidates = {n for m in day["moments"] for n in m["candidates"]}
+            self.assertEqual({p["number"] for p in picks} | {p["number"] for p in day["passed"]}, candidates)
+            self.assertFalse((out / "develop").exists())
+            made = {p["template"]: p for p in day["posters"]}
+            self.assertEqual(set(made), {"film", "frames", "magazine", "route"})
+            self.assertTrue(made["route"]["skipped"].startswith("needs 3 named stops"))
+            self.assertIn("file", made["magazine"])
+            for p in made.values():
+                self.assertTrue("file" in p or "skipped" in p)
+                if "file" in p:
+                    self.assertEqual(size(out / p["file"]), ((1440, 1920), "JPEG"))
+                    self.assertEqual(len(set(p["words"])), len(p["words"]))
+            self.assertEqual(len(day["carousel"]), len(picks))
+            for c in day["carousel"]:
+                self.assertEqual(size(out / c["file"]), ((1440, 1920), "JPEG"))
+            again = Path(tmp) / "again"
+            quiet(command, ["day", str(root), "2025-12-03", "--out", str(again), "--templates", "magazine"])
+            second = record(again)
+            self.assertEqual([p["template"] for p in second["posters"]], ["magazine"])
+            self.assertEqual([p["number"] for p in second["picks"]], [p["number"] for p in picks])
+            self.assertEqual((again / "posters/magazine.jpg").read_bytes(), (out / "posters/magazine.jpg").read_bytes())
+            with self.assertRaisesRegex(ValueError, "No poster template nonesuch"):
+                D.make(root, date(2025, 12, 3), Path(tmp) / "none", only=["nonesuch"])
+            with self.assertRaisesRegex(ValueError, "not a member"):
+                D.make(root, date(2025, 12, 3), Path(tmp) / "none", member="z")
+            with self.assertRaisesRegex(ValueError, "exists"):
+                D.make(root, date(2025, 12, 3), again)
+            self.assertFalse((Path(tmp) / "none").exists())
+            self.assertFalse((root / "book").exists())
+
+    def test_two_travellers_see_the_day_and_a_member_sees_their_own_posts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            photos, root = base / "photos", base / "project"
+            for roll in ("phone-a", "phone-b"):
+                (photos / roll).mkdir(parents=True)
+            photo(photos / "phone-a" / "IMG_0001.jpg", "2026:03:12 14:02:00", 0)
+            photo(photos / "phone-a" / "IMG_0002.jpg", "2026:03:12 14:10:00", 1)
+            shutil.copyfile(photos / "phone-a" / "IMG_0002.jpg", photos / "phone-b" / "IMG_5002.jpg")
+            photo(photos / "phone-b" / "IMG_5003.jpg", "2026:03:12 16:00:00", 2)
+            photo(photos / "phone-a" / "IMG_0004.jpg", "2026:03:12 16:30:00", 3)
+            photo(photos / "phone-a" / "IMG_0005.jpg", "2026:03:13 10:05:00", 4)
+            sha = {name: hashlib.sha256((photos / path).read_bytes()).hexdigest() for name, path in
+                   (("shared", "phone-a/IMG_0002.jpg"), ("later", "phone-b/IMG_5003.jpg"), ("last", "phone-a/IMG_0004.jpg"))}
+            (base / "story.json").write_text(json.dumps(dict(members=MEMBERS, carriers={"phone-a": "a", "phone-b": "b"})))
+            quiet(book, ["--lite", "--project", str(root), "--prepare", "--photos", str(photos), "--roll", "phone-a", "--roll", "phone-b",
+                         "--story", str(base / "story.json"), "--title", "海边", "--city", "Coast"])
+            sent = [
+                dict(id="a-1", author="a", at="2026-03-12T14:12:00+00:00", text="海边的风好大。", photos=[{"sha256": sha["shared"]}]),
+                dict(id="b-1", author="b", at="2026-03-12T14:13:00+00:00", text="同一张照片，我也想说一句。", photos=[{"sha256": sha["shared"]}]),
+                dict(id="b-2", author="b", at="2026-03-12T14:20:00+00:00", text="门口见？", book=False),
+                dict(id="a-3", author="a", at="2026-03-13T08:05:00+00:00", text="补记：傍晚那家店的橙子。", about={"photo": sha["later"]}),
+                dict(id="b-9", author="b", at="2026-03-12T16:31:00+00:00", text="只有我看得到的一句。", visible="author",
+                     photos=[{"sha256": sha["last"]}]),
+            ]
+            (base / "posts.json").write_text(json.dumps(sent, ensure_ascii=False), encoding="utf8")
+            quiet(command, ["post", str(root), str(base / "posts.json")])
+            quiet(command, ["day", str(root), "2026-03-12"])
+            trip = record(root / "days/2026-03-12")
+            self.assertEqual({p["id"] for p in trip["posts"]}, {"a-1", "b-1", "a-3"})
+            home = {n: m["moment"] for m in trip["moments"] for n in m["posts"]}
+            moment = {m["moment"]: m for m in trip["moments"]}
+            self.assertEqual(home["a-1"], home["b-1"])
+            self.assertIn("b", moment[home["a-3"]]["carriers"])
+            rules = {p["sha256"]: p["rule"] for p in trip["picks"]}
+            self.assertEqual(rules[sha["shared"]], "posted")
+            self.assertNotEqual(rules.get(sha["last"]), "posted")
+            words = " ".join(w for p in trip["posters"] for w in p.get("words", []))
+            for post in sent:
+                self.assertNotIn(post["text"], words)
+            quiet(command, ["day", str(root), "2026-03-12", "--member", "b", "--out", str(base / "b")])
+            mine = record(base / "b")
+            self.assertEqual((mine["member"], {p["id"] for p in mine["posts"]}), ("b", {"a-1", "b-1", "a-3", "b-9"}))
+            self.assertEqual({p["sha256"]: p["rule"] for p in mine["picks"]}[sha["last"]], "posted")
+            quiet(command, ["day", str(root), "2026-03-12", "--member", "a", "--out", str(base / "a")])
+            self.assertNotIn("b-9", {p["id"] for p in record(base / "a")["posts"]})
+
+    def test_a_theme_scans_nothing_again_and_a_choice_outlives_a_late_camera(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            photos, root = base / "photos", base / "project"
+            for roll in ("phone-a", "camera"):
+                (photos / roll).mkdir(parents=True)
+            photo(photos / "phone-a" / "IMG_0001.jpg", "2026:03:12 14:02:00", 0)
+            photo(photos / "phone-a" / "IMG_0002.jpg", "2026:03:12 14:40:00", 1)
+            photo(photos / "phone-a" / "IMG_0004.jpg", "2026:03:12 16:30:00", 3)
+            photo(photos / "camera" / "DSC_0100.jpg", "2026:03:12 18:00:00", 4)
+            quiet(book, ["--lite", "--project", str(root), "--prepare", "--photos", str(photos), "--roll", "phone-a", "--roll", "camera",
+                         "--title", "海边", "--city", "Coast"])
+            stills = root / "work/stills"
+
+            def number(name):
+                rows = json.loads((stills / "photos.private.json").read_text(encoding="utf8"))
+                return next(r["number"] for r in rows for s in r.get("sources", [r]) if s["name"].endswith(name))
+
+            def scan():
+                return {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in stills.iterdir() if p.is_file()}
+
+            def tell(**change):
+                story = json.loads((root / "story.private.json").read_text(encoding="utf8"))
+                (root / "story.private.json").write_text(json.dumps(dict(story, **change)), encoding="utf8")
+
+            kept = number("IMG_0004.jpg")
+            tell(keep=[kept])
+            quiet(command, ["day", str(root), "2026-03-12"])
+            first = record(root / "days/2026-03-12")
+            self.assertIn((kept, "kept"), [(p["number"], p["rule"]) for p in first["picks"]])
+            before = scan()
+            tell(theme="porto")
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "porto"), "--templates", "magazine"])
+            porto = record(base / "porto")
+            self.assertEqual(scan(), before)
+            self.assertNotEqual(porto["design"], first["design"])
+            self.assertEqual([p["number"] for p in porto["picks"]], [p["number"] for p in first["picks"]])
+            self.assertIn("Coast", next(p for p in first["posters"] if p["template"] == "magazine")["words"])
+            self.assertNotEqual((base / "porto/carousel/01.jpg").read_bytes(), (root / "days/2026-03-12/carousel/01.jpg").read_bytes())
+            photo(photos / "camera" / "DSC_0099.jpg", "2026:03:12 13:00:00", 5)
+            quiet(project.run, root, "prepare")
+            moved = number("IMG_0004.jpg")
+            self.assertEqual(moved, kept + 1)
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "camera")])
+            later = record(base / "camera")
+            self.assertIn((moved, "kept"), [(p["number"], p["rule"]) for p in later["picks"]])
+            self.assertTrue(next(p["name"] for p in later["picks"] if p["rule"] == "kept").endswith("IMG_0004.jpg"))
+            self.assertEqual(sum(m["photographs"].count(number("DSC_0099.jpg")) for m in later["moments"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

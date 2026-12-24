@@ -1,0 +1,26 @@
+{
+  "id": "frames",
+  "version": 1,
+  "name": "一日五帧",
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.012,
+  "elements": [
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [72, 70, 880, 120], "font": "serif", "weight": 700, "size": 92, "lines": 1, "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [72, 196, 880, 80], "font": "display-italic", "size": 60, "lines": 1, "colour": "accent"},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [960, 64, 408, 120], "font": "bodoni", "weight": 600, "size": 104, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "text": "{year}  ·  Nº {issue:02}", "box": [960, 196, 408, 50], "font": "bodoni", "weight": 500, "size": 28, "tracking": 4, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "rule", "box": [72, 296, 1296, 3], "colour": "ink"},
+    {"kind": "photo", "box": [72, 326, 1296, 640]},
+    {"kind": "photo", "box": [72, 984, 639, 400]},
+    {"kind": "photo", "box": [729, 984, 639, 400]},
+    {"kind": "photo", "box": [72, 1402, 639, 400]},
+    {"kind": "photo", "box": [729, 1402, 639, 400]},
+    {"kind": "text", "slot": 0, "text": "{numeral}", "box": [100, 346, 200, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "text", "slot": 1, "text": "{numeral}", "box": [98, 1002, 200, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "text", "slot": 2, "text": "{numeral}", "box": [755, 1002, 200, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "text", "slot": 3, "text": "{numeral}", "box": [98, 1420, 200, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "text", "slot": 4, "text": "{numeral}", "box": [755, 1420, 200, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "legend", "box": [72, 1824, 1296, 80], "columns": 5, "gap": 18, "entry": {"text": ["{numeral}  {time}\n{spot}", "{numeral}  {time}", "{numeral}"], "font": "serif", "weight": 430, "size": 25, "lines": 2, "leading": 1.4, "colour": "ink"}}
+  ]
+}

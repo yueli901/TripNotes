@@ -1,0 +1,255 @@
+"""One day of a trip: its moments, its best photographs and the posters made of them.
+
+A day runs from three in the morning to three in the morning, as in the book. On a prepared project
+its photographs go through the book's own steps: scenes, duplicates, stops and the travellers' posts.
+The chosen photographs are developed as the book develops its photographs, and the posters take the
+colours the book would give them. No page is composed and the book stays as it was.
+"""
+import argparse
+from collections import Counter
+from datetime import date, datetime, timezone
+import json
+import os
+from pathlib import Path
+import resource
+import shutil
+import sys
+from time import perf_counter
+from uuid import uuid4
+
+MOST, SHARE = 9, 3
+ALIKE = .85
+
+
+def likeness(r, others, vectors):
+    """How much r looks like the closest of others, by the vectors of the scan, and which one that is."""
+    v = vectors.get(r["number"])
+    found = [(float(v @ vectors[o["number"]]), o["number"]) for o in others
+             if v is not None and o is not r and o["number"] in vectors]
+    return max(found, default=(None, None))
+
+
+def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None):
+    """The best photographs of a day in the order they were taken, each with the rule that chose it,
+    and every other candidate with the reason it was passed over.
+
+    A person's own choice comes first: the cover, a featured or kept photograph, or one a traveller
+    showed in a post. Then the best of the others by the score the book chooses frames by, while each
+    looks like none already chosen and its moment holds fewer than share, up to most. A day of fewer
+    different photographs gives fewer. Without the vectors of a scan with models nothing tells that two
+    photographs differ, so a moment gives one photograph.
+    """
+    from .curate import merit, subject
+    score = score or merit
+    omitted = {int(n) for n in story.get("omit", {})}
+    candidates = [r for r in rows if "file" in r and r["number"] not in omitted]
+    by_number = {r["number"]: r for r in candidates}
+
+    def own(r):
+        n = r["number"]
+        return ("cover" if n == story.get("cover") else "featured" if n in story.get("feature", [])
+                else "kept" if n in story.get("keep", []) else "posted" if r["sha256"] in shown else None)
+
+    def near(r):
+        found, like = likeness(r, [by_number[c] for c in chosen], vectors)
+        return (found, like) if found is not None and found >= ALIKE else None
+
+    order = ("cover", "featured", "kept", "posted")
+    chosen, passed = {}, {}
+    mine = sorted((r for r in candidates if own(r)), key=lambda r: (order.index(own(r)), -score(r), r["number"]))
+    for r in mine + sorted((r for r in candidates if not own(r)), key=lambda r: (-score(r), r["number"])):
+        n, found = r["number"], near(r)
+        held = sum(by_number[c]["scene"] == r["scene"] for c in chosen)
+        if len(chosen) >= most:
+            passed[n] = dict(reason="the day is full")
+        elif own(r):
+            chosen[n] = own(r)
+        elif found:
+            passed[n] = dict(reason="looks like a chosen photograph", like=found[1], likeness=round(found[0], 3))
+        elif held >= (share if vectors else 1):
+            passed[n] = dict(reason="its moment holds enough chosen photographs", held=held)
+        else:
+            chosen[n] = "best of the rest"
+
+    def entry(n, rule):
+        r = by_number[n]
+        group = sorted((k for k in by_number if by_number[k]["scene"] == r["scene"]), key=lambda k: (-score(by_number[k]), k))
+        found, like = likeness(r, [by_number[c] for c in chosen], vectors)
+        return dict(number=n, name=r["name"], sha256=r["sha256"], time=r.get("time"), rule=rule,
+                    score=round(score(r), 3), rank=group.index(n) + 1, of=len(group), topic=subject(r),
+                    aesthetic=r.get("aesthetic"), quality=r["quality"], highlights=r["highlights"],
+                    people=r.get("people", []), recurring=r.get("recurring", []),
+                    like=like, likeness=None if found is None else round(found, 3))
+
+    timed = sorted(chosen.items(), key=lambda c: (by_number[c[0]].get("time") or "", c[0]))
+    return ([entry(n, rule) for n, rule in timed],
+            [dict(number=n, score=round(score(by_number[n]), 3), **why) for n, why in sorted(passed.items())])
+
+
+def moments(rows, halts, notes, spans, chosen):
+    """The scenes of a day in order, each with its times, its stop, its photographs, who took them and
+    the posts that tell of it. A post about the whole day belongs to no moment."""
+    from .curate import representative
+    from .record import device
+    from .trace import carrier
+    groups = {}
+    for r in rows:
+        if "scene" in r:
+            groups.setdefault(r["scene"], []).append(r)
+    by_number = {r["number"]: r for r in rows if "file" in r}
+    picked = {p["number"] for p in chosen}
+    found = []
+    for k, scene in enumerate(sorted(groups), 1):
+        members = groups[scene]
+        times = sorted(r["time"] for r in members if r.get("time"))
+        kept = [r["number"] for r in members if "file" in r]
+        stops = Counter(r["stop"] for r in members if r.get("stop") is not None)
+        stop = stops.most_common(1)[0][0] if stops else None
+        found.append(dict(moment=k, start=times[0] if times else None, end=times[-1] if times else None, stop=stop,
+                          place=halts[stop]["name"] if stop is not None else "",
+                          photographs=[r["number"] for r in members], candidates=kept,
+                          duplicates=sum("duplicate" in r for r in members), set_aside=sum("omitted" in r for r in members),
+                          representative=representative(kept, by_number) if kept else None,
+                          picks=[n for n in kept if n in picked], devices=sorted({device(r) for r in members}),
+                          carriers=sorted({w for r in members for w in [carrier(spans.get(device(r)), r.get("time"))] if w}),
+                          posts=[]))
+    for n in notes:
+        if n["by"] == "day":
+            continue
+        at = datetime.fromisoformat(n["at"])
+        timed = [m for m in found if m["start"] and datetime.fromisoformat(m["start"]) <= at]
+        inside = [m for m in timed if at <= datetime.fromisoformat(m["end"])]
+        home = (inside or timed or [None])[-1]
+        if home:
+            home["posts"].append(n["id"])
+    return found
+
+
+def counts(rows, found, chosen, notes, halts):
+    return dict(photographs=len(rows), candidates=sum("file" in r for r in rows),
+                duplicates=sum("duplicate" in r for r in rows), set_aside=sum("omitted" in r for r in rows),
+                moments=len(found), picks=len(chosen), posts=len(notes), stops=len(halts))
+
+
+def make(root, when, out=None, member=None, only=None):
+    """Write the outputs of one day of a prepared project into out, or else into the project's days folder.
+
+    The day is seen by the whole trip, or by member, who also sees the posts kept for their own eyes. A post
+    seen by its author alone never makes a photograph count as shown to the trip. only names the posters
+    to make, all of them by default."""
+    from . import __version__
+    from . import posts as sent
+    from .book import prepare
+    from .curate import choose, features, measure
+    from .develop import develop
+    from .itinerary import survey
+    from .poster import render, templates
+    from .project import latest, locked, settings
+    from .record import carriers, device
+    from .sequence import day as day_of
+    from .steps import Watch
+    from .store import Store
+    started = perf_counter()
+    root = root.resolve()
+    token = json.loads((root / "project.private.json").read_text(encoding="utf8"))["id"]
+    work = root / "work"
+    folder = work / "stills"
+    marker = work / ".tripnotes"
+    if work.is_symlink() or not marker.is_file() or marker.read_text() != token or not (folder / "photos.private.json").is_file():
+        raise ValueError("Run prepare or make first")
+    target = (out.resolve() if out else root / "days" / when.isoformat())
+    if out and target.exists():
+        raise ValueError(f"{out} exists")
+    if work in target.parents or target == work or root / "book" in (target, *target.parents):
+        raise ValueError("Keep the outputs of a day outside work and book")
+    templates(only)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temp = target.with_name("." + target.name + "-" + uuid4().hex[:10])
+    with locked(root):
+        temp.mkdir(mode=0o700)
+        try:
+            args = argparse.Namespace(**dict(settings(root), stills=folder, trip=root / "trip"))
+            story = json.loads(latest(root).read_text(encoding="utf8"))
+            members = sent.members(story)
+            if member and member not in (members or {}):
+                raise ValueError(f"{member} is not a member of the trip")
+            photos, story = prepare(args, folder, story, Watch(), cached=True)
+            rows = [r for r in photos if day_of(r) == when.isoformat()]
+            if not rows:
+                raise ValueError(f"The project has no photograph of {when.isoformat()}")
+            choose(rows, folder, story)
+            for r in rows:
+                if "file" in r and "quality" not in r:
+                    measure(folder, r)
+            halts, _ = survey(rows, story, args.models)
+            accepted = sent.read(args.trip)
+            notes, fates = sent.place(sent.state(accepted), members, photos, args.zone, "recap" not in args.disable)
+            fates = [f for f in fates if f["visible"] == "trip" or f["author"] == member]
+            seen = {f["id"]: f["visible"] for f in fates}
+            notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
+            spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
+            chosen, passed = picks(rows, story, sent.shown(fates), features(folder))
+            found = moments(rows, halts, notes, spans, chosen)
+            for m in found:
+                for p in chosen:
+                    if p["number"] in m["picks"]:
+                        p.update(moment=m["moment"], place=m["place"])
+            by_number = {r["number"]: r for r in rows}
+            selected = [by_number[p["number"]] for p in chosen]
+            develop(selected, args.photos, folder, temp / "develop", story, args.disable, store=Store(root / "store"))
+            (temp / "picks").mkdir()
+            for k, (p, r) in enumerate(zip(chosen, selected), 1):
+                p["print"] = f"picks/{k:02}.jpg"
+                shutil.copyfile(temp / "develop" / r["file"], temp / p["print"])
+                p.update({key: r[key] for key in ("width", "height", "people", "faces", "development") if key in r})
+            shutil.rmtree(temp / "develop")
+            told = story.get("days", {}).get(when.isoformat(), {})
+            window = story.get("window")
+            dated = sorted({day_of(r) for r in photos if r.get("time")})
+            issue = ((when - date.fromisoformat(window[0])).days + 1 if window
+                     else dated.index(when.isoformat()) + 1 if when.isoformat() in dated else None)
+            spec = story.get("theme", "auto" if args.insights else "catalogue")
+            if spec == "auto":
+                from .palette import derive
+                design = derive(folder, selected={p["number"] for p in chosen} or None)[0]
+            else:
+                from .themes import resolve
+                design = resolve(spec)
+            day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
+                       city=told.get("city") or args.city, events=told.get("events", []), design=design,
+                       stops=[{k: s.get(k) for k in ("start", "end", "name", "named", "located", "timed")} for s in halts],
+                       moments=found, picks=chosen, passed=passed, posts=notes,
+                       counts=counts(rows, found, chosen, notes, halts))
+            day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)
+            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+            day["made"] = dict(version=__version__, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                               seconds=round(perf_counter() - started, 1), peak_memory=peak,
+                               cores=len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
+            (temp / "day.private.json").write_text(json.dumps(day, ensure_ascii=False, indent=2, default=str), encoding="utf8")
+            if target.exists():
+                old = target.with_name("." + target.name + "-old-" + uuid4().hex[:10])
+                target.rename(old)
+                temp.rename(target)
+                shutil.rmtree(old)
+            else:
+                temp.rename(target)
+        finally:
+            if temp.exists():
+                shutil.rmtree(temp)
+    return target
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="tripnotes day", description=__doc__.split("\n\n")[0])
+    parser.add_argument("project", type=Path, help="project folder, after prepare or make")
+    parser.add_argument("date", type=date.fromisoformat, help="the day, such as 2025-12-03")
+    parser.add_argument("--out", type=Path, help="new folder for the outputs (default: PROJECT/days/DATE)")
+    parser.add_argument("--member", help="the member who sees the day, with the posts kept for their own eyes (default: the whole trip)")
+    parser.add_argument("--templates", help="the posters to make, such as magazine,frames (default: all)")
+    args = parser.parse_args(argv)
+    only = [t.strip() for t in args.templates.split(",") if t.strip()] if args.templates else None
+    print("Ready", make(args.project, args.date, args.out, args.member, only), flush=True)
+
+
+if __name__ == "__main__":
+    main()

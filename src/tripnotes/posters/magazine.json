@@ -1,0 +1,15 @@
+{
+  "id": "magazine",
+  "version": 2,
+  "name": "杂志封面",
+  "canvas": [1440, 1920],
+  "ground": "dark",
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 1440, 1920], "clear": [[0, 0, 1440, 470], [0, 1440, 1440, 480]]},
+    {"kind": "text", "text": ["{latin}", "{city}", "{place}"], "box": [70, 92, 1300, 290], "font": "bodoni-italic", "weight": 640, "size": 250, "lines": 1, "align": "center", "valign": "center", "colour": "auto", "glow": 0.55, "shade": {"from": 0, "to": 760, "alpha": 0.45}},
+    {"kind": "text", "text": "Nº {issue:02}    {date:%Y.%m.%d}    {weekday_en}", "box": [70, 392, 1300, 56], "font": "bodoni", "weight": 500, "size": 30, "tracking": 5, "lines": 1, "align": "center", "colour": "auto", "glow": 0.6},
+    {"kind": "text", "name": "title", "text": ["{title}", "{place}", "{city}"], "box": [96, 1470, 1248, 260], "font": "serif", "weight": 700, "size": 124, "lines": 2, "leading": 1.18, "valign": "bottom", "colour": "auto", "glow": 0.5, "shade": {"from": 1920, "to": 1180, "alpha": 0.55}},
+    {"kind": "rule", "with": ["title"], "box": [96, 1764, 132, 4], "colour": "foil"},
+    {"kind": "text", "text": ["{stops}", "{city}"], "box": [96, 1790, 1248, 60], "font": "serif", "weight": 430, "size": 36, "tracking": 3, "lines": 1, "colour": "auto", "glow": 0.6}
+  ]
+}
