@@ -17,14 +17,14 @@ KEYS = {
     "time": ("times",),
     "rotation": ("rotate",),
     "scene": ("split", "join"),
-    "duplicate": ("repeats", "keep", "omit", "apart"),
-    "printed": ("keep", "omit", "reserve", "clippings", "feature", "cover"),
+    "duplicate": ("repeats", "keep", "omit", "apart", "beside"),
+    "printed": ("keep", "omit", "reserve", "clippings", "feature", "cover", "beside"),
     "stop": None,
     "stop name": ("places", "said"),
-    "chapter": ("chapters",),
-    "page": None,
+    "chapter": ("chapters", "beside"),
+    "page": ("beside",),
     "frame": None,
-    "crop": None,
+    "crop": ("crop",),
     "development": ("develop", "clippings"),
 }
 PLACE = ("printed", "page", "kind", "chapter", "scene", "stop", "frame", "crop")
@@ -45,7 +45,7 @@ def said(story, n):
     for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart"):
         if n in story.get(key, []):
             found[key] = True
-    for key in ("omit", "rotate", "develop", "times"):
+    for key in ("omit", "rotate", "develop", "times", "crop", "beside"):
         if str(n) in story.get(key, {}):
             found[key] = story[key][str(n)]
     if story.get("cover") == n:

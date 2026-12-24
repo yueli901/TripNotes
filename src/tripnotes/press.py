@@ -102,7 +102,17 @@ def cdays(p):
     return date.fromisoformat(p["day"]).strftime("%d  %b").upper() if p["day"]!="undated" else ""
 
 
+def hours(p):
+    """The first and the last time of a page's photographs, of those that stand at their own place. A
+    photograph set beside another keeps its own time, which may fall on another day than the page's."""
+    own=[r for r in p["photos"] if not r.get("beside")] or p["photos"]
+    times=[r["time"][11:16] for r in own if r["time"] and r.get("clock") not in ESTIMATED]
+    return "   –   ".join(dict.fromkeys(times[::max(1,len(times)-1)]))
+
+
 def crop(r,slot):
+    """Where the photograph goes so that it fills the slot, or shows whole in it: whole when it shows people,
+    when filling would cut too much, and when a person cropped it already."""
     x,y,w,h=slot
     ratio=r["ratio"]
     iw,ih=max(w,h*ratio),max(h,w/ratio)
@@ -111,7 +121,7 @@ def crop(r,slot):
         u = min(max(u,(c+.05)*iw-w),(a-.05)*iw) if a>.05 else 0
         v = min(max(v,(d+.06)*ih-h),(b-.06)*ih) if b>.06 else 0
         u,v=max(0,min(u,iw-w)),max(0,min(v,ih-h))
-    if (r.get("people") or r.get("faces") or min(w/iw,h/ih)<.825 or any(a*iw<u or b*ih<v or c*iw>u+w or d*ih>v+h
+    if (r.get("people") or r.get("faces") or r.get("development",{}).get("crop") or min(w/iw,h/ih)<.825 or any(a*iw<u or b*ih<v or c*iw>u+w or d*ih>v+h
                                   for a,b,c,d in r.get("faces",[]))):
         iw,ih=min(w,h*ratio),min(h,w/ratio)
         u,v=(iw-w)/2,(ih-h)/2
@@ -266,9 +276,8 @@ class Press:
         if opener:
             self.chapter(p,dark,accent)
         else:
-            times=[r["time"][11:16] for r in p["photos"] if r["time"] and r.get("clock") not in ESTIMATED]
             self.txt(M,31,cdays(p),"Helvetica-Bold",9.3,accent)
-            self.txt(W-M,31,"   –   ".join(dict.fromkeys(times[::max(1,len(times)-1)])),"Helvetica-Bold",9.3,accent,"right")
+            self.txt(W-M,31,hours(p),"Helvetica-Bold",9.3,accent,"right")
             self.star(W/2,27,8,accent,bg)
         top=140 if opener else 49
         bottom=H-58

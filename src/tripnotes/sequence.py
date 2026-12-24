@@ -90,12 +90,76 @@ def partition(roll):
     return plan(0,0)[1]
 
 
+def hosts(story):
+    """For each photograph the story sets beside another, the photograph at the head of its chain."""
+    moves = {int(n): int(m) for n, m in story.get("beside", {}).items()}
+    found = {}
+    for n in moves:
+        k, seen = n, set()
+        while k in moves:
+            if k in seen:
+                raise ValueError(f"Photographs {', '.join(map(str, sorted(seen)))} are set beside each other in a ring")
+            seen.add(k)
+            k = moves[k]
+        found[n] = k
+    return found
+
+
+def beside(rows, story):
+    """The rows with each photograph that the story sets beside another moved to follow it, marked with the
+    number of that one under beside. It keeps its own time. Several set beside one photograph follow it in
+    their own order."""
+    moves = {int(n): int(m) for n, m in story.get("beside", {}).items()}
+    present = {r["number"] for r in rows}
+    for n in hosts(story):
+        for k in (n, moves[n]):
+            if k not in present:
+                raise ValueError(f"Photograph {n} is set beside {moves[n]}, and {k} is not among the photographs of the pages")
+    after = {}
+    for r in rows:
+        if r["number"] in moves:
+            r["beside"] = moves[r["number"]]
+            after.setdefault(moves[r["number"]], []).append(r)
+    out = []
+
+    def put(r):
+        out.append(r)
+        for f in after.get(r["number"], []):
+            put(f)
+    for r in rows:
+        if r["number"] not in moves:
+            put(r)
+    return out
+
+
+def pages(subset, story):
+    """The photographs of a chapter in groups of a page. A photograph set beside another stands at the time
+    and in the scene of the head of its chain, so it goes on that one's page when the page has room."""
+    head = hosts(story)
+    by = {r["number"]: r for r in subset}
+    view = []
+    for r in subset:
+        lead = by.get(head.get(r["number"]))
+        view.append(dict(r, time=lead["time"], scene=lead.get("scene")) if lead else r)
+    groups, start = [], 0
+    for g in partition(view):
+        groups.append(subset[start:start + len(g)])
+        start += len(g)
+    return groups
+
+
 def dates(rows, tracks):
     return sorted({day(r) for r in rows if day(r)!="undated"} |
                   {book_day(t["start"]).isoformat() for t in tracks if t["start"] and t["rows"]})
 
 
 def chapters(rows, tracks, story):
+    """The chapters with their photographs. A photograph set beside another goes in that one's chapter."""
+    head = hosts(story)
+    by = {r["number"]: r for r in rows}
+
+    def host(r):
+        return by.get(head.get(r["number"]), r)
     if story.get("chapters"):
         result = []
         chapters = story["chapters"]
@@ -103,13 +167,13 @@ def chapters(rows, tracks, story):
         if starts != sorted(set(starts)) or min(r["number"] for r in rows) < starts[0]:
             raise ValueError("Chapter starts must be increasing and cover the entire roll")
         for i, spec in enumerate(chapters):
-            subset = [r for r in rows if starts[i] <= r["number"] and (i+1==len(starts) or r["number"]<starts[i+1])]
+            subset = [r for r in rows if starts[i] <= host(r)["number"] and (i+1==len(starts) or host(r)["number"]<starts[i+1])]
             result.append((spec, subset))
         return result
     result = []
     by_day = {d:[] for d in dates(rows, tracks)}
     for r in rows:
-        by_day.setdefault(day(r), []).append(r)
+        by_day.setdefault(day(host(r)), []).append(r)
     for d, subset in by_day.items():
         label=story.get("days",{}).get(d,{})
         result.append((dict(day=d,title=label.get("title",""),latin=label.get("latin",""),theme=label.get("theme"),city=label.get("city")), subset))
@@ -322,6 +386,7 @@ def sequence(photos, folder, tracks, story, minutes, engine=None, told=None):
     rows = list(index.values())
     if not story.get("chapters") and all(r.get("time") for r in rows):
         rows.sort(key=lambda r:(r["time"],r["number"]))
+    rows = beside(rows, story)
     spans = dates(rows+[cover],tracks)
     body = []
     auto = []
@@ -331,7 +396,7 @@ def sequence(photos, folder, tracks, story, minutes, engine=None, told=None):
             continue
         d = spec.get("day") or subset[0]["day"]
         meta = dict(day=d, chapter=number, theme=spec.get("theme"), city=spec.get("city"), title=spec.get("title",""), latin=spec.get("latin",""))
-        chunk = [dict(dict(meta,day=g[0]["day"]),kind="photos",photos=g,quotes=[]) for g in partition(subset) if g]
+        chunk = [dict(dict(meta,day=g[0]["day"]),kind="photos",photos=g,quotes=[]) for g in pages(subset, story) if g]
         if not chunk or spec.get("voices"):
             chunk.append(dict(**meta,kind="voices",photos=[],quotes=[]))
         if "quotes" in spec:

@@ -36,8 +36,15 @@ def subject(row):
     return next(iter(row.get("topics",{})),None)
 
 
+def chosen(story):
+    """The photographs a person chose: kept, featured, cut out, the cover, and both of each pair set beside."""
+    pairs=[int(k) for pair in story.get("beside",{}).items() for k in pair]
+    return set(story.get("keep",[])+story.get("clippings",[])+story.get("feature",[])+pairs)|(
+        {story["cover"]} if story.get("cover") else set())
+
+
 def reserve(photos,story):
-    forced=set(story.get("keep",[])+story.get("clippings",[])+story.get("feature",[])+[story.get("cover")])
+    forced=chosen(story)
     choices=set(story.get("reserve",[]))
     for row in photos:
         n=row["number"]
@@ -327,10 +334,7 @@ def select(rows,folder,story,shown=()):
     apart=set(story.get("apart",[]))
     groups=bursts(items,pairs,vectors,apart)
     by_id={r["number"]:r for r in items}
-    protected=(set(story.get("keep",[])) | set(story.get("clippings",[])) | set(story.get("feature",[]))
-               | {r["number"] for r in items if r["sha256"] in shown})
-    if story.get("cover"):
-        protected.add(story["cover"])
+    protected=chosen(story)|{r["number"] for r in items if r["sha256"] in shown}
     for i,group in groups.items():
         if len(group)<2 or i!=min(group):
             continue

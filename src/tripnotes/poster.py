@@ -548,13 +548,14 @@ def poster(template, day, prints, design, stills=None, rows=None):
 
 def carousel(day, prints, design):
     """Each chosen photograph as a picture of the posters' shape, in the order taken: cut to the shape
-    when that loses little and nobody, else set on the paper of the day with its time and place."""
+    when that loses little and nobody, else set on the paper of the day with its time and place. A
+    photograph a person cropped is set on the paper as they cropped it."""
     (prints / "carousel").mkdir(exist_ok=True)
     made = []
     for k, p in enumerate(day["picks"], 1):
         name = f"carousel/{k:02}.jpg"
         found = window(p["width"], p["height"], guarded(p), SIZE[0] / SIZE[1])
-        if found and found["lost"] <= LOSS:
+        if found and found["lost"] <= LOSS and not p.get("development", {}).get("crop"):
             picture = cut(prints / p["print"], found["box"], SIZE)
             made.append(dict(number=p["number"], file=name, **found))
         else:

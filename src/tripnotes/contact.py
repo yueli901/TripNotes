@@ -78,14 +78,17 @@ def board(rows,folder,out,story,asked=()):
             status="备选 · "+row["backup"]
         if row.get("number")==story.get("cover"):
             status="封面"
+        after=story.get("beside",{}).get(str(n))
         detail=" · ".join(word for word in [row.get("roll",""),status, f"转正 {angle}°" if angle else "",
+                "裁过" if str(n) in story.get("crop",{}) else "", f"跟在 #{int(after):03} 后" if after else "",
                 "未记录拍摄时间" if not row.get("time") else "", "估计时间" if row.get("clock") in ESTIMATED else "",
                 "方向待核" if rotation.get("review") else "", "有人物" if row.get("people") else "",
                 "无 GPS" if not row.get("gps") else ""] if word)
         tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}">
           <img alt="{n}" src="data:image/jpeg;base64,{src}">
           <figcaption>#{n:03}　场景 {row.get("scene","—")}　{escape((row["time"] or "")[5:16].replace("T"," "))}</figcaption>
-          <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button></div><em></em></figure>''')
+          <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button></div>
+          <div class="after"><input inputmode="numeric" placeholder="编号" aria-label="跟在哪一张后面" value="{int(after) if after else ''}"><button>跟在后面</button></div><em></em></figure>''')
     questions=(QUESTIONS+"".join(question(i,q,folder) for i,q in enumerate(asked))+"</section>") if asked else ""
     (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main><script>const story="+data+";"+SCRIPT,encoding="utf8")
 
@@ -96,18 +99,28 @@ HEAD="""<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewpor
 body{margin:0;background:#faf8f3;color:#292724;font:15px Georgia,serif}header{padding:18px;background:#282720;color:#f6ebd8;position:sticky;top:0;z-index:3}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px;padding:18px}
 button{font-size:14px;background:#fbf7ee;color:#523a24;border:1px solid #baa996;padding:6px 10px;cursor:pointer}button:hover{background:#fcdfbc}
-figure{margin:0}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220px;object-fit:contain}
+figure{margin:0;position:relative}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220px;object-fit:contain}
+figure .kept{position:absolute;outline:2px solid #f5bb55;background:rgba(245,187,85,.14);pointer-events:none}
+figure .after{margin-top:6px}figure .after input{width:4.5em;font-size:14px;padding:5px;margin-right:6px}
 em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
 #questions{padding:6px 18px 0}#questions h2{font-weight:normal;color:#83371e}#questions article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;border-top:1px solid #c9b9a3;padding:14px 0}
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
 #questions .four img{max-width:calc(25% - 5px)}#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
-<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。</header>"""
+<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make。</header>"""
 QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""
 SCRIPT="""
 let keep=new Set(story.keep||[]);
 story.omit=story.omit||{};
 story.rotate=story.rotate||{};
+function frame(card,box){
+ let mark=card.querySelector(".kept");
+ if(!box){if(mark)mark.remove();return;}
+ const img=card.querySelector("img"),w=img.naturalWidth,h=img.naturalHeight,s=Math.min(img.clientWidth/w,img.clientHeight/h);
+ const left=img.offsetLeft+(img.clientWidth-w*s)/2,top=img.offsetTop+(img.clientHeight-h*s)/2;
+ if(!mark){mark=document.createElement("span");mark.className="kept";card.appendChild(mark);}
+ Object.assign(mark.style,{left:left+box[0]*w*s+"px",top:top+box[1]*h*s+"px",width:(box[2]-box[0])*w*s+"px",height:(box[3]-box[1])*h*s+"px"});
+}
 function filterShots(show){
  document.querySelectorAll("figure").forEach(card=>card.hidden=!show(card));
  window.scrollTo(0,0);
@@ -118,6 +131,35 @@ document.querySelector("main").onclick=e=>{
  if(e.target.tagName!=="BUTTON")return;
  const card=e.target.closest('figure'),n=Number(card.dataset.n),op=e.target.textContent,msg=card.querySelector('em');
  if(op==='同场景'){filterShots(other=>other.dataset.scene===card.dataset.scene);return;}
+ if(op==='裁剪'){
+   if((story.rotate[n]??Number(card.dataset.angle))!==Number(card.dataset.angle)){msg.textContent='方向要等 make 转过来再裁';return;}
+   const img=card.querySelector("img");
+   if(story.crop)delete story.crop[n];
+   frame(card,null);img.draggable=false;img.style.touchAction="none";msg.textContent='在照片上拖出要留下的部分';
+   img.onpointerdown=start=>{
+     start.preventDefault();img.setPointerCapture(start.pointerId);
+     const r=img.getBoundingClientRect(),w=img.naturalWidth,h=img.naturalHeight,s=Math.min(r.width/w,r.height/h);
+     const x0=r.left+(r.width-w*s)/2,y0=r.top+(r.height-h*s)/2,clamp=v=>Math.min(1,Math.max(0,v));
+     const at=ev=>[clamp((ev.clientX-x0)/(w*s)),clamp((ev.clientY-y0)/(h*s))],a=at(start);
+     const span=ev=>{const b=at(ev);return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])].map(v=>Math.round(v*1000)/1000);};
+     img.onpointermove=ev=>frame(card,span(ev));
+     img.onpointerup=end=>{
+       img.onpointerdown=img.onpointermove=img.onpointerup=null;
+       const box=span(end);
+       if(!(box[2]>box[0]&&box[3]>box[1])){frame(card,null);msg.textContent='拖出一个框，不要只点一下，再点“裁剪”重来';return;}
+       story.crop=story.crop||{};story.crop[n]=box;frame(card,box);
+       msg.textContent='下次 render 或 make · 裁剪';
+     };
+   };
+   return;
+ }
+ if(op==='跟在后面'){
+   const value=card.querySelector(".after input").value.trim(),m=Number(value);
+   story.beside=story.beside||{};
+   if(!value){delete story.beside[n];msg.textContent='下次 render 或 make · 按自己的时间排';return;}
+   if(!Number.isInteger(m)||m<1||m===n){msg.textContent='写另一张照片的编号';return;}
+   story.beside[n]=m;msg.textContent='下次 render 或 make · 跟在 #'+String(m).padStart(3,"0")+' 后';return;
+ }
  if(op==='左转'){
    story.rotate[n]=((story.rotate[n]??Number(card.dataset.angle))+90)%360;
    let extra=story.rotate[n]-Number(card.dataset.angle);
@@ -136,6 +178,9 @@ document.querySelector("main").onclick=e=>{
  }
  msg.textContent='下次生成 · '+op;
 };
+window.addEventListener("load",()=>document.querySelectorAll("main figure").forEach(card=>{
+ const box=(story.crop||{})[card.dataset.n];if(box)frame(card,box);
+}));
 const asked=document.getElementById("questions");
 if(asked)asked.onclick=e=>{
  if(e.target.tagName!=="BUTTON")return;

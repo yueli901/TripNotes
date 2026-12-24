@@ -27,7 +27,9 @@ from .days import day, inside, opening
 
 LAYOUT = 1
 LISTS = ("keep", "feature", "clippings", "reserve", "split", "join", "apart")
-TABLES = ("omit", "rotate", "develop", "repeats", "times")
+TABLES = ("omit", "rotate", "develop", "repeats", "times", "crop", "beside")
+# The tables whose values name a photograph as well, so the values move to the new numbering too.
+NAMED = ("repeats", "beside")
 RANGE = re.compile(r"(\d+)\.(\d+-\d+)")
 CLOCK = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?")
 
@@ -164,9 +166,9 @@ def carry(story, rows, tracks=None):
             moved = {}
             for k, v in story[key].items():
                 target = move(key, k, v)
-                if key == "repeats":
+                if key in NAMED:
                     v = move(key, v)
-                if target and not (key == "repeats" and v in (None, target)):
+                if target and not (key in NAMED and v in (None, target)):
                     moved[str(target)] = v
             story[key] = moved
     if "punctuation" in story:

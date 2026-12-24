@@ -112,7 +112,7 @@ STEPS = (
     dict(name="sequence", does="Lays the photographs out as pages, and sets excerpts beside the photographs they belong to",
          calls=("sequence.sequence",),
          reads=("rows", "stills", "tracks", "story"),
-         adds=dict(rows=("duplicate", "omitted", "feature"),
+         adds=dict(rows=("duplicate", "omitted", "feature", "beside"),
                    pages=("kind", "photos", "quotes", "day", "chapter", "theme", "city", "title", "latin", "opener", "dates"),
                    quotes=("time", "track", "start", "end", "text", "first", "stop", "score", "cues", "gap", "anchor", "topic",
                            "association", "place", "named", "after", "punctuation")),

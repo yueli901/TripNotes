@@ -30,6 +30,41 @@ def source(row,originals,stills):
     return frame,name
 
 
+def part(n,story):
+    """The crop a person set for photograph n: the left, top, right and bottom of the part to print, as
+    fractions of the photograph as it stands upright. None when the story sets none."""
+    box=story.get("crop",{}).get(str(n))
+    if box is None:
+        return None
+    if not (isinstance(box,list) and len(box)==4 and all(type(v) in (int,float) for v in box)
+            and 0<=box[0]<box[2]<=1 and 0<=box[1]<box[3]<=1):
+        raise ValueError(f"Give the crop of photograph {n} as the left, top, right and bottom of the part to print, each from 0 to 1")
+    return [float(v) for v in box]
+
+
+def inside(boxes,box):
+    """Boxes of people or faces as fractions of the part a person kept. A box outside it goes."""
+    x0,y0,x1,y1=box
+    found=[]
+    for b in boxes:
+        a,t,c,d=max(b[0],x0),max(b[1],y0),min(b[2],x1),min(b[3],y1)
+        if a<c and t<d:
+            found.append([(a-x0)/(x1-x0),(t-y0)/(y1-y0),(c-x0)/(x1-x0),(d-y0)/(y1-y0),*b[4:]])
+    return found
+
+
+def cut(frame,row,box):
+    """The part of the frame a person kept. The row takes its size and the people and faces in it."""
+    x0,y0,x1,y1=box
+    edges=(round(x0*frame.width),round(y0*frame.height),round(x1*frame.width),round(y1*frame.height))
+    if edges[0]>=edges[2] or edges[1]>=edges[3]:
+        raise ValueError(f"The crop of photograph {row['number']} keeps no pixels")
+    frame=frame.crop(edges)
+    row.update(width=frame.width,height=frame.height,ratio=frame.width/frame.height,
+               **{k:inside(row[k],box) for k in ("people","faces") if k in row})
+    return frame
+
+
 def finish(frame,row,options):
     preview=frame.copy()
     preview.thumbnail((750,750))
@@ -92,7 +127,7 @@ def match_light(rows,stills):
             row["reference_median"]=int(np.median(nearby))
 
 
-def restore(rows,dest,scene,options):
+def restore(rows,dest,scene,options,story):
     manifest=dest/"scene.private.json"
     message="Developed images unavailable or changed. Run render."
     if not manifest.is_file():
@@ -108,7 +143,9 @@ def restore(rows,dest,scene,options):
             continue
         n=row["number"]
         meta=old["development"]
-        if meta["options"]!=options(n) or any(meta.get("source_"+key,[])!=row.get(key,[]) for key in ("people","faces")):
+        box=part(n,story)
+        if meta["options"]!=options(n) or meta.get("crop")!=box or any(
+                meta.get("source_"+key,[])!=(inside(row.get(key,[]),box) if box else row.get(key,[])) for key in ("people","faces")):
             raise ValueError(message)
         filename=f"{n:04}.jpg"
         if old["file"]!=(scene/filename).as_posix() or not (dest/filename).is_file():
@@ -140,22 +177,25 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=No
         dest=work/scene
         def options(n):
             opts=defaults.copy() if n not in story.get("clippings",[]) else dict.fromkeys(defaults,False)
+            if part(n,story):
+                opts["zoom"]=False
             override=overrides.get(str(n),{})
             if not all(k in opts and type(v)==bool for k,v in override.items()):
                 raise ValueError(f"Invalid develop override for {n}")
             opts.update(override)
             return opts
         if reflow:
-            restore(rows,dest,scene,options)
+            restore(rows,dest,scene,options,story)
             continue
         dest.mkdir(mode=0o700,parents=True)
         count=0
         def process(row):
             n=row["number"]
             opts=options(n)
+            box=part(n,story)
             key=shelf and shelf.key(row["sha256"],row.get("render_edge"),row["width"],row["height"],row["ratio"],
                                     row.get("rotation",{}).get("ccw",0),row.get("people",[]),row.get("faces",[]),
-                                    row.get("reference_median"),opts)
+                                    row.get("reference_median"),opts,*([box] if box else []))
             kept=shelf and shelf.get(key)
             if kept:
                 row.update(kept["row"])
@@ -165,8 +205,12 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=No
                 with Image.open(shelf.path(key,".before.png")) as before, Image.open(shelf.path(key,".after.png")) as after:
                     return n,before.convert("RGB"),after.convert("RGB"),row["development"]
             frame,profile=source(row,originals,stills)
+            if box:
+                frame=cut(frame,row,box)
             after,meta=finish(frame,row,opts)
             meta["profile"]=profile
+            if box:
+                meta["crop"]=box
             row["development"]=meta
             row["file"]=(scene/f"{n:04}.jpg").as_posix()
             after.save(work/row["file"],quality=91,subsampling=0)

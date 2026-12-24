@@ -66,7 +66,7 @@ class Trace(unittest.TestCase):
                     self.assertEqual(list(e["steps"])[:2], ["inventory", "scan"])
                     self.assertIn("placement", e["steps"]["render"])
                     self.assertIn("scene", e["steps"]["selection"])
-                self.assertEqual(found["keys"]["page"], None)
+                self.assertEqual((found["keys"]["stop"], found["keys"]["frame"], found["keys"]["page"]), (None, None, ["beside"]))
                 self.assertEqual((found["keys"]["rotation"], found["keys"]["time"]), (["rotate"], ["times"]))
                 self.assertEqual({e["changed"] for e in found["photographs"]}, {None})
                 # A person turns one photograph, takes another out and switches off the tone of a third.

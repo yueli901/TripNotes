@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 from .project import latest,locked,settings
+from .record import NAMED,TABLES
 
 
 def numbers(ranges):
@@ -24,9 +25,9 @@ def subset(rows,story,ids):
             story[key]=[n for n in story[key] if n in ids]
     if story.get("cover") not in ids:
         story.pop("cover",None)
-    for key in ("omit","rotate","develop","repeats","times"):
+    for key in TABLES:
         if key in story:
-            story[key]={n:v for n,v in story[key].items() if int(n) in ids and (key!="repeats" or v in ids)}
+            story[key]={n:v for n,v in story[key].items() if int(n) in ids and (key not in NAMED or v in ids)}
     chapters=story.get("chapters",[])
     if chapters:
         selected=[]
