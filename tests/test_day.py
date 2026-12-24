@@ -103,6 +103,17 @@ class Posters(unittest.TestCase):
             self.assertGreater(P.busy(wall, [0, 0, 1, 1], clear), .5)
             self.assertEqual(P.busy(wall, [0, 0, 1, 1], []), 0)
 
+    def test_a_masthead_keeps_its_hairlines_in_the_feed(self):
+        import cv2
+        from PIL import ImageDraw
+        for size in (250, 200, 160, 120):
+            im = Image.new("L", (2 * size, 2 * size), 0)
+            ImageDraw.Draw(im).text((size // 2, size // 2), "H", font=P.font("bodoni-italic", size, 640), fill=255)
+            seen = round(2 * size * 3 * P.FEED / P.SIZE[0])
+            for picture, least in ((im, 128), (im.resize((seen, seen), Image.Resampling.BILINEAR), 64)):
+                ink = (np.asarray(picture) >= least).astype(np.uint8)
+                self.assertEqual(cv2.connectedComponents(ink)[0] - 1, 1, (size, picture.size))
+
     def test_a_template_the_day_cannot_fill_is_skipped_with_the_reason(self):
         self.assertEqual({t["id"] for t in P.templates()}, {"film", "frames", "magazine", "route"})
         frames, = P.templates(["frames"])

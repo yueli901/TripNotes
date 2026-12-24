@@ -30,6 +30,9 @@ BASE = {"white": "#fffdf8", "black": "#141210", "frame": "#fbfaf6"}
 NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 WEEKDAYS = "一二三四五六日"
 SIZE = (1440, 1920)
+FEED = 187
+"""The width in points of a poster where it is first seen, in a feed of two columns on a phone 390
+points wide, less the margins of the feed."""
 LOSS = .18
 SEGMENTS = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc",
             "7": "abc", "8": "abcdefg", "9": "abcdfg"}
@@ -52,7 +55,9 @@ def font(face, size, weight=None):
     if face == "serif":
         f.set_variation_by_axes([weight or 430])
     elif face.startswith("bodoni"):
-        f.set_variation_by_axes([weight or 500, 96 if size >= 120 else 28 if size >= 48 else 11])
+        # The optical size is the size in points at which the feed shows the words. At a larger optical
+        # size a hairline is thinner than a pixel there, and the crossbar of the italic H is not drawn.
+        f.set_variation_by_axes([weight or 500, min(96, max(6, size * FEED / SIZE[0]))])
     return f
 
 

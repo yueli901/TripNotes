@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The words of a poster in Bodoni Moda are set at the optical size at which a feed shows them: their size in points when the poster stands 187 points wide, as in a feed of two columns on a phone 390 points wide, within the face's range of 6 to 96. The hairlines of a title stay visible in the feed, and the crossbar of an italic capital is drawn.
 - Hashes of originals kept in the store. The SHA-256 of each original is kept in one table of a project's `store/` by its path, size, times and inode, so `make`, `prepare`, `render` and `reflow` read an original again only once it changed. An original changed less than 2 seconds before it was read is hashed again the next time, since a second write within the coarsest step of a file time can leave the same times, and an original gone from its folder leaves the table. The review counts under `store.hashes` the originals whose hash was found and those read with their hash kept, and hashes alone make no build warm.
 - The check that each half of a spread shows its page smooths both small pictures by 2 pixels and allows a mean difference of 6. A fine pattern such as tiles, which the screen edition keeps at a lower resolution, is the same page, and spreads that pair the pages in another order still fail.
 - The scorecard counts a rebuild after one edit only when its revision differs from that of the build before it, so a make with nothing changed is no longer one. A build records the time it finished to the microsecond.
