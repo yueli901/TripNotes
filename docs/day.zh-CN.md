@@ -29,13 +29,17 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 ## 精选照片
 
-最多九张，按拍摄先后排列。人自己的选择排在前面：封面、精选或保留的照片，然后是看的人能看到的投稿里展示的照片。这些照片都不会被当作别的照片的重复而丢掉，各自代表自己的画面。只给作者自己看的投稿，不会让一张照片算作已经给整趟旅行看过。其余照片按书挑选画面时用的评分排列：拍得好不好，画面里有旅伴的加分。和已选照片相像的照片（扫描向量的余弦相似度 0.85 及以上）跳过。同一个场景已有三张选中的照片时，这个场景的其他照片也跳过。没有带模型的扫描向量时，分不出同一场景的两张照片有什么不同，所以每个场景只出一张。不同的照片少的一天，选出的也少于九张。
+最多九张，按拍摄先后排列。人自己的选择排在前面：列在 `lead` 里的照片、封面、精选或保留的照片，然后是看的人能看到的投稿里展示的照片。这些照片都不会被当作别的照片的重复而丢掉，各自代表自己的画面。只给作者自己看的投稿，不会让一张照片算作已经给整趟旅行看过。其余照片按书挑选画面时用的评分排列：拍得好不好，画面里有旅伴的加分。和已选照片相像的照片（扫描向量的余弦相似度 0.85 及以上）跳过。同一个场景已有三张选中的照片时，这个场景的其他照片也跳过。没有带模型的扫描向量时，分不出同一场景的两张照片有什么不同，所以每个场景只出一张。不同的照片少的一天，选出的也少于九张。
 
 一张脸要反复出现才给照片加分：与这张照片相隔一小时以上的另外三张照片里，也出现同一张脸。在同一个地方被反复拍到的路人不算，旅伴在整趟旅行里会反复出现。脸部向量只在内存里，从不写入文件。
 
+故事文件的 `faces` 里标出了成员的脸、扫描又用了 `--insights` 时，这一天知道谁是旅伴：整趟旅行里找到过脸的成员。这时一张照片的评分是书给它的画质分（不算画面里的人），加上旅伴带来的分：书给最大人物框和最多两张脸的加分，只算旅伴的，乘以旅伴的脸读作开心的平均概率。画面里看不到旅伴的脸时，这部分分全给。主角（最大的人物，占画面 .09 以上时）是别人、又看不到旅伴的脸的照片，以及主要拍的是食物或物品、又看不到旅伴的脸的照片，先放在一边，留在未选里。和本场景一张已选照片拍的是同样的旅伴、前后相差十秒以内的照片，算同一个镜头，跳过。人自己的选择从不被放在一边。正在吃东西或说话的脸可能读作不开心，用 `keep` 可以把这张照片放回来。没有标过的脸时，照上面的规则选。
+
+一张精选是这一天的主图，每张海报的第一个照片位放得下它时就放它。它是列在 `lead` 里的照片，这一天有几张时取评分最高的。没有时，标过脸的旅行取精选里最好的一张：拍的是风景或人物，主角不是别人，旅伴的脸都读作开心而且是标过或严格认出的，或者是看不到旅伴的脸、也没有主角的风景。
+
 ## 海报
 
-模板是 `src/tripnotes/posters/` 里的一个 JSON 文件：画布、底色，以及按绘制顺序排列的元素：照片、暗角、线条、文字、图注、胶带和当天的路线。文字可以带一个 `name`，在 `with` 里列出名字的元素，只在这些文字印出了字时才画，所以这一天没有标题时，标题下的线条也不画。照片位放一张选中的照片，裁成照片位的形状。人在故事文件的 `crop` 里裁过的照片，按人裁好的样子放进来。裁切从不经过人脸，也不切过一个人的头和胸口。没法这样裁的照片不放进这个照片位。第一个照片位是海报的主图。主图优先用风景而不是一盘菜、一张票据或一块屏幕，优先用旅伴而不是路人（有一定大小、没有反复出现的脸），文字下面的部分要清净，裁掉太多的照片要减分。形状相同的照片位里，照片按拍摄先后排列。
+模板是 `src/tripnotes/posters/` 里的一个 JSON 文件：画布、底色，以及按绘制顺序排列的元素：照片、暗角、线条、文字、图注、胶带和当天的路线。文字可以带一个 `name`，在 `with` 里列出名字的元素，只在这些文字印出了字时才画，所以这一天没有标题时，标题下的线条也不画。照片位放一张选中的照片，裁成照片位的形状。人在故事文件的 `crop` 里裁过的照片，按人裁好的样子放进来。裁切从不经过人脸，也不切过一个人的头和胸口。没法这样裁的照片不放进这个照片位。第一个照片位是海报的主图，放得下这一天的主图时就放它。否则主图优先用风景而不是一盘菜、一张票据或一块屏幕，优先用旅伴而不是路人（有一定大小、没有反复出现的脸），文字下面的部分要清净，裁掉太多的照片要减分。形状相同的照片位里，照片按拍摄先后排列。
 
 文字取故事文件里这一天的说法（`title`、`latin`、`city`，这一天没有 `city` 时用项目的 `--city`）、日期和停留点的名字。从不取投稿的文字，也从不印住处的名字，例如酒店、宾馆或民宿。一段文字按优先顺序列出可用的说法，取第一个所有字段都有值、而且海报上还没有印过的说法。同一张海报不会把同样的字印两遍。压在照片上的文字取在底下读得清的深浅色，再加一圈另一种深浅的柔光。填不满的模板跳过并写明原因：选中的照片太少，没有照片能不切到人地放进某个照片位，或者有名字的停留点不够画路线。
 
@@ -59,8 +63,8 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `design` | 海报的配色：故事文件里的主题，主题为 `auto` 时由选中的照片推算 |
 | `stops` | 这一天的停留点：`start`、`end`、`name`，以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`） |
 | `moments` | 这一天的场景，按先后排列：`moment` 是它在这一天里从 1 数起的位置，`id` 是开启它的那张照片的 SHA-256，别的场景拆开或合并时不变，然后是 `start`、`end`、`stop` 和 `place`，全部照片 `photographs`，可选的照片 `candidates`，重复的照片数 `duplicates`，搁置的照片数 `set_aside`，书会展示的代表照片 `representative`，选中的照片 `picks`，设备 `devices`，携带设备的成员 `carriers`，以及讲这个时刻的投稿 `posts` |
-| `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development` |
-| `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full` |
+| `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
+| `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full`，标过脸时还有 `its subject is not a traveller`、`it shows food and no traveller`、`it shows things and no traveller` 或 `one shot with a chosen photograph`（带 `like` 和 `seconds`），并带和精选一样的五项 |
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |

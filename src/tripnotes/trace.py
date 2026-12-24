@@ -43,7 +43,7 @@ def carrier(spans, when):
 def said(story, n):
     """What the story file says about photograph n, key by key."""
     found = {}
-    for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart"):
+    for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart", "lead"):
         if n in story.get(key, []):
             found[key] = True
     for key in ("omit", "rotate", "develop", "times", "crop", "beside", "faces"):

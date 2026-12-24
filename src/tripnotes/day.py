@@ -17,8 +17,17 @@ import sys
 from time import perf_counter
 from uuid import uuid4
 
+import numpy as np
+
 MOST, SHARE = 9, 3
 ALIKE = .85
+# A person over .09 of the frame is what a photograph shows, the share at which the book features a
+# photograph for its people (curate.select), and a figure counts from .08 of the frame's height, as
+# poster.guarded counts one.
+SUBJECT, FIGURE = .09, .08
+# Two photographs of one moment that show the same travellers within ten seconds are one shot: past it,
+# the gaps between shots of the same travellers thin out.
+WINDOW = 10
 
 
 def likeness(r, others, vectors):
@@ -29,32 +38,89 @@ def likeness(r, others, vectors):
     return max(found, default=(None, None))
 
 
-def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None):
-    """The best photographs of a day in the order they were taken, each with the rule that chose it,
-    and every other candidate with the reason it was passed over.
+def seen(r, party):
+    """What a photograph shows of the travellers, the members of party, by the faces taken for them.
 
-    A person's own choice comes first: the cover, a featured or kept photograph, or one a traveller
-    showed in a post. Then the best of the others by the score the book chooses frames by, while each
-    looks like none already chosen and its moment holds fewer than share, up to most. A day of fewer
-    different photographs gives fewer. Without the vectors of a scan with models nothing tells that two
-    photographs differ, so a moment gives one photograph.
+    Its subject is its largest figure when that is over SUBJECT of the frame: a traveller when a face
+    taken for a member lies in it, and otherwise someone else. It is held back when its subject is
+    someone else and no traveller's face shows, or when food or things are what it shows most and no
+    traveller's face shows. The travellers add to it what the book's score gives the largest person and
+    up to two faces, counted for them alone, times the mean probability that their faces read as happy,
+    and all of it when none of their faces shows. It may lead the day when it shows a view or people,
+    its subject is not someone else and every traveller's face in it reads as happy and was marked or
+    taken strictly, or when it is a view with no traveller's face and no subject."""
+    from .insight import FEELINGS
+    happy = FEELINGS.index("happy")
+    faces, looks = r.get("faces", []), r.get("looks", [])
+    mine = [m for m in r.get("members", []) if m[1] in party]
+
+    def whose(b):
+        inner = [m for m in mine if b[0] <= (faces[m[0]][0] + faces[m[0]][2]) / 2 <= b[2] and b[1] <= (faces[m[0]][1] + faces[m[0]][3]) / 2 <= b[3]]
+        return next((m[1] for m in inner if m[2] != "loose"), inner[0][1] if inner else None)
+
+    figures = [((b[2] - b[0]) * (b[3] - b[1]) * b[4], whose(b)) for b in r.get("people", []) if b[3] - b[1] >= FIGURE]
+    largest = max(figures, key=lambda f: f[0], default=None)
+    subject = None if not largest or largest[0] <= SUBJECT else "traveller" if largest[1] else "someone else"
+    kinds = r.get("kinds") or {}
+    kind = max(kinds, key=kinds.get) if kinds else None
+    held = ("its subject is not a traveller" if subject == "someone else" and not mine
+            else f"it shows {kind} and no traveller" if kind in ("food", "things") and not mine else None)
+    glad = bool(mine) and all(m[2] != "loose" and int(np.argmax(looks[m[0]]["feelings"])) == happy for m in mine)
+    lead = (glad and subject != "someone else" and kind in ("scenery", "people")) or (not mine and subject is None and kind == "scenery")
+    travel = max((a for a, who in figures if who), default=0)
+    return dict(travellers=sorted({m[1] for m in mine}), kind=kind, subject=subject, held=held, lead=lead,
+                smile=float(np.mean([looks[m[0]]["feelings"][happy] for m in mine])) if mine else 1.,
+                credit=min(1.1, 2.5 * travel) + .42 * min(2, len(mine)))
+
+
+def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=()):
+    """The best photographs of a day in the order they were taken, each with the rule that chose it,
+    and every other candidate with the reason it was passed over. One pick leads the day's posters.
+
+    A person's own choice comes first: a photograph to lead the day, the cover, a featured or kept
+    photograph, or one a traveller showed in a post. Then the best of the others by the score the book
+    chooses frames by, while each looks like none already chosen and its moment holds fewer than share,
+    up to most. A day of fewer different photographs gives fewer. Without the vectors of a scan with
+    models nothing tells that two photographs differ, so a moment gives one photograph.
+
+    With party, the members whose faces were found on the trip, a photograph scores how well it is made
+    with what the travellers add to it, as seen tells, and one seen holds back stays out. So does one
+    that shows the same travellers as a chosen photograph of its moment within WINDOW seconds. The best
+    pick that may lead the day leads it. Without party, only a photograph the person chose to lead does.
     """
     from .curate import merit, subject
-    score = score or merit
     omitted = {int(n) for n in story.get("omit", {})}
     candidates = [r for r in rows if "file" in r and r["number"] not in omitted]
     by_number = {r["number"]: r for r in candidates}
+    x = {n: seen(r, party) for n, r in by_number.items()} if party else {}
+    if not score:
+        def score(r):
+            if not party:
+                return merit(r)
+            v = x[r["number"]]
+            return (r["quality"] - min(1.1, 2.5 * r["human_share"]) - 2.2 * r["highlights"] + .19 * (r.get("aesthetic", 5) - 5)
+                    + v["credit"] * v["smile"])
 
     def own(r):
         n = r["number"]
-        return ("cover" if n == story.get("cover") else "featured" if n in story.get("feature", [])
-                else "kept" if n in story.get("keep", []) else "posted" if r["sha256"] in shown else None)
+        return ("lead" if n in story.get("lead", []) else "cover" if n == story.get("cover")
+                else "featured" if n in story.get("feature", []) else "kept" if n in story.get("keep", [])
+                else "posted" if r["sha256"] in shown else None)
 
     def near(r):
         found, like = likeness(r, [by_number[c] for c in chosen], vectors)
         return (found, like) if found is not None and found >= ALIKE else None
 
-    order = ("cover", "featured", "kept", "posted")
+    def shot(r):
+        n = r["number"]
+        if not x[n]["travellers"] or not r.get("time"):
+            return None
+        at = datetime.fromisoformat(r["time"])
+        gaps = [(c, abs((at - datetime.fromisoformat(by_number[c]["time"])).total_seconds())) for c in chosen
+                if by_number[c]["scene"] == r["scene"] and x[c]["travellers"] == x[n]["travellers"] and by_number[c].get("time")]
+        return next(((c, gap) for c, gap in gaps if gap <= WINDOW), None)
+
+    order = ("lead", "cover", "featured", "kept", "posted")
     chosen, passed = {}, {}
     mine = sorted((r for r in candidates if own(r)), key=lambda r: (order.index(own(r)), -score(r), r["number"]))
     for r in mine + sorted((r for r in candidates if not own(r)), key=lambda r: (-score(r), r["number"])):
@@ -64,26 +130,37 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None):
             passed[n] = dict(reason="the day is full")
         elif own(r):
             chosen[n] = own(r)
+        elif party and x[n]["held"]:
+            passed[n] = dict(reason=x[n]["held"])
         elif found:
             passed[n] = dict(reason="looks like a chosen photograph", like=found[1], likeness=round(found[0], 3))
+        elif party and (same := shot(r)):
+            passed[n] = dict(reason="one shot with a chosen photograph", like=same[0], seconds=same[1])
         elif held >= (share if vectors else 1):
             passed[n] = dict(reason="its moment holds enough chosen photographs", held=held)
         else:
             chosen[n] = "best of the rest"
+    keyed = [n for n, rule in chosen.items() if rule == "lead"]
+    lead = keyed[0] if keyed else max((n for n in chosen if party and x[n]["lead"]), key=lambda n: (score(by_number[n]), -n), default=None)
+
+    def evidence(n):
+        v = x.get(n)
+        return {} if v is None else dict(travellers=v["travellers"], kind=v["kind"], subject=v["subject"],
+                                          smile=round(v["smile"], 3), credit=round(v["credit"], 3))
 
     def entry(n, rule):
         r = by_number[n]
         group = sorted((k for k in by_number if by_number[k]["scene"] == r["scene"]), key=lambda k: (-score(by_number[k]), k))
         found, like = likeness(r, [by_number[c] for c in chosen], vectors)
-        return dict(number=n, name=r["name"], sha256=r["sha256"], time=r.get("time"), rule=rule,
+        return dict(number=n, name=r["name"], sha256=r["sha256"], time=r.get("time"), rule=rule, lead=n == lead,
                     score=round(score(r), 3), rank=group.index(n) + 1, of=len(group), topic=subject(r),
                     aesthetic=r.get("aesthetic"), quality=r["quality"], highlights=r["highlights"],
                     people=r.get("people", []), recurring=r.get("recurring", []),
-                    like=like, likeness=None if found is None else round(found, 3))
+                    like=like, likeness=None if found is None else round(found, 3), **evidence(n))
 
     timed = sorted(chosen.items(), key=lambda c: (by_number[c[0]].get("time") or "", c[0]))
     return ([entry(n, rule) for n, rule in timed],
-            [dict(number=n, score=round(score(by_number[n]), 3), **why) for n, why in sorted(passed.items())])
+            [dict(number=n, score=round(score(by_number[n]), 3), **why, **evidence(n)) for n, why in sorted(passed.items())])
 
 
 def moments(rows, halts, notes, spans, chosen):
@@ -192,7 +269,8 @@ def make(root, when, out=None, member=None, only=None):
             seen = {f["id"]: f["visible"] for f in fates}
             notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
-            chosen, passed = picks(rows, story, shown, features(folder))
+            party = sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
+            chosen, passed = picks(rows, story, shown, features(folder), party=party)
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
                 for p in chosen:

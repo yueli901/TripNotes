@@ -28,9 +28,9 @@ class Trace(unittest.TestCase):
         spans = [{"who": "traveller-a", "from": None, "to": "2026-03-12T12:00:00"}, {"who": "traveller-b", "from": "2026-03-12T12:00:00", "to": None}]
         self.assertEqual([carrier(spans, t) for t in ("2026-03-12T11:59:59", "2026-03-12T12:00:00", None)], ["traveller-a", "traveller-b", None])
         self.assertIsNone(carrier(None, "2026-03-12T12:00:00"))
-        story = dict(keep=[3], omit={"2": "blurred"}, rotate={"3": 90}, cover=3, repeats={"4": 3}, develop={"3": dict(tone=False)},
+        story = dict(keep=[3], lead=[3], omit={"2": "blurred"}, rotate={"3": 90}, cover=3, repeats={"4": 3}, develop={"3": dict(tone=False)},
                      chapters=[dict(title="一", **{"from": 1}), dict(title="二", **{"from": 3})])
-        self.assertEqual(said(story, 3), dict(keep=True, rotate=90, develop=dict(tone=False), cover=True, chapters=2))
+        self.assertEqual(said(story, 3), dict(keep=True, lead=True, rotate=90, develop=dict(tone=False), cover=True, chapters=2))
         self.assertEqual((said(story, 2), said(story, 4), said(story, 5)), (dict(omit="blurred"), dict(repeats=3), {}))
         self.assertEqual(said(dict(times={"5": "2026-03-12T21:30"}), 5), dict(times="2026-03-12T21:30"))
 

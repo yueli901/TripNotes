@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 from .days import day, inside, opening
 
 LAYOUT = 1
-LISTS = ("keep", "feature", "clippings", "reserve", "split", "join", "apart")
+LISTS = ("keep", "feature", "clippings", "reserve", "split", "join", "apart", "lead")
 TABLES = ("omit", "rotate", "develop", "repeats", "times", "crop", "beside", "faces")
 # The tables whose values name a photograph as well, so the values move to the new numbering too.
 NAMED = ("repeats", "beside")

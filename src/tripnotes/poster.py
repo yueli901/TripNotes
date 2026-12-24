@@ -443,10 +443,10 @@ def route(canvas, e, day, prints, design, stills=None, rows=None):
 
 def assign(template, picks, prints):
     """The photographs of the slots: the best that fits the first, the next best for the others, and
-    among slots of one shape the order they were taken. The first slot leads the poster, so a scene
-    goes before a dish, a document or a screen there, the travellers before a stranger, a calm part
-    under its words before a busy one, and a cut that loses much counts less against it. None, with the
-    reason, when the day cannot fill the slots."""
+    among slots of one shape the order they were taken. The first slot leads the poster and takes the
+    pick that leads the day when it fits there. Otherwise a scene goes before a dish, a document or a
+    screen there, the travellers before a stranger, a calm part under its words before a busy one, and a
+    cut that loses much counts less against it. None, with the reason, when the day cannot fill the slots."""
     slots = [e for e in template["elements"] if e["kind"] == "photo"]
     if len(picks) < len(slots):
         return None, f"needs {len(slots)} photographs, the day has {len(picks)}"
@@ -468,6 +468,8 @@ def assign(template, picks, prints):
     chosen, free = [], list(picks)
     for e in slots:
         options = [(score(p, found, not chosen), -p["number"], p, found) for p in free for found in [fit(p, e)] if found]
+        if not chosen:
+            options = [o for o in options if o[2].get("lead")] or options
         if not options:
             return None, f"no photograph fits slot {len(chosen) + 1} without cutting a person"
         _, _, p, found = max(options, key=lambda o: o[:2])

@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -114,6 +115,16 @@ class Posters(unittest.TestCase):
                 ink = (np.asarray(picture) >= least).astype(np.uint8)
                 self.assertEqual(cv2.connectedComponents(ink)[0] - 1, 1, (size, picture.size))
 
+    def test_the_first_slot_takes_the_pick_that_leads_the_day_when_it_fits(self):
+        magazine, = P.templates(["magazine"])
+        with tempfile.TemporaryDirectory() as tmp:
+            for k in (1, 2, 3):
+                Image.new("RGB", (400, 300), (40 * k, 90, 120)).save(Path(tmp) / f"{k}.jpg")
+            picks = [dict(number=k, score=s, width=400, height=300, print=f"{k}.jpg", lead=k == 2) for k, s in ((1, 3), (2, 1), (3, 2))]
+            self.assertEqual(P.assign(magazine, picks, Path(tmp))[0][0]["pick"]["number"], 2)
+            picks[1]["people"] = [[0, .1, 1, .9, .9]]
+            self.assertEqual(P.assign(magazine, picks, Path(tmp))[0][0]["pick"]["number"], 1)
+
     def test_a_template_the_day_cannot_fill_is_skipped_with_the_reason(self):
         self.assertEqual({t["id"] for t in P.templates()}, {"film", "frames", "magazine", "route"})
         frames, = P.templates(["frames"])
@@ -150,6 +161,53 @@ class Picks(unittest.TestCase):
         self.assertEqual(D.picks(self.rows(), {"omit": {"1": "blurred"}}, shown, self.vectors())[0][0]["number"], 2)
         self.assertIn((5, "posted"), [(p["number"], p["rule"]) for p in D.picks(self.rows(), {}, shown, self.vectors())[0]])
 
+    def day(self):
+        """A day of one traveller, a: a view, a smiling, a frowning, a stranger, a plate, things with a's face, and
+        two more of the smiling a's moment five and thirty seconds after it."""
+        glad, cross = [0, 0, 0, .9, .1, 0, 0], [0, 0, 0, .1, .9, 0, 0]
+        figure, face = [.3, .1, .7, .9, 1], [.45, .15, .55, .3]
+
+        def row(k, scene, at, kind, quality, people=(), faces=(), looks=(), members=()):
+            return dict(number=k, name=f"IMG_{k:04}.jpg", sha256=f"{k:064x}", file=f"{k}.jpg", scene=scene, time=f"2026-03-12T{at}",
+                        quality=quality, highlights=0, aesthetic=5, human_share=max((round((c - a) * (d - b) * s, 3) for a, b, c, d, s in people), default=0),
+                        kinds={k: float(k == kind) for k in ("scenery", "people", "food", "things")}, people=list(people), faces=list(faces),
+                        looks=[dict(feelings=f, turn=0) for f in looks], members=list(members))
+        return [row(1, 1, "10:00:00", "scenery", 1), row(2, 2, "11:00:00", "people", 1.8, [figure], [face], [glad], [[0, "a", "marked", None]]),
+                row(3, 3, "12:00:00", "people", 1.8, [figure], [face], [cross], [[0, "a", "strict", .6]]),
+                row(4, 4, "13:00:00", "people", 2.1, [[.2, .1, .8, .9, 1]], [face], [glad]), row(5, 5, "14:00:00", "food", 1.5),
+                row(6, 6, "15:00:00", "things", 1, faces=[[.1, .1, .15, .17]], looks=[glad], members=[[0, "a", "loose", .4]]),
+                row(7, 2, "11:00:05", "people", 1.7, [figure], [face], [glad], [[0, "a", "strict", .7]]),
+                row(8, 2, "11:00:30", "people", 1.6, [figure], [face], [glad], [[0, "a", "strict", .7]])]
+
+    def test_the_travellers_smiles_weigh_in_and_strangers_plates_and_one_shot_stay_out(self):
+        rows, vectors = self.day(), {k: np.eye(8)[k - 1] for k in range(1, 9)}
+        chosen, passed = D.picks(rows, {}, {}, vectors, party=["a"])
+        self.assertEqual([(p["number"], p["lead"]) for p in chosen], [(1, False), (2, True), (8, False), (3, False), (6, False)])
+        scores = {p["number"]: p["score"] for p in chosen}
+        self.assertAlmostEqual(scores[2] - scores[3], (.8 + .42) * (.9 - .1))
+        self.assertEqual({p["number"]: (p["reason"], p.get("like"), p.get("seconds")) for p in passed},
+                         {4: ("its subject is not a traveller", None, None), 5: ("it shows food and no traveller", None, None),
+                          7: ("one shot with a chosen photograph", 2, 5.)})
+        self.assertEqual({k: chosen[1][k] for k in ("travellers", "kind", "subject", "smile", "credit")},
+                         dict(travellers=["a"], kind="people", subject="traveller", smile=.9, credit=1.22))
+        kept = D.picks(rows, {"keep": [4, 5], "lead": [3]}, {}, vectors, party=["a"])[0]
+        self.assertEqual({p["number"]: p["rule"] for p in kept if p["rule"] != "best of the rest"}, {3: "lead", 4: "kept", 5: "kept"})
+        self.assertEqual([p["number"] for p in kept if p["lead"]], [3])
+        before, passed = D.picks(rows, {}, {}, vectors)
+        self.assertEqual([p["number"] for p in before], [1, 2, 7, 8, 3, 4, 5, 6])
+        self.assertFalse(any(p["lead"] or "travellers" in p for p in before) or any("travellers" in p for p in passed))
+        self.assertEqual([p["number"] for p in D.picks(rows, {"lead": [1]}, {}, vectors)[0] if p["lead"]], [1])
+
+    def test_only_a_face_marked_or_taken_strictly_lets_a_photograph_lead(self):
+        row = self.day()[1]
+        self.assertTrue(D.seen(row, ["a"])["lead"])
+        loose = D.seen(dict(row, members=[[0, "a", "loose", .4]]), ["a"])
+        self.assertEqual((loose["lead"], loose["subject"], loose["held"]), (False, "traveller", None))
+        nobody = D.seen(dict(row, members=[[0, None, "marked", None]]), ["a"])
+        self.assertEqual((nobody["travellers"], nobody["subject"], nobody["held"], nobody["smile"]), ([], "someone else", "its subject is not a traveller", 1.))
+        short = D.seen(dict(row, people=[[.3, .2, .7, .27, 1]], faces=[[.45, .21, .55, .26]]), ["a"])
+        self.assertEqual((short["subject"], short["credit"]), (None, .42))
+
 
 class Faces(unittest.TestCase):
     def test_a_face_comes_back_only_across_an_hour(self):
@@ -168,6 +226,33 @@ class Faces(unittest.TestCase):
 
 
 class Day(unittest.TestCase):
+    def test_a_day_knows_its_travellers_by_the_faces_marked_on_the_trip(self):
+        class Judge:
+            """A stand-in for the models: every still a view with one happy face, the same face throughout."""
+            def __init__(self, folder):
+                pass
+
+            def __call__(self, path, image=True):
+                found = dict(topics={"view": .3}, aesthetic=5., kinds=dict(scenery=1., people=0., food=0., things=0.)) if image else {}
+                found["faces"] = [[.4, .3, .6, .5]]
+                if image:
+                    found["looks"] = [dict(feelings=[0, 0, 0, 1, 0, 0, 0], turn=0.)]
+                return found, [(0, np.full(4, .5), True)]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            photos, root, story = Path(tmp) / "photos", Path(tmp) / "project", Path(tmp) / "story.json"
+            photos.mkdir()
+            for k in range(3):
+                photo(photos / f"{k}.jpg", f"2026:03:12 1{k}:00:00", k)
+            story.write_text(json.dumps(dict(members=MEMBERS, theme="catalogue", faces={"1": [["a", [.4, .3, .6, .5]]]})), encoding="utf8")
+            with patch("tripnotes.insight.Judge", Judge):
+                quiet(book, ["--photos", str(photos), "--story", str(story), "--lite", "--insights", str(Path(tmp) / "models"),
+                             "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"])
+                quiet(command, ["day", str(root), "2026-03-12"])
+            picks = record(root / "days" / "2026-03-12")["picks"]
+            self.assertEqual([p["travellers"] for p in picks], [["a"]] * len(picks))
+            self.assertEqual(sum(p["lead"] for p in picks), 1)
+
     def test_the_example_day_without_models(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
