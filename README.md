@@ -31,7 +31,7 @@ tripnotes example
 | --- | --- |
 | `album.pdf` | Single pages, 210 × 285 mm, at full resolution for printing |
 | `spreads.pdf` | Facing pages, 420 × 285 mm, with chapter bookmarks, for reading on screen |
-| `review.html` | Contact sheet of every photograph, its scene and why it was kept or set aside. It opens with at most three questions a day. Swap, skip, rotate, choose a new cover, drag the part of a photograph to keep, set a photograph after another or answer a question, then export the choices. Each photograph shows its trace on request, with the keys of the story file that change each decision |
+| `review.html` | Contact sheet of every photograph, its scene and why it was kept or set aside. It opens with at most three questions a day. Swap, skip, rotate, choose a new cover, start a scene at a photograph or join it to the scene before, drag the part of a photograph to keep, set a photograph after another or answer a question, then export the choices. Each photograph shows its trace on request, with the keys of the story file that change each decision |
 | `adjustments.html` | The original and the printed version of every photograph, page by page |
 
 `tripnotes example --lite` downloads nothing and builds the same trip in about ten seconds using heuristics only. Without the orientation model, the one photograph stored sideways stays sideways.
@@ -182,7 +182,7 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 | `develop` | Per photograph switches for `tone`, `level` and `zoom` |
 | `crop` | The part of a photograph to print, as `[left, top, right, bottom]` in fractions of the photograph as it stands upright, such as `[0, 0, .8, 1]`. The print holds that part alone and is not enlarged for the people in it, and no page of the book or picture of the carousel cuts it further. A slot of a poster still cuts it to its shape. It takes effect with `render` or `make` |
 | `clippings`, `feature` | Print as an untouched clipping, or favour as a large image |
-| `split`, `join` | Start a new scene at a photograph, or keep a photograph in the scene of the one before it |
+| `split`, `join` | Start a new scene at a photograph, or keep a photograph in the scene of the one before it. `review.html` writes both, and they take effect with `render` or `make` |
 | `apart` | Never merge a photograph with another as a near-duplicate |
 | `beside` | Set a photograph beside another, as `{"8": 5}` for photograph 8 after photograph 5. It goes into the chapter of 5, on its page when the page has room, and keeps its own time. Several set beside one photograph follow it in their own order. Neither is dropped as a near-duplicate or held as a backup |
 | `theme` | `catalogue`, `sevilla`, `lisboa`, `porto`, `auto`, or an object with a `base` and overrides |

@@ -153,6 +153,22 @@ def test_the_board_crops_a_photograph_and_sets_one_beside_another(tmp_path):
     assert page.count("裁过") == 1 and page.count('aria-label="跟在哪一张后面" value=""') == 2
 
 
+def test_the_board_starts_a_scene_at_a_photograph_or_joins_it_to_the_scene_before(tmp_path):
+    rows = [dict(number=n, name=f"{n}.jpg", file=f"{n}.jpg", sha256=f"h{n}", time=f"2026-06-03T1{n}:00:00", scene=s)
+            for n, s in ((1, 1), (2, 1), (3, 2), (4, 2), (5, 3))]
+    rows.insert(2, dict(number=9, name="9.jpg", sha256="h9", time=None, error="unreadable"))
+    for r in rows:
+        Image.new("RGB", (64, 48), (40 * r["number"], 90, 120)).save(tmp_path / f"{r['number']:04d}.jpg")
+    board(rows, tmp_path, tmp_path, {})
+    page = (tmp_path / "review.html").read_text(encoding="utf8")
+    tiles = page.split("<figure ")[1:]
+    assert [t[t.index('data-n="') + 8:t.index('"', t.index('data-n="') + 8)] for t in tiles] == ["1", "2", "3", "4", "5"]
+    assert [("<button>从这张另起</button>" in t, "<button>并到上一场景</button>" in t) for t in tiles] == [
+        (False, False), (True, False), (False, True), (True, False), (False, True)]
+    for phrase in ("“从这张另起”和“并到上一场景”也一样", "op==='从这张另起'||op==='并到上一场景'", "从这张另起一个场景", "和前一张同一个场景"):
+        assert phrase in page
+
+
 def test_the_trace_names_the_keys_of_crop_and_place():
     story = dict(crop={"2": [0, 0, .5, 1]}, beside={"4": 3})
     assert said(story, 2) == dict(crop=[0, 0, .5, 1]) and said(story, 4) == dict(beside=3)

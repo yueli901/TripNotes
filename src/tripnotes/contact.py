@@ -64,7 +64,11 @@ def board(rows,folder,out,story,asked=()):
     data=json.dumps(story,ensure_ascii=True).replace("<",r"\u003c")
     names={r["name"]:r["number"] for r in rows}
     tiles=[]
+    # As in curate.scenes, the photograph before is the last one with a scene, shown on the board or not.
+    before=None
     for row in rows:
+        opens=None if before is None or "scene" not in row else row["scene"]!=before
+        before=row.get("scene",before)
         if "error" in row:
             continue
         n=row["number"]
@@ -88,10 +92,11 @@ def board(rows,folder,out,story,asked=()):
                 "未记录拍摄时间" if not row.get("time") else "", "估计时间" if row.get("clock") in ESTIMATED else "",
                 "方向待核" if rotation.get("review") else "", "有人物" if row.get("people") else "",
                 "无 GPS" if not row.get("gps") else ""] if word)
+        cut={None:"",True:"<button>并到上一场景</button>",False:"<button>从这张另起</button>"}[opens]
         tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}">
           <img alt="{n}" src="data:image/jpeg;base64,{src}">
           <figcaption>#{n:03}　场景 {row.get("scene","—")}　{escape((row["time"] or "")[5:16].replace("T"," "))}</figcaption>
-          <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button><button>为什么</button></div>
+          <p>{escape(detail)}</p><div><button>同场景</button>{cut}<button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button><button>为什么</button></div>
           <div class="after"><input inputmode="numeric" placeholder="编号" aria-label="跟在哪一张后面" value="{int(after) if after else ''}"><button>跟在后面</button></div><em></em></figure>''')
     questions=(QUESTIONS+"".join(question(i,q,folder) for i,q in enumerate(asked))+"</section>") if asked else ""
     (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main>"+PLACE+"<script>const story="+data+";"+SCRIPT,
@@ -135,7 +140,7 @@ figure .why{background:#f2ece0;padding:6px 9px;margin-top:6px}figure .why p{marg
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
 #questions .four img{max-width:calc(25% - 5px)}#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
-<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make。“为什么”列出这张照片的去向、时间和场景是怎么定的，以及改它用选片文件里的哪个键。</header>"""
+<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make，“从这张另起”和“并到上一场景”也一样。“为什么”列出这张照片的去向、时间和场景是怎么定的，以及改它用选片文件里的哪个键。</header>"""
 QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""
 SCRIPT="""
 const OUTCOME={printed:"入册",duplicate:"近似，没有印",omitted:"略过",backup:"备选",unreadable:"读不了","not chosen":"没选上"};
@@ -189,6 +194,12 @@ document.querySelector("main").onclick=e=>{
    card.insertBefore(box,msg);return;
  }
  if(op==='同场景'){filterShots(other=>other.dataset.scene===card.dataset.scene);return;}
+ if(op==='从这张另起'||op==='并到上一场景'){
+   const [add,drop]=op==='从这张另起'?['split','join']:['join','split'];
+   if(story[drop]){story[drop]=story[drop].filter(j=>j!==n);if(!story[drop].length)delete story[drop];}
+   story[add]=[...new Set([...(story[add]||[]),n])];
+   msg.textContent='下次 render 或 make · '+(add==='split'?'从这张另起一个场景':'和前一张同一个场景');return;
+ }
  if(op==='裁剪'){
    if((story.rotate[n]??Number(card.dataset.angle))!==Number(card.dataset.angle)){msg.textContent='方向要等 make 转过来再裁';return;}
    const img=card.querySelector("img");
