@@ -70,7 +70,7 @@ class Record(unittest.TestCase):
         story = dict(sources=dict(photos=["a", "b", "c"], audio=["voice"]), keep=[3], omit={"1": "blurred"}, cover=2,
                      rotate={"2": 90, "3": 0}, develop={"3": {"tone": False}}, clippings=[1], feature=[2], repeats={"3": 2}, split=[2], join=[3], apart=[1], lead=[3],
                      times={"2": "2026-06-04T12:40"}, crop={"3": [.1, 0, .9, 1]}, beside={"1": 3}, faces={"3": [["a", [.1, .1, .2, .2]]]},
-                     chapters=[{"from": 1}, {"from": 2, "quotes": [{"range": "1.1-1", "with": 3}, "1.2-2"]},
+                     food={"2": False, "3": True}, chapters=[{"from": 1}, {"from": 2, "quotes": [{"range": "1.1-1", "with": 3}, "1.2-2"]},
                                {"from": 4, "day": "2026-06-04"}])
         late = rows("x", "a", "y", "b", "c", "z", times=["2026-06-04T" + t + ":00" for t in ("00:05", "00:20", "10:40", "12:40", "15:37", "20:02")])
         new = carry(story, late)
@@ -78,6 +78,7 @@ class Record(unittest.TestCase):
         self.assertEqual((new["rotate"], new["develop"], new["repeats"]), ({"4": 90, "5": 0}, {"5": {"tone": False}}, {"5": 4}))
         self.assertEqual((new["split"], new["join"], new["apart"], new["lead"], new["times"]), ([4], [5], [2], [5], {"4": "2026-06-04T12:40"}))
         self.assertEqual((new["crop"], new["beside"], new["faces"]), ({"5": [.1, 0, .9, 1]}, {"2": 5}, {"5": [["a", [.1, .1, .2, .2]]]}))
+        self.assertEqual(new["food"], {"4": False, "5": True})
         # The photographs taken after 03:00 go with the day that follows, and a chapter of words alone waits behind the last of its day.
         self.assertEqual([c["from"] for c in new["chapters"]], [1, 3, 6])
         self.assertEqual(new["chapters"][1]["quotes"], [{"range": "1.1-1", "with": 5}, "1.2-2"])

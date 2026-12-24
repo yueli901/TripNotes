@@ -30,6 +30,9 @@ BASE = {"white": "#fffdf8", "black": "#141210", "frame": "#fbfaf6"}
 NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 WEEKDAYS = "一二三四五六日"
 SIZE = (1440, 1920)
+# The margin of the widest photograph on a mat of the carousel, (1440 - 1296) / 2, and the gap between
+# the entries of a legend.
+MARGIN, GAP = 72, 24
 FEED = 187
 """The width in points of a poster where it is first seen, in a feed of two columns on a phone 390
 points wide, less the margins of the feed."""
@@ -553,11 +556,58 @@ def poster(template, day, prints, design, stills=None, rows=None):
                         for s in slots])
 
 
+def grid(n, aspect, width, height):
+    """The columns and rows of a grid of n cells in a box of width by height whose cells come closest
+    in shape to aspect, so that a cut loses least, and of two as close the one with fewer columns."""
+    def off(c):
+        r = -(-n // c)
+        return abs(float(np.log((width - (c - 1) * GAP) / c / ((height - (r - 1) * GAP) / r) / aspect)))
+    columns = min(range(1, n + 1), key=lambda c: (round(off(c), 6), c))
+    return columns, -(-n // columns)
+
+
+def food(day, prints, design, k):
+    """The day's food page, picture k of the carousel and its last: its photographs on the paper of the
+    day in reading order, best first, the last row centred, each cut to its cell without cutting a face
+    or a person, or set whole in it when no cut keeps them."""
+    plates = day["food"]["photos"]
+    picture = Image.new("RGB", SIZE, colour("paper", design))
+    values = fields(day)
+    write(picture, dict(text="{date:%Y.%m.%d}  {weekday}", box=[MARGIN, MARGIN, 900, 70], font="serif", weight=430, size=38,
+                        tracking=2, colour="ink"), values, design)
+    write(picture, dict(text=f"{k:02} / {k:02}", box=[SIZE[0] - MARGIN - 300, MARGIN, 300, 70], font="bodoni", weight=500,
+                        size=34, tracking=3, align="right", colour="accent"), values, design)
+    top = MARGIN + 70 + GAP
+    width, height = SIZE[0] - 2 * MARGIN, SIZE[1] - MARGIN - top
+    columns, rows = grid(len(plates), float(np.median([p["width"] / p["height"] for p in plates])), width, height)
+    w, h = (width - (columns - 1) * GAP) // columns, (height - (rows - 1) * GAP) // rows
+    cells = []
+    for i, p in enumerate(plates):
+        r, c = divmod(i, columns)
+        across = min(columns, len(plates) - r * columns)
+        x, y = MARGIN + (width - across * w - (across - 1) * GAP) // 2 + c * (w + GAP), top + r * (h + GAP)
+        found = window(p["width"], p["height"], guarded(p), w / h)
+        if found:
+            picture.paste(cut(prints / p["print"], found["box"], (w, h)), (x, y))
+            cells.append(dict(number=p["number"], **found))
+        else:
+            scale = min(w / p["width"], h / p["height"])
+            whole = cut(prints / p["print"], [0, 0, 1, 1], (round(p["width"] * scale), round(p["height"] * scale)))
+            picture.paste(whole, (x + (w - whole.width) // 2, y + (h - whole.height) // 2))
+            cells.append(dict(number=p["number"], whole=True))
+    name = f"carousel/{k:02}.jpg"
+    picture.save(prints / name, quality=92, subsampling=0)
+    return dict(file=name, food=cells, columns=columns, rows=rows)
+
+
 def carousel(day, prints, design):
     """Each chosen photograph as a picture of the posters' shape, in the order taken: cut to the shape
     when that loses little and nobody, else set on the paper of the day with its time and place. A
-    photograph a person cropped is set on the paper as they cropped it."""
+    photograph a person cropped is set on the paper as they cropped it. The day's food page, when it has
+    one, comes last."""
     (prints / "carousel").mkdir(exist_ok=True)
+    page = bool((day.get("food") or {}).get("photos"))
+    total = len(day["picks"]) + page
     made = []
     for k, p in enumerate(day["picks"], 1):
         name = f"carousel/{k:02}.jpg"
@@ -575,10 +625,12 @@ def carousel(day, prints, design):
             left = (SIZE[0] - shown.width) // 2
             write(picture, dict(text=["{time}    {spot}", "{time}", "{date:%Y.%m.%d}"], box=[left, below, 900, 70],
                                 font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
-            write(picture, dict(text=f"{k:02} / {len(day['picks']):02}", box=[SIZE[0] - left - 300, below, 300, 70],
+            write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - left - 300, below, 300, 70],
                                 font="bodoni", weight=500, size=34, tracking=3, align="right", colour="accent"), values, design)
             made.append(dict(number=p["number"], file=name, mat=True))
         picture.save(prints / name, quality=92, subsampling=0)
+    if page:
+        made.append(food(day, prints, design, total))
     return made
 
 

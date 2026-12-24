@@ -126,12 +126,12 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
     for r in mine + sorted((r for r in candidates if not own(r)), key=lambda r: (-score(r), r["number"])):
         n, found = r["number"], near(r)
         held = sum(by_number[c]["scene"] == r["scene"] for c in chosen)
-        if len(chosen) >= most:
+        if party and x[n]["held"] and not own(r):
+            passed[n] = dict(reason=x[n]["held"])
+        elif len(chosen) >= most:
             passed[n] = dict(reason="the day is full")
         elif own(r):
             chosen[n] = own(r)
-        elif party and x[n]["held"]:
-            passed[n] = dict(reason=x[n]["held"])
         elif found:
             passed[n] = dict(reason="looks like a chosen photograph", like=found[1], likeness=round(found[0], 3))
         elif party and (same := shot(r)):
@@ -161,6 +161,41 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
     timed = sorted(chosen.items(), key=lambda c: (by_number[c[0]].get("time") or "", c[0]))
     return ([entry(n, rule) for n, rule in timed],
             [dict(number=n, score=round(score(by_number[n]), 3), **why, **evidence(n)) for n, why in sorted(passed.items())])
+
+
+def food(chosen, passed, rows, story, vectors, most=MOST, share=SHARE):
+    """The photographs of the day's food page, best first, and why each other photograph held back for
+    its food stays off it. The page belongs to the share alone, and the album keeps food in time order.
+
+    The page gathers the photographs held back because they show food and no traveller, best first by
+    the score of the picks and as the picks are gathered: while each shows no person, a face or a figure
+    a cut keeps whole, looks like none already on the page and its moment holds fewer than share there,
+    up to most. A photograph of the day that the story's food sets true goes on the page first, and one
+    it sets false stays off."""
+    from .poster import guarded
+    said = {int(n): bool(v) for n, v in story.get("food", {}).items()}
+    scored = {p["number"]: p for p in chosen + passed}
+    by_number = {r["number"]: r for r in rows if r["number"] in scored}
+    plates = [p for p in passed if p["reason"] == "it shows food and no traveller"]
+    mine = sorted((p for p in scored.values() if said.get(p["number"])), key=lambda p: (-p["score"], p["number"]))
+    page, left = [], [dict(number=p["number"], reason="a person keeps it off the page") for p in plates if said.get(p["number"]) is False]
+    for p in mine + sorted((p for p in plates if p["number"] not in said), key=lambda p: (-p["score"], p["number"])):
+        n = p["number"]
+        found, like = likeness(by_number[n], [by_number[q["number"]] for q in page], vectors)
+        held = sum(by_number[q["number"]]["scene"] == by_number[n]["scene"] for q in page)
+        if len(page) >= most:
+            left.append(dict(number=n, reason="the page is full"))
+        elif said.get(n):
+            page.append(dict(number=n, rule="food", score=p["score"]))
+        elif guarded(by_number[n]):
+            left.append(dict(number=n, reason="it shows a person"))
+        elif found is not None and found >= ALIKE:
+            left.append(dict(number=n, reason="looks like a photograph on the page", like=like, likeness=round(found, 3)))
+        elif held >= (share if vectors else 1):
+            left.append(dict(number=n, reason="its moment holds enough photographs on the page", held=held))
+        else:
+            page.append(dict(number=n, rule="held food", score=p["score"]))
+    return page, sorted(left, key=lambda e: e["number"])
 
 
 def moments(rows, halts, notes, spans, chosen):
@@ -270,7 +305,9 @@ def make(root, when, out=None, member=None, only=None):
             notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
             party = sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
-            chosen, passed = picks(rows, story, shown, features(folder), party=party)
+            vectors = features(folder)
+            chosen, passed = picks(rows, story, shown, vectors, party=party)
+            plates, left = food(chosen, passed, rows, story, vectors)
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
                 for p in chosen:
@@ -278,6 +315,9 @@ def make(root, when, out=None, member=None, only=None):
                         p.update(moment=m["moment"], place=m["place"])
             by_number = {r["number"]: r for r in rows}
             selected = [by_number[p["number"]] for p in chosen]
+            # Copies taken before the picks develop, so that a photograph of the food page keeps its still
+            # for the route and is developed apart from the picks, whose light develop matches in a scene.
+            cooked = [dict(by_number[p["number"]]) for p in plates]
             develop(selected, args.photos, folder, temp / "develop", story, args.disable, store=store)
             (temp / "picks").mkdir()
             for k, (p, r) in enumerate(zip(chosen, selected), 1):
@@ -285,6 +325,14 @@ def make(root, when, out=None, member=None, only=None):
                 shutil.copyfile(temp / "develop" / r["file"], temp / p["print"])
                 p.update({key: r[key] for key in ("width", "height", "people", "faces", "development") if key in r})
             shutil.rmtree(temp / "develop")
+            if cooked:
+                develop(cooked, args.photos, folder, temp / "develop", story, args.disable, store=store)
+                (temp / "food").mkdir()
+                for k, (p, r) in enumerate(zip(plates, cooked), 1):
+                    p.update(name=r["name"], sha256=r["sha256"], time=r.get("time"), print=f"food/{k:02}.jpg")
+                    shutil.copyfile(temp / "develop" / r["file"], temp / p["print"])
+                    p.update({key: r[key] for key in ("width", "height", "people", "faces", "development") if key in r})
+                shutil.rmtree(temp / "develop")
             told = story.get("days", {}).get(when.isoformat(), {})
             window = story.get("window")
             dated = sorted({day_of(r) for r in photos if r.get("time")})
@@ -300,7 +348,7 @@ def make(root, when, out=None, member=None, only=None):
             day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,
                        stops=[{k: s.get(k) for k in ("start", "end", "name", "named", "located", "timed")} for s in halts],
-                       moments=found, picks=chosen, passed=passed, posts=notes,
+                       moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), posts=notes,
                        counts=counts(rows, found, chosen, notes, halts))
             day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)

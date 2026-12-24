@@ -25,7 +25,8 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `day.private.json` | 这一天的记录，见下文 |
 | `picks/01.jpg` 起 | 选中的照片，已显影，按拍摄先后排列 |
 | `posters/模板.jpg` | 这一天填得满的每个模板一张海报，1440 × 1920 像素 |
-| `carousel/01.jpg` 起 | 每张选中的照片做成与海报同样比例的图，方便发一组同样比例的图 |
+| `carousel/01.jpg` 起 | 每张选中的照片做成与海报同样比例的图，方便发一组同样比例的图。这一天有美食页时放在最后 |
+| `food/01.jpg` 起 | 美食页上的照片，已显影，按好坏排列 |
 
 ## 精选照片
 
@@ -35,7 +36,19 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 故事文件的 `faces` 里标出了成员的脸、扫描又用了 `--insights` 时，这一天知道谁是旅伴：整趟旅行里找到过脸的成员。这时一张照片的评分是书给它的画质分（不算画面里的人），加上旅伴带来的分：书给最大人物框和最多两张脸的加分，只算旅伴的，乘以旅伴的脸读作开心的平均概率。画面里看不到旅伴的脸时，这部分分全给。主角（最大的人物，占画面 .09 以上时）是别人、又看不到旅伴的脸的照片，以及主要拍的是食物或物品、又看不到旅伴的脸的照片，先放在一边，留在未选里。和本场景一张已选照片拍的是同样的旅伴、前后相差十秒以内的照片，算同一个镜头，跳过。人自己的选择从不被放在一边。正在吃东西或说话的脸可能读作不开心，用 `keep` 可以把这张照片放回来。没有标过的脸时，照上面的规则选。
 
+先放在一边的照片，这一天选满了也还记它自己的原因。
+
 一张精选是这一天的主图，每张海报的第一个照片位放得下它时就放它。它是列在 `lead` 里的照片，这一天有几张时取评分最高的。没有时，标过脸的旅行取精选里最好的一张：拍的是风景或人物，主角不是别人，旅伴的脸都读作开心而且是标过或严格认出的，或者是看不到旅伴的脸、也没有主角的风景。
+
+## 美食页
+
+一天的分享以美食收尾：因为只拍了食物、看不到旅伴而先放在一边的照片，排在精选之后，拼成一张与海报同样比例的图。美食页只用在分享里。书从不读它，每张拍食物的照片在书里都留在拍摄的时间顺序里。美食页按精选的评分从好到坏、照精选的取法取这些照片：每张都不拍到人，既没有人脸，也没有海报裁切时要保全的人物，每张都和已放上的照片不像（相似度低于 0.85），一个场景最多三张，没有带模型的扫描向量时一张，整页最多九张，与精选一样多。故事文件的 `food` 用 `true` 把这一天的一张照片放上美食页，排在其他照片前面，用 `false` 把一张拿下来。和其他选择一样按编号写，所以没有标过脸的一天也可以有美食页：
+
+```json
+"food": {"7": true, "9": false}
+```
+
+美食页在当天的纸色底上印日期和它在组图里的序号，下面按阅读顺序排照片，最后一行居中。列数取让格子形状最接近照片形状的那个。每张裁成格子的形状，不切到人脸或人。怎么裁都会切到时，整张放进格子里。
 
 ## 海报
 
@@ -64,9 +77,10 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `stops` | 这一天的停留点：`start`、`end`、`name`，以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`） |
 | `moments` | 这一天的场景，按先后排列：`moment` 是它在这一天里从 1 数起的位置，`id` 是开启它的那张照片的 SHA-256，别的场景拆开或合并时不变，然后是 `start`、`end`、`stop` 和 `place`，全部照片 `photographs`，可选的照片 `candidates`，重复的照片数 `duplicates`，搁置的照片数 `set_aside`，书会展示的代表照片 `representative`，选中的照片 `picks`，设备 `devices`，携带设备的成员 `carriers`，以及讲这个时刻的投稿 `posts` |
 | `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
+| `food` | 美食页：照片 `photos`，按好坏排列，每张有 `number`、`name`、`sha256`、`time`、放它上去的规则 `rule`（`food` 或 `held food`）、`score`、`print`、`width`、`height`、`people`、`faces` 和 `development`，以及没放上去的拍食物的照片 `left`，每张带原因 `reason`：`a person keeps it off the page`、`it shows a person`、`looks like a photograph on the page`（带 `like` 和 `likeness`）、`its moment holds enough photographs on the page`（带 `held`）或 `the page is full` |
 | `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full`，标过脸时还有 `its subject is not a traveller`、`it shows food and no traveller`、`it shows things and no traveller` 或 `one shot with a chosen photograph`（带 `like` 和 `seconds`），并带和精选一样的五项 |
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
-| `carousel` | 每张选中照片做成的图：裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat` |
+| `carousel` | 每张选中照片做成的图：裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`。美食页放在最后，带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole` |
 | `made` | 版本、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

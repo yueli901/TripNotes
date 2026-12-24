@@ -46,7 +46,7 @@ def said(story, n):
     for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart", "lead"):
         if n in story.get(key, []):
             found[key] = True
-    for key in ("omit", "rotate", "develop", "times", "crop", "beside", "faces"):
+    for key in ("omit", "rotate", "develop", "times", "crop", "beside", "faces", "food"):
         if str(n) in story.get(key, {}):
             found[key] = story[key][str(n)]
     if story.get("cover") == n:

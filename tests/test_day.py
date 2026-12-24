@@ -125,6 +125,25 @@ class Posters(unittest.TestCase):
             picks[1]["people"] = [[0, .1, 1, .9, .9]]
             self.assertEqual(P.assign(magazine, picks, Path(tmp))[0][0]["pick"]["number"], 1)
 
+    def test_the_food_page_comes_last_in_cells_closest_in_shape_to_its_photographs(self):
+        area = (P.SIZE[0] - 2 * P.MARGIN, P.SIZE[1] - 2 * P.MARGIN - 70 - P.GAP)
+        self.assertEqual([P.grid(n, aspect, *area) for n, aspect in ((1, 4 / 3), (5, .75), (5, 4 / 3), (9, .75))],
+                         [(1, 1), (3, 2), (2, 3), (3, 3)])
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, shape in (("pick", (400, 300)), ("a", (300, 400)), ("b", (300, 400)), ("c", (300, 400))):
+                Image.new("RGB", shape, (200, 120, 60)).save(Path(tmp) / f"{name}.jpg")
+            pick = dict(number=1, time="2026-03-12T10:00:00", width=400, height=300, print="pick.jpg")
+            plates = [dict(number=k, width=300, height=400, print=f"{name}.jpg") for k, name in ((7, "a"), (5, "b"), (6, "c"))]
+            plates[2]["faces"] = [[.1, 0, .9, 1]]
+            day = dict(date="2026-03-12", stops=[], picks=[pick], food=dict(photos=plates, left=[]))
+            design = dict(P.BASE, paper="#f3eee4", ink="#262320", accent="#a4553a")
+            made = P.carousel(day, Path(tmp), design)
+            self.assertEqual([c["file"] for c in made], ["carousel/01.jpg", "carousel/02.jpg"])
+            self.assertEqual(([c["number"] for c in made[1]["food"]], made[1]["columns"], made[1]["rows"]), ([7, 5, 6], 2, 2))
+            self.assertEqual([c.get("whole", False) for c in made[1]["food"]], [False, False, True])
+            self.assertEqual(size(Path(tmp) / "carousel/02.jpg"), ((1440, 1920), "JPEG"))
+            self.assertEqual(len(P.carousel(dict(day, food=dict(photos=[], left=[])), Path(tmp), design)), 1)
+
     def test_a_template_the_day_cannot_fill_is_skipped_with_the_reason(self):
         self.assertEqual({t["id"] for t in P.templates()}, {"film", "frames", "magazine", "route"})
         frames, = P.templates(["frames"])
@@ -198,6 +217,28 @@ class Picks(unittest.TestCase):
         self.assertFalse(any(p["lead"] or "travellers" in p for p in before) or any("travellers" in p for p in passed))
         self.assertEqual([p["number"] for p in D.picks(rows, {"lead": [1]}, {}, vectors)[0] if p["lead"]], [1])
 
+    def test_the_food_page_takes_the_plates_held_back_best_first_and_a_person_sets_it(self):
+        rows = self.day()
+        rows += [dict(rows[4], number=k, name=f"IMG_{k:04}.jpg", sha256=f"{k:064x}", file=f"{k}.jpg", scene=scene, time=f"2026-03-12T{at}", quality=q)
+                 for k, scene, at, q in ((9, 7, "16:00:00", 1.4), (10, 7, "16:00:20", 1.3), (11, 8, "17:00:00", 1.2), (12, 7, "16:05:00", 1.25))]
+        vectors = {k: np.eye(12)[k - 1] for k in range(1, 13)}
+        vectors[10] = (np.eye(12)[8] * .95 + np.eye(12)[9] * .31) / np.linalg.norm([.95, .31])
+        chosen, passed = D.picks(rows, {}, {}, vectors, party=["a"])
+        page, left = D.food(chosen, passed, rows, {}, vectors)
+        self.assertEqual([(p["number"], p["rule"]) for p in page], [(5, "held food"), (9, "held food"), (12, "held food"), (11, "held food")])
+        self.assertEqual(left, [dict(number=10, reason="looks like a photograph on the page", like=9, likeness=.951)])
+        self.assertEqual(D.food(chosen, passed, rows, {}, vectors, most=2)[1], [dict(number=n, reason="the page is full") for n in (10, 11, 12)])
+        self.assertEqual([(e["number"], e["reason"], e.get("held")) for e in D.food(chosen, passed, rows, {}, vectors, share=1)[1]],
+                         [(10, "looks like a photograph on the page", None), (12, "its moment holds enough photographs on the page", 1)])
+        page, left = D.food(chosen, passed, rows, {"food": {"11": True, "5": False, "1": True}}, vectors)
+        self.assertEqual([(p["number"], p["rule"]) for p in page], [(11, "food"), (1, "food"), (9, "held food"), (12, "held food")])
+        self.assertEqual([(e["number"], e["reason"]) for e in left], [(5, "a person keeps it off the page"), (10, "looks like a photograph on the page")])
+        seated = [dict(r, people=[[.3, .4, .4, .85, .7]]) if r["number"] == 12 else r for r in rows]
+        self.assertIn(dict(number=12, reason="it shows a person"), D.food(*D.picks(seated, {}, {}, vectors, party=["a"]), seated, {}, vectors)[1])
+        self.assertEqual(D.food(*D.picks(rows, {}, {}, vectors), rows, {}, vectors), ([], []))
+        full = {p["number"]: p["reason"] for p in D.picks(rows, {}, {}, vectors, most=1, party=["a"])[1]}
+        self.assertEqual((full[5], full[9]), ("it shows food and no traveller",) * 2)
+
     def test_only_a_face_marked_or_taken_strictly_lets_a_photograph_lead(self):
         row = self.day()[1]
         self.assertTrue(D.seen(row, ["a"])["lead"])
@@ -233,6 +274,10 @@ class Day(unittest.TestCase):
                 pass
 
             def __call__(self, path, image=True):
+                with Image.open(path) as im:
+                    plate = np.asarray(im.convert("RGB"))[..., 0].mean() > 100
+                if plate:
+                    return dict(topics={"food": .3}, aesthetic=5., kinds=dict(scenery=0., people=0., food=1., things=0.), faces=[], looks=[]), []
                 found = dict(topics={"view": .3}, aesthetic=5., kinds=dict(scenery=1., people=0., food=0., things=0.)) if image else {}
                 found["faces"] = [[.4, .3, .6, .5]]
                 if image:
@@ -242,16 +287,23 @@ class Day(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             photos, root, story = Path(tmp) / "photos", Path(tmp) / "project", Path(tmp) / "story.json"
             photos.mkdir()
-            for k in range(3):
+            for k in range(4):
                 photo(photos / f"{k}.jpg", f"2026:03:12 1{k}:00:00", k)
             story.write_text(json.dumps(dict(members=MEMBERS, theme="catalogue", faces={"1": [["a", [.4, .3, .6, .5]]]})), encoding="utf8")
             with patch("tripnotes.insight.Judge", Judge):
                 quiet(book, ["--photos", str(photos), "--story", str(story), "--lite", "--insights", str(Path(tmp) / "models"),
                              "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"])
                 quiet(command, ["day", str(root), "2026-03-12"])
-            picks = record(root / "days" / "2026-03-12")["picks"]
+            out = root / "days" / "2026-03-12"
+            day = record(out)
+            picks = day["picks"]
             self.assertEqual([p["travellers"] for p in picks], [["a"]] * len(picks))
             self.assertEqual(sum(p["lead"] for p in picks), 1)
+            plate, = day["food"]["photos"]
+            self.assertEqual((plate["rule"], plate["print"], plate["time"]), ("held food", "food/01.jpg", "2026-03-12T13:00:00"))
+            self.assertEqual(size(out / plate["print"])[1], "JPEG")
+            self.assertEqual(day["carousel"][-1]["file"], f"carousel/{len(picks) + 1:02}.jpg")
+            self.assertEqual([c["number"] for c in day["carousel"][-1]["food"]], [plate["number"]])
 
     def test_the_example_day_without_models(self):
         with tempfile.TemporaryDirectory() as tmp:
