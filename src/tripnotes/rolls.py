@@ -21,7 +21,9 @@ def normalized(stamp,offset,zone):
     return clock.astimezone(zone).replace(tzinfo=None).isoformat()
 
 
-def inventory(root,rolls,zone=None,window=None,recovery=None):
+def inventory(root,rolls,zone=None,window=None,recovery=None,said=None):
+    """The photographs of the rolls in order of time, each file once. said holds the times a person gave,
+    by identifier: they replace what the files say before the clock step."""
     from .stills import FORMATS, ordered_name, photograph_time
     if len(set(rolls))!=len(rolls):
         raise ValueError("Repeated roll")
@@ -55,6 +57,10 @@ def inventory(root,rolls,zone=None,window=None,recovery=None):
         batches.append((roll,batch))
     kept={id(r) for r in merge([r for _,batch in batches for r in batch])}
     batches=[(roll,[r for r in batch if id(r) in kept]) for roll,batch in batches]
+    for _,batch in batches:
+        for r in batch:
+            if r["sha256"] in (said or {}):
+                r.update(time=said[r["sha256"]],clock="said")
     if recovery:
         recovery([r for _,batch in batches for r in batch])
     result=[]

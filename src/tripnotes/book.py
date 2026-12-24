@@ -40,7 +40,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             watch.lap("inventory",rows=rows)
             recovery(rows)
             watch.lap("clock",rows=rows)
-        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery and placed)
+        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery and placed,record.times(story))
         watch.lap("inventory",rows=index)
         print("Merged",len(index),"photographs from",len(args.roll),"rolls",flush=True)
     if cached:
@@ -50,6 +50,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             watch.states.update(json.loads((folder/"steps.private.json").read_text(encoding="utf8")))
         def keys(rows):
             return [(r["name"],r["time"],r["sha256"]) for r in rows]
+        if record.times(story,photos)!={r["sha256"]:r["time"] for r in photos if r.get("clock")=="said"}:
+            raise ValueError("Times changed. Run make.")
         if index and keys(index)!=keys(photos):
             raise ValueError("Source rolls changed. Run make.")
         if len({r.get("sha256") for r in photos})!=len(photos):
@@ -69,6 +71,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     else:
         if index is None:
             index=listing(args.photos)
+            said=record.times(story,index)
+            index=[dict(r,time=said[r["sha256"]],clock="said") if r["sha256"] in said else r for r in index]
             watch.lap("inventory",rows=index)
         photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index,store)
         watch.lap("scan",rows=photos)

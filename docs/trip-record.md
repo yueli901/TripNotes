@@ -88,6 +88,7 @@ One entry for each distinct file. Photographs come first, in the order of the bo
 | `outlier` | The device's time lies outside the trip and is not used |
 | `offset` | The device's clock was wrong by one amount, measured against another device |
 | `copy`, `matched`, `spread`, `aligned` | Estimated from photographs that show the same view. The book prints only the date of such a photograph |
+| `said` | A person gave it under `times` in the story file. It bounds the frames of its camera that hold no time, and the book prints only its date |
 | `file name`, `recording` | For a recording: read from its file name, or from the recording itself |
 | null | A photograph that could not be read, or a recording without a time |
 

@@ -11,6 +11,7 @@ from PIL import Image
 from tripnotes.clock import PLACED, Recovery, limits, recover, seconds
 from tripnotes.rolls import inventory
 from tripnotes.store import Store
+from tripnotes.voice import digest
 
 START = datetime(2026, 6, 3, 9)
 
@@ -83,6 +84,37 @@ class ClockTest(unittest.TestCase):
         twin = next(r for r in rows if r["name"] == "cam/P0007.JPG")
         copy = rows[-1]
         self.assertEqual((copy["time"], copy["clock"], copy["span"]), (twin["time"], "copy", twin["span"]))
+
+    def test_a_time_a_person_gives_holds_the_frames_around_it(self):
+        # The camera ends the first day on the terrace, which looks as it does the next morning.
+        day = [("p0", 0, "09:00"), ("p1", 2, "12:00"), ("p2", 4, "18:00")]
+        rows, vectors = [], {}
+        for sha, k, t in day + [("p3", 0, "09:00"), ("p4", 6, "12:00")]:
+            rows.append(dict(roll="phone", name=f"phone/{sha}.HEIC", sha256=sha, device="iPhone", clock="original",
+                             time=("2026-06-03T" if (sha, k, t) in day else "2026-06-04T") + t + ":00"))
+            vectors[sha] = scene(k)
+        for j, k in enumerate((2, 4, 0, 0, 6)):
+            rows.append(dict(roll="cam", name=f"cam/P{j}.JPG", sha256=f"c{j}", device="Camera", time=None, local_time=None, clock="original"))
+            vectors[f"c{j}"] = scene(k)
+
+        def days(said):
+            found = [dict(r) for r in rows]
+            for r in found:
+                if r["sha256"] in said:
+                    r.update(time=said[r["sha256"]], clock="said")
+            recover(found, lambda rs: vectors)
+            return [(r["time"][:10], r["clock"]) for r in found if r["roll"] == "cam"]
+        self.assertEqual(days({}), [("2026-06-03", "matched")] * 2 + [("2026-06-04", "matched")] * 3)
+        self.assertEqual(days({"c3": "2026-06-03T21:30:00"}), [("2026-06-03", "matched")] * 2 + [("2026-06-03", "spread"), ("2026-06-03", "said"),
+                                                                                          ("2026-06-04", "matched")])
+
+    def test_a_time_a_person_gives_is_never_an_outlier(self):
+        rows, vectors, truth = trip(lambda t: (t - timedelta(days=9650)).isoformat())
+        said = next(r for r in rows if r["name"] == "cam/P0005.JPG")
+        said.update(time="2026-06-03T10:20:00", clock="said")
+        recover(rows, lambda rs: vectors)
+        self.assertEqual((said["time"], said["clock"]), ("2026-06-03T10:20:00", "said"))
+        self.assertEqual({r["clock"] for r in rows if r["roll"] == "cam" and r is not said}, {"offset"})
 
     def test_nothing_to_place_loads_no_model(self):
         rows, vectors, truth = trip(lambda t: t.isoformat())
@@ -161,8 +193,13 @@ class ClockTest(unittest.TestCase):
                 for r, t in zip(cam, ["2026-06-03T13:00:00", "2026-06-03T11:00:00"]):
                     r.update(time=t, clock="matched")
             rows = inventory(base, ["phone", "cam"], recovery=clock)
+            # A time a person gives is in before the clock step, which leaves it be.
+            said = inventory(base, ["phone", "cam"], said={digest(base / "cam" / "0.jpg"): "2026-06-03T09:00:00"},
+                             recovery=lambda rows: [r.update(time="2026-06-03T11:00:00", clock="matched") for r in rows if not r["time"]])
         self.assertEqual([r["name"] for r in rows], ["phone/0.jpg", "cam/1.jpg", "phone/1.jpg", "cam/0.jpg"])
         self.assertEqual([r["number"] for r in rows], [1, 2, 3, 4])
+        self.assertEqual([(r["name"], r["clock"]) for r in said],
+                         [("cam/0.jpg", "said"), ("phone/0.jpg", "original"), ("cam/1.jpg", "matched"), ("phone/1.jpg", "original")])
 
 
 if __name__ == "__main__":

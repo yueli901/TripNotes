@@ -1,4 +1,5 @@
 """A person's choices follow their photographs and recordings through every change of the inventory."""
+import argparse
 import contextlib
 from datetime import datetime
 import io
@@ -13,12 +14,13 @@ import wave
 from PIL import Image
 
 from tripnotes import pdfio, project
-from tripnotes.book import main
+from tripnotes.book import main, prepare
 from tripnotes.passages import load_tracks
 from tripnotes import record as trip
 from tripnotes.record import carry, merge, pieces, turns
 from tripnotes.rolls import inventory
 from tripnotes.scores import card
+from tripnotes.steps import Watch
 from tripnotes.stills import listing
 from tripnotes.voice import digest, save
 from tripnotes.words import correct
@@ -67,13 +69,14 @@ class Record(unittest.TestCase):
     def test_choices_follow_their_photographs_when_a_late_roll_changes_the_order(self):
         story = dict(sources=dict(photos=["a", "b", "c"], audio=["voice"]), keep=[3], omit={"1": "blurred"}, cover=2,
                      rotate={"2": 90, "3": 0}, develop={"3": {"tone": False}}, clippings=[1], feature=[2], repeats={"3": 2}, split=[2], join=[3], apart=[1],
+                     times={"2": "2026-06-04T12:40"},
                      chapters=[{"from": 1}, {"from": 2, "quotes": [{"range": "1.1-1", "with": 3}, "1.2-2"]},
                                {"from": 4, "day": "2026-06-04"}])
         late = rows("x", "a", "y", "b", "c", "z", times=["2026-06-04T" + t + ":00" for t in ("00:05", "00:20", "10:40", "12:40", "15:37", "20:02")])
         new = carry(story, late)
         self.assertEqual((new["keep"], new["omit"], new["cover"], new["clippings"], new["feature"]), ([5], {"2": "blurred"}, 4, [2], [4]))
         self.assertEqual((new["rotate"], new["develop"], new["repeats"]), ({"4": 90, "5": 0}, {"5": {"tone": False}}, {"5": 4}))
-        self.assertEqual((new["split"], new["join"], new["apart"]), ([4], [5], [2]))
+        self.assertEqual((new["split"], new["join"], new["apart"], new["times"]), ([4], [5], [2], {"4": "2026-06-04T12:40"}))
         # The photographs taken after 03:00 go with the day that follows, and a chapter of words alone waits behind the last of its day.
         self.assertEqual([c["from"] for c in new["chapters"]], [1, 3, 6])
         self.assertEqual(new["chapters"][1]["quotes"], [{"range": "1.1-1", "with": 5}, "1.2-2"])
@@ -89,16 +92,17 @@ class Record(unittest.TestCase):
 
     def test_a_choice_never_moves_to_another_photograph(self):
         story = dict(sources=dict(photos=["a", "b", "c"]), keep=[2, 3], cover=2, omit={"2": "blurred"}, rotate={"2": 90},
-                     repeats={"3": 2, "1": 3}, chapters=[{"from": 1, "quotes": [{"range": "1.1-1", "with": 2}]}])
+                     repeats={"3": 2, "1": 3}, times={"2": "2026-06-04T10:00"}, chapters=[{"from": 1, "quotes": [{"range": "1.1-1", "with": 2}]}])
         # The second photograph is gone, and the third now stands in its place.
         new = carry(story, rows("a", "c"))
-        self.assertEqual((new["keep"], new["omit"], new["rotate"], new["repeats"]), ([2], {}, {}, {"1": 2}))
+        self.assertEqual((new["keep"], new["omit"], new["rotate"], new["repeats"], new["times"]), ([2], {}, {}, {"1": 2}, {}))
         self.assertNotIn("cover", new)
         self.assertEqual(new["chapters"][0]["quotes"], [{"range": "1.1-1"}])
         self.assertEqual(new["lost"], [dict(choice="keep", photograph=2, sha256="b"), dict(choice="cover", photograph=2, sha256="b"),
                                        dict(choice="omit", photograph=2, sha256="b", value="blurred"),
                                        dict(choice="rotate", photograph=2, sha256="b", value=90),
                                        dict(choice="repeats", photograph=2, sha256="b"),
+                                       dict(choice="times", photograph=2, sha256="b", value="2026-06-04T10:00"),
                                        dict(choice="quotes", photograph=2, sha256="b", value="1.1-1")])
         # What was lost stays on the list until a person takes it off.
         self.assertIs(carry(new, rows("a", "c")), new)
@@ -165,6 +169,44 @@ class Record(unittest.TestCase):
         self.assertEqual(turns(dict(rotate={"2": 90}, sources=dict(photos=["b", "c"])), rows("a", "b", "c")), {"c": 90})
         with self.assertRaisesRegex(ValueError, "names photograph 0 under rotate"):
             turns(dict(rotate={"0": 90}), rows("a", "b"))
+
+    def test_a_time_a_person_gives_names_its_photograph_by_identifier(self):
+        story = dict(sources=dict(photos=["a", "b"]), window=["2026-06-03", "2026-06-04"], times={"2": "2026-06-03T21:30"})
+        self.assertEqual(trip.times(story), {"b": "2026-06-03T21:30:00"})
+        self.assertEqual(trip.times(dict(story, times={"1": "2026-06-05T02:59:30"})), {"a": "2026-06-05T02:59:30"})
+        for value, why in (("2026-06-03", "as in"), ("2026-06-03T21:30+01:00", "as in"), (21, "as in"), ("2026-06-31T21:30", "as in"),
+                           ("2026-06-05T03:00", "outside the trip")):
+            with self.assertRaisesRegex(ValueError, why):
+                trip.times(dict(story, times={"1": value}))
+        self.assertEqual(trip.times(dict(times={"2": "2026-06-03T21:30"}), rows("a", "b")), {"b": "2026-06-03T21:30:00"})
+        # Rolls are numbered by their times, so before they are numbered a time names a photograph through the sources.
+        with self.assertRaisesRegex(ValueError, "names photograph 1 under times, and its sources hold 0"):
+            trip.times(dict(times={"1": "2026-06-03T21:30"}))
+
+    def test_a_time_a_person_gives_reaches_both_inventories_and_a_render_holds_to_it(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            base = Path(tmp)
+            for roll in ("phone", "camera"):
+                (base / roll).mkdir()
+            for n in range(3):
+                photo(base / "phone" / f"{n}.jpg", 10 * n, n)
+            Image.new("RGB", (324, 243), (200, 30, 30)).save(base / "camera" / "0.jpg")
+            rolls = argparse.Namespace(photos=base, roll=["phone", "camera"], zone=None, models=None, stills=None, edge=400)
+            first, story = prepare(rolls, base / "first", {}, Watch())
+            self.assertEqual((first[-1]["name"], first[-1]["time"]), ("camera/0.jpg", None))
+            photos, story = prepare(rolls, base / "second", dict(story, times={"4": "2026-03-12T14:05"}), Watch())
+            self.assertEqual([(r["name"], r["clock"]) for r in photos[:2]], [("phone/0.jpg", "original"), ("camera/0.jpg", "said")])
+            self.assertEqual(story["times"], {"2": "2026-03-12T14:05"})
+            with self.assertRaisesRegex(ValueError, "Times changed. Run make."):
+                prepare(rolls, base / "second", dict(story, times={"2": "2026-03-12T14:15"}), Watch(), cached=True)
+            # In one folder the photographs keep the order of their names.
+            flat = argparse.Namespace(photos=base / "phone", models=None, stills=None, edge=400)
+            photos, story = prepare(flat, base / "third", dict(times={"2": "2026-03-12T14:25"}), Watch())
+            self.assertEqual([(r["name"], r["time"], r["clock"]) for r in photos[1:]],
+                             [("1.jpg", "2026-03-12T14:25:00", "said"), ("2.jpg", "2026-03-12T14:20:00", "original")])
+            prepare(flat, base / "third", story, Watch(), cached=True)
+            with self.assertRaisesRegex(ValueError, "Times changed. Run make."):
+                prepare(flat, base / "third", dict(story, times={}), Watch(), cached=True)
 
     def test_a_recording_taken_in_twice_is_heard_once(self):
         with tempfile.TemporaryDirectory() as tmp:

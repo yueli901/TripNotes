@@ -23,12 +23,13 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 
-from .days import day, opening
+from .days import day, inside, opening
 
 LAYOUT = 1
 LISTS = ("keep", "feature", "clippings", "reserve", "split", "join", "apart")
-TABLES = ("omit", "rotate", "develop", "repeats")
+TABLES = ("omit", "rotate", "develop", "repeats", "times")
 RANGE = re.compile(r"(\d+)\.(\d+-\d+)")
+CLOCK = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?")
 
 
 def source(row):
@@ -61,6 +62,27 @@ def turns(story, rows):
     """The rotations a person chose, by the identifier of the photograph."""
     known = story.get("sources", {}).get("photos") or [r["sha256"] for r in rows]
     return {known[place("rotate", n, known) - 1]: angle for n, angle in story.get("rotate", {}).items()}
+
+
+def times(story, rows=()):
+    """The times a person gave photographs, by the identifier of the photograph, in the time of the trip.
+
+    Without sources the numbers name places in rows. Rolls are numbered by time, so before they are
+    numbered a time can only name a photograph through the sources of an earlier build.
+    """
+    known = story.get("sources", {}).get("photos") or [r["sha256"] for r in rows]
+    found = {}
+    for n, value in story.get("times", {}).items():
+        try:
+            moment = datetime.fromisoformat(value) if CLOCK.fullmatch(str(value)) else None
+        except ValueError:
+            moment = None
+        if moment is None:
+            raise ValueError(f"Give the time of photograph {n} in the time of the trip, as in 2026-03-12T21:30")
+        if story.get("window") and not inside(moment, story["window"]):
+            raise ValueError(f"The story gives photograph {n} a time outside the trip")
+        found[known[place("times", n, known) - 1]] = moment.isoformat()
+    return found
 
 
 def cut(begin, mapping, rows):

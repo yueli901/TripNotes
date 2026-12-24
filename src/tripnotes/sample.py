@@ -24,7 +24,7 @@ def subset(rows,story,ids):
             story[key]=[n for n in story[key] if n in ids]
     if story.get("cover") not in ids:
         story.pop("cover",None)
-    for key in ("omit","rotate","develop","repeats"):
+    for key in ("omit","rotate","develop","repeats","times"):
         if key in story:
             story[key]={n:v for n,v in story[key].items() if int(n) in ids and (key!="repeats" or v in ids)}
     chapters=story.get("chapters",[])

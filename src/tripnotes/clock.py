@@ -7,6 +7,8 @@ earlier than the frame before it, and frames between two firm matches are spread
 Such a frame keeps the span it was laid in: the times of the frames before and after it on the card
 that have a time of their own, or the limits of the folder and the trip.
 A frame copied to another folder from the same camera takes its twin's time and span.
+A frame that a person gave a time keeps it, and it bounds the frames on either side of it like a
+frame with a time of its own.
 """
 import json
 import os
@@ -27,8 +29,9 @@ REACH=600
 JUMP=.2
 SPREAD=1800
 LEAST=8
-ESTIMATED=("copy","matched","spread","aligned")
-PLACED=("offset",)+ESTIMATED
+PLACED=("offset","copy","matched","spread","aligned")
+# A time a person gives holds the frames around it, but it is only as close as they remember it.
+ESTIMATED=("copy","matched","spread","aligned","said")
 
 
 def seconds(stamp):
@@ -134,7 +137,7 @@ def recover(rows,lookup,window=None):
     for r in rows:
         if str(r.get("device") or "").strip():
             groups[r["roll"],str(r["device"]).strip()].append(r)
-    spans={k:[seconds(r["time"]) for r in g if r["time"]] for k,g in groups.items()}
+    spans={k:[seconds(r["time"]) for r in g if r["time"] and r.get("clock")!="said"] for k,g in groups.items()}
     # Phones set their clocks from the network and record the zone; an unset camera falls back to the past.
     trusted=[t for k,g in groups.items() if any(r.get("offset") for r in g) for t in spans[k]]
     trusted=trusted or max((v for v in spans.values() if v),key=max,default=[])
@@ -142,7 +145,7 @@ def recover(rows,lookup,window=None):
         mine=spans[key]
         if mine and trusted and (max(mine)<min(trusted)-30*86400 or min(mine)>max(trusted)+30*86400):
             for r in group:
-                if r["time"]:
+                if r["time"] and r.get("clock")!="said":
                     r.update(time=None,clock="outlier")
     todo={k:g for k,g in groups.items() if any(not r["time"] for r in g)}
     if not todo or not any(r["time"] for g in groups.values() for r in g):

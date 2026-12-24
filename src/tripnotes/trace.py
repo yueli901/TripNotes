@@ -14,7 +14,7 @@ from .steps import FIELDS
 
 # The keys of the story file that set each kind of decision about a photograph. None: no key sets it yet.
 KEYS = {
-    "time": None,
+    "time": ("times",),
     "rotation": ("rotate",),
     "scene": ("split", "join"),
     "duplicate": ("repeats", "keep", "omit", "apart"),
@@ -45,7 +45,7 @@ def said(story, n):
     for key in ("keep", "reserve", "clippings", "feature", "split", "join", "apart"):
         if n in story.get(key, []):
             found[key] = True
-    for key in ("omit", "rotate", "develop"):
+    for key in ("omit", "rotate", "develop", "times"):
         if str(n) in story.get(key, {}):
             found[key] = story[key][str(n)]
     if story.get("cover") == n:

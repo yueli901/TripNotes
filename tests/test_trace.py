@@ -32,6 +32,7 @@ class Trace(unittest.TestCase):
                      chapters=[dict(title="一", **{"from": 1}), dict(title="二", **{"from": 3})])
         self.assertEqual(said(story, 3), dict(keep=True, rotate=90, develop=dict(tone=False), cover=True, chapters=2))
         self.assertEqual((said(story, 2), said(story, 4), said(story, 5)), (dict(omit="blurred"), dict(repeats=3), {}))
+        self.assertEqual(said(dict(times={"5": "2026-03-12T21:30"}), 5), dict(times="2026-03-12T21:30"))
 
     def test_the_trace_follows_each_photograph_through_the_builds_of_a_project(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +67,7 @@ class Trace(unittest.TestCase):
                     self.assertIn("placement", e["steps"]["render"])
                     self.assertIn("scene", e["steps"]["selection"])
                 self.assertEqual(found["keys"]["page"], None)
-                self.assertEqual(found["keys"]["rotation"], ["rotate"])
+                self.assertEqual((found["keys"]["rotation"], found["keys"]["time"]), (["rotate"], ["times"]))
                 self.assertEqual({e["changed"] for e in found["photographs"]}, {None})
                 # A person turns one photograph, takes another out and switches off the tone of a third.
                 story = json.loads((root / "story.private.json").read_text())
