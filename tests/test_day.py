@@ -302,6 +302,16 @@ class Day(unittest.TestCase):
             self.assertIn((moved, "kept"), [(p["number"], p["rule"]) for p in later["picks"]])
             self.assertTrue(next(p["name"] for p in later["picks"] if p["rule"] == "kept").endswith("IMG_0004.jpg"))
             self.assertEqual(sum(m["photographs"].count(number("DSC_0099.jpg")) for m in later["moments"]), 1)
+            # A moment keeps its identifier when an earlier one comes in, and when a person joins the next one to it.
+            self.assertEqual([m["moment"] for m in later["moments"] if m["id"] == first["moments"][0]["id"]], [2])
+            self.assertLess({m["id"] for m in first["moments"]}, {m["id"] for m in later["moments"]})
+            joined = number("IMG_0002.jpg")
+            tell(join=[joined])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "joined")])
+            together = record(base / "joined")
+            gone = next(m["id"] for m in later["moments"] if m["photographs"] == [joined])
+            self.assertEqual({m["id"] for m in together["moments"]}, {m["id"] for m in later["moments"]} - {gone})
+            self.assertIn([number("IMG_0001.jpg"), joined], [m["photographs"] for m in together["moments"]])
 
 
 if __name__ == "__main__":

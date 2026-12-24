@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 from .days import day, opening
 
 LAYOUT = 1
-LISTS = ("keep", "feature", "clippings", "reserve")
+LISTS = ("keep", "feature", "clippings", "reserve", "split", "join")
 TABLES = ("omit", "rotate", "develop", "repeats")
 RANGE = re.compile(r"(\d+)\.(\d+-\d+)")
 

@@ -16,7 +16,7 @@ from .steps import FIELDS
 KEYS = {
     "time": None,
     "rotation": ("rotate",),
-    "scene": None,
+    "scene": ("split", "join"),
     "duplicate": ("repeats", "keep", "omit"),
     "printed": ("keep", "omit", "reserve", "clippings", "feature", "cover"),
     "stop": None,
@@ -42,7 +42,7 @@ def carrier(spans, when):
 def said(story, n):
     """What the story file says about photograph n, key by key."""
     found = {}
-    for key in ("keep", "reserve", "clippings", "feature"):
+    for key in ("keep", "reserve", "clippings", "feature", "split", "join"):
         if n in story.get(key, []):
             found[key] = True
     for key in ("omit", "rotate", "develop"):

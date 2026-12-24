@@ -86,6 +86,39 @@ def cluster(photos,minutes=25,radius=320):
             timed=row
 
 
+def scenes(photos,vectors,story,minutes=10,like=.3,side=3):
+    """Cut the scenes of cluster again where the picture changes, then where a person split or joined them.
+
+    After a pause of ten minutes or more within a scene, a new one starts when no photograph among the
+    three before the pause is like any among the three after it. Likeness is the cosine of the vectors
+    of a scan with models. A photograph under `split` starts a scene, and one under `join` stays in the
+    scene of the photograph before it.
+    """
+    rows=[r for r in photos if "scene" in r]
+    split,join=set(story.get("split",[])),set(story.get("join",[]))
+    index,timed,found=0,None,[]
+    for i,row in enumerate(rows):
+        prev=rows[i-1] if i else None
+        new=prev is None or row["scene"]!=prev["scene"]
+        t=elapsed(row,timed if row.get("time") and timed else prev) if prev else None
+        if not new and t is not None and t>=minutes*60:
+            before=[vectors[r["number"]] for r in rows[max(0,i-side):i] if r["scene"]==row["scene"] and r["number"] in vectors]
+            after=[vectors[r["number"]] for r in rows[i:i+side] if r["scene"]==row["scene"] and r["number"] in vectors]
+            if before and after and max(float(a@b) for a in before for b in after)<like:
+                row["boundary"],new="picture",True
+        if prev and not new and row["number"] in split:
+            row["boundary"],new="story",True
+        elif prev and new and row["number"] in join:
+            row.pop("boundary",None)
+            new=False
+        index+=new
+        found.append(index)
+        if row.get("time"):
+            timed=row
+    for row,n in zip(rows,found):
+        row["scene"]=n
+
+
 def measure(folder,r):
     with Image.open(folder/r["file"]) as f:
         f.draft("RGB",(384,384))
@@ -218,11 +251,13 @@ def representative(candidates,by_id):
 
 def select(rows,folder,story):
     items=[r for r in rows if "file" in r and "error" not in r]
-    cluster(sorted(items,key=lambda r:r["time"]) if all(r.get("time") for r in items) else items)
+    ordered=sorted(items,key=lambda r:r["time"]) if all(r.get("time") for r in items) else items
+    vectors=features(folder)
+    cluster(ordered)
+    scenes(ordered,vectors,story)
     reserve(items,story)
     items=[r for r in items if "file" in r]
     pairs=measurements(items,folder)
-    vectors=features(folder)
     def link(i,j):
         # Every pair in a merged group must look alike, measured or not, so groups do not chain.
         found=evidence.get(tuple(sorted((i,j))))
@@ -302,6 +337,7 @@ def choose(photos,folder,story):
     if (folder/"features.private.npz").is_file():
         return select(photos,folder,story)
     cluster(photos)
+    scenes(photos,{},story)
     reserve(photos,story)
     return None
 

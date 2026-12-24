@@ -88,7 +88,8 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None):
 
 def moments(rows, halts, notes, spans, chosen):
     """The scenes of a day in order, each with its times, its stop, its photographs, who took them and
-    the posts that tell of it. A post about the whole day belongs to no moment."""
+    the posts that tell of it. A post about the whole day belongs to no moment. A moment is known by the
+    identifier of the photograph that opens it, which holds when another moment is split or joined."""
     from .curate import representative
     from .record import device
     from .trace import carrier
@@ -101,11 +102,12 @@ def moments(rows, halts, notes, spans, chosen):
     found = []
     for k, scene in enumerate(sorted(groups), 1):
         members = groups[scene]
+        opener = min(members, key=lambda r: (r.get("time") is None, r.get("time") or "", r["number"]))
         times = sorted(r["time"] for r in members if r.get("time"))
         kept = [r["number"] for r in members if "file" in r]
         stops = Counter(r["stop"] for r in members if r.get("stop") is not None)
         stop = stops.most_common(1)[0][0] if stops else None
-        found.append(dict(moment=k, start=times[0] if times else None, end=times[-1] if times else None, stop=stop,
+        found.append(dict(moment=k, id=opener["sha256"], start=times[0] if times else None, end=times[-1] if times else None, stop=stop,
                           place=halts[stop]["name"] if stop is not None else "",
                           photographs=[r["number"] for r in members], candidates=kept,
                           duplicates=sum("duplicate" in r for r in members), set_aside=sum("omitted" in r for r in members),
