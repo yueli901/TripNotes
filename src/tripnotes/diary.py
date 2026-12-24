@@ -95,12 +95,21 @@ def entry(track, picked, engine, by):
 
 
 def note(n):
-    """A post in the diary: its author's words as typed, one paragraph to a line."""
+    """A post in the diary: its author's words as typed. A line break stays a line break within its
+    paragraph, and a blank line starts a new paragraph. A line the font cannot print, such as one of
+    emoji alone, is left out and breaks no paragraph."""
     w = datetime.fromisoformat(n["written"])
-    lines = (re.sub(r"\s+", " ", printable(line)).strip() for line in n["text"].splitlines())
+    paragraphs, lines = [], []
+    for raw in n["text"].splitlines() + [""]:
+        if raw.strip():
+            line = re.sub(r"\s+", " ", printable(raw)).strip()
+            lines += [line] if line else []
+        elif lines:
+            paragraphs.append("\n".join(lines))
+            lines = []
     return dict(post=n["id"], author=n["author"], track=None, recording=None, rows=[], by=n["by"], start=0, end=0,
                 recorded=datetime.fromisoformat(n["at"]), told=n["day"],
-                label=f'{printable(n["name"]).strip()}\u3000{w.month}月{w.day}日 {w:%H:%M} 写', paragraphs=[s for s in lines if s])
+                label=f'{printable(n["name"]).strip()}\u3000{w.month}月{w.day}日 {w:%H:%M} 写', paragraphs=paragraphs)
 
 
 def compose(tracks, spec, engine=None, recap=True, notes=()):
@@ -172,10 +181,12 @@ def items(day, ratio):
         if e["label"]:
             out.append(dict(kind="tag", text=e["label"], height=lead * 1.55, before=lead * .55))
         for k, para in enumerate(e["paragraphs"]):
-            rows = wrap(para, 2 * SIZE, COLUMN, SIZE, length)
-            for j, row in enumerate(rows):
-                out.append(dict(kind="line", text=row, indent=2 * SIZE if j == 0 else 0, height=lead,
-                                before=lead * .28 if j == 0 and k else 0, last=j == len(rows) - 1))
+            # A line typed after a line break starts flush left, with no space before it.
+            for i, typed in enumerate(para.split("\n")):
+                rows = wrap(typed, 2 * SIZE if i == 0 else 0, COLUMN, SIZE, length)
+                for j, row in enumerate(rows):
+                    out.append(dict(kind="line", text=row, indent=2 * SIZE if i == j == 0 else 0, height=lead,
+                                    before=lead * .28 if i == j == 0 and k else 0, last=j == len(rows) - 1))
     return out
 
 

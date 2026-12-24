@@ -116,6 +116,17 @@ class Intake(unittest.TestCase):
 
 
 class Trip(unittest.TestCase):
+    def test_a_post_keeps_its_line_breaks_and_starts_a_paragraph_at_a_blank_line(self):
+        from tripnotes import press
+        from tripnotes.diary import items, note
+        n = dict(id="a-9", author="a", by="a", name="旅人甲", written="2026-03-12T14:12:00+00:00", at="2026-03-12T14:12:00+00:00",
+                 day="2026-03-12", text="菜单\r\n烤鱼\n😂\n  \n汤 \t很好\n\n\n最后一句")
+        e = note(n)
+        self.assertEqual(e["paragraphs"], ["菜单\n烤鱼", "汤 很好", "最后一句"])
+        press.fonts("".join(e["paragraphs"]) + e["label"])
+        laid = [(it["text"], it["indent"] > 0, it["before"] > 0, it["last"]) for it in items(dict(entries=[e]), 1.7) if it["kind"] == "line"]
+        self.assertEqual(laid, [("菜单", True, False, True), ("烤鱼", False, False, True), ("汤 很好", True, True, True), ("最后一句", True, True, True)])
+
     def test_two_travellers_post_to_one_trip_and_the_book_prints_each_post_once_under_its_author(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -135,7 +146,7 @@ class Trip(unittest.TestCase):
             args = ["book.py", "--lite", "--project", str(root), "--photos", str(photos), "--roll", "phone-a", "--roll", "phone-b",
                     "--story", str(base / "story.json"), "--title", "海边", "--city", "Coast"]
             sent = [
-                dict(id="a-1", author="a", at="2026-03-12T14:12:00+00:00", text="海边的风好大。\n浪一阵一阵地打上来。", photos=[{"sha256": shared}]),
+                dict(id="a-1", author="a", at="2026-03-12T14:12:00+00:00", text="海边的风好大。\n浪一阵一阵地打上来。\n\n回到车上才暖和。", photos=[{"sha256": shared}]),
                 dict(id="b-1", author="b", at="2026-03-12T14:13:00+00:00", text="同一张照片，我也想说一句。", photos=[{"sha256": shared}]),
                 dict(id="b-2", author="b", at="2026-03-12T14:20:00+00:00", text="门口见？", book=False),
                 dict(id="a-2", author="a", at="2026-03-12T14:21:00+00:00", text="好的，五分钟。", about={"post": "b-2"}),
@@ -178,13 +189,13 @@ class Trip(unittest.TestCase):
             self.assertEqual(review["posts"], dict(received=10, corrections=1, withdrawn=0, memos=3, book=6, photos=3, missing=1))
             self.assertEqual((review["diary"]["notes"], review["diary"]["unprinted"]), (6, 1))
             self.assertEqual(order, ["a-1", "b-1", "a-3", "b-3", "a-4", "b-5"])
-            self.assertEqual(notes["a-1"], ("2026-03-12", "旅人甲\u30003月12日 14:12 写", ["海边的风好大。", "浪一阵一阵地打上来。"]))
+            self.assertEqual(notes["a-1"], ("2026-03-12", "旅人甲\u30003月12日 14:12 写", ["海边的风好大。\n浪一阵一阵地打上来。", "回到车上才暖和。"]))
             self.assertEqual(notes["a-3"], ("2026-03-12", "旅人甲\u30003月13日 08:05 写", ["补记：傍晚那家店的橙子是最后一个。"]))
             self.assertEqual((notes["b-3"][0], notes["a-4"][2], notes["b-5"][0]), ("2026-03-12", ["今天上山，风很大。"], "2026-03-13"))
             self.assertEqual({k: f["outcome"] for k, f in fates.items() if f["outcome"] != "diary"}, {"b-2": "memo", "a-2": "memo", "b-4": "memo"})
             self.assertEqual(traced["phone-a/IMG_0002.jpg"]["posts"], ["a-1", "b-1"])
             self.assertEqual([s["carrier"] for s in traced["phone-a/IMG_0002.jpg"]["sources"]], ["a", "b"])
-            for words in ("浪一阵一阵地打上来", "同一张照片，我也想说一句", "旅人甲", "旅人乙", "今天上山，风很大"):
+            for words in ("浪一阵一阵地打上来", "回到车上才暖和", "同一张照片，我也想说一句", "旅人甲", "旅人乙", "今天上山，风很大"):
                 self.assertIn(words, printed)
             for words in ("门口见", "五分钟", "只给自己看的备忘", "😂", "今天上山。"):
                 self.assertNotIn(words, printed)

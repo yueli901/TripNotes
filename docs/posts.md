@@ -11,7 +11,7 @@ A trip has members, listed under `members` in the story file: an identifier for 
 | `id` | The post's identifier, chosen by the sender: up to 64 letters, digits, dots, hyphens and underscores, unique in the trip |
 | `author` | The member who wrote it |
 | `at` | When it was written, with its offset, such as `2026-06-04T08:05:00+01:00` |
-| `text` | The words, as typed. A line break starts a paragraph |
+| `text` | The words, as typed. A line break prints as a line break, and a blank line starts a paragraph |
 | `photos` | The photographs the words are about, each as `{"sha256": ...}`, the SHA-256 of its file |
 | `about` | What the post tells of, one of `{"day": "2026-06-03"}`, `{"moment": "2026-06-03T15:57"}` in the time of the trip, `{"photo": sha256}` and `{"post": id}` |
 | `visible` | `trip`, the default: every member may see it. `author`: the author alone, and no other member's post may tell of it |
