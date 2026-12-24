@@ -1,6 +1,8 @@
 """Offline selection board. Edits are saved as a new private story, never applied to originals.
 
-The board opens with the questions of each day. A person settles one, or skips it."""
+The board opens with the questions of each day. A person settles one, or skips it. Once the book is
+composed, the trace of the build goes into the board, and each photograph shows what decided where it
+stands and the keys of the story file that change each decision."""
 import json
 from html import escape
 from base64 import b64encode
@@ -16,6 +18,8 @@ WHY=dict(night="这台相机没有时钟，夜里落在这两张之间是按画�
          town="印的是周围城镇的名字「{name}」，150 米内没有地标。",
          proposed="印的是程序找到的「{name}」，还没有人确认。",
          upright="模型觉得这张照片也许该逆时针转 {suggested}°，可把握只有 {confidence:.0%}，所以没有转。")
+# Every word of the trip in the board is escaped, so this sequence occurs once, where the trace goes.
+PLACE="<script>const trace=null;</script>"
 
 
 def thumb(folder,n,edge=320):
@@ -87,10 +91,33 @@ def board(rows,folder,out,story,asked=()):
         tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}">
           <img alt="{n}" src="data:image/jpeg;base64,{src}">
           <figcaption>#{n:03}　场景 {row.get("scene","—")}　{escape((row["time"] or "")[5:16].replace("T"," "))}</figcaption>
-          <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button></div>
+          <p>{escape(detail)}</p><div><button>同场景</button><button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button><button>为什么</button></div>
           <div class="after"><input inputmode="numeric" placeholder="编号" aria-label="跟在哪一张后面" value="{int(after) if after else ''}"><button>跟在后面</button></div><em></em></figure>''')
     questions=(QUESTIONS+"".join(question(i,q,folder) for i,q in enumerate(asked))+"</section>") if asked else ""
-    (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main><script>const story="+data+";"+SCRIPT,encoding="utf8")
+    (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main>"+PLACE+"<script>const story="+data+";"+SCRIPT,
+                                   encoding="utf8")
+
+
+def explain(out,photos,traced):
+    """Puts the trace of a build into its board: for each photograph its outcome, page, chapter, scene,
+    stop, time and how it was found, turn, the photograph that stands for it, what the story file says of
+    it and what changed since the last edition, with the keys of the story file that change each kind."""
+    rows={r["number"]:r for r in photos}
+    names={r["name"]:r["number"] for r in photos}
+    found={}
+    for e in traced["photographs"]:
+        r,place=rows[e["number"]],e["place"]
+        found[e["number"]]=dict(outcome=e["outcome"],page=place["page"],chapter=place["chapter"],scene=place["scene"],
+                                stop=None if place["stop"] is None else place.get("stop_name") or "",by=place.get("stop_by"),
+                                time=r.get("time"),clock=r.get("clock"),turn=r.get("rotation",{}).get("ccw",0),
+                                of=names.get((r.get("duplicate") or {}).get("of")),why=r.get("omitted") or r.get("backup"),
+                                said=sorted(e["story"]),changed=e["changed"])
+    page=out/"review.html"
+    text=page.read_text(encoding="utf8")
+    if text.count(PLACE)!=1:
+        raise ValueError("The board holds no place for the trace")
+    data=json.dumps(dict(keys=traced["keys"],photographs=found),ensure_ascii=True).replace("<",r"\u003c")
+    page.write_text(text.replace(PLACE,"<script>const trace="+data+";</script>"),encoding="utf8")
 
 
 HEAD="""<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -103,13 +130,36 @@ figure{margin:0;position:relative}figure[data-used="0"] p{color:#9b4016}img{widt
 figure .kept{position:absolute;outline:2px solid #f5bb55;background:rgba(245,187,85,.14);pointer-events:none}
 figure .after{margin-top:6px}figure .after input{width:4.5em;font-size:14px;padding:5px;margin-right:6px}
 em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
+figure .why{background:#f2ece0;padding:6px 9px;margin-top:6px}figure .why p{margin:3px 0;font-size:13px;color:#3f3a33}
 #questions{padding:6px 18px 0}#questions h2{font-weight:normal;color:#83371e}#questions article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;border-top:1px solid #c9b9a3;padding:14px 0}
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
 #questions .four img{max-width:calc(25% - 5px)}#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
-<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make。</header>"""
+<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make。“为什么”列出这张照片的去向、时间和场景是怎么定的，以及改它用选片文件里的哪个键。</header>"""
 QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""
 SCRIPT="""
+const OUTCOME={printed:"入册",duplicate:"近似，没有印",omitted:"略过",backup:"备选",unreadable:"读不了","not chosen":"没选上"};
+const CLOCK={original:"照片自带的拍摄时间",digitized:"照片自带的数字化时间",zone:"照片自带的时间，换算到旅行的时区",
+ offset:"相机时钟不准，按对上的照片统一校正",copy:"同一张照片另一份拷贝的时间",matched:"按画面对上别的设备的照片",
+ aligned:"顺着别的设备的照片排进去",spread:"在前后两张对上的照片之间均匀摊开",said:"你写的时间",
+ outlier:"自带的时间在旅行以外，没有用",neighbours:"照片里没有拍摄时间，日子按前后的照片定",unplaced:"照片里没有拍摄时间"};
+const CHANGED={printed:"是否入册",page:"页码",kind:"版式",chapter:"章节",scene:"场景",stop:"停留点",frame:"页面上的位置",crop:"裁切",
+ outcome:"去向",story:"选片文件",posts:"投稿"};
+function why(n){
+ const e=trace.photographs[n];
+ if(!e)return ["这张照片不在这次的履历里"];
+ const keys=kind=>"改它："+((trace.keys[kind]||[]).join("、")||"还没有键");
+ const no=m=>"#"+String(m).padStart(3,"0");
+ const lines=["去向："+OUTCOME[e.outcome]+(e.page?" · 第 "+e.page+" 页":"")+(e.chapter?" · 第 "+e.chapter+" 章":"")+
+   (e.of?" · 留下的是 "+no(e.of):"")+(e.why&&e.outcome!=="printed"?" · "+e.why:"")+" · "+keys(e.outcome==="duplicate"?"duplicate":"printed"),
+  "时间："+(e.time?e.time.slice(0,16).replace("T"," "):"无")+(e.clock?" · "+(CLOCK[e.clock]||e.clock):"")+" · "+keys("time"),
+  "方向："+(e.turn?"逆时针转 "+e.turn+"°":"没有转")+" · "+keys("rotation"),
+  "场景："+(e.scene??"无")+" · "+keys("scene")];
+ if(e.stop!==null)lines.push("停留点："+(e.stop||"没有名字")+({position:"，按位置",time:"，按时间"}[e.by]||"")+" · "+keys("stop name"));
+ if(e.said.length)lines.push("选片文件里写过："+e.said.join("、"));
+ lines.push(e.changed==="new"?"和上一版比：这次新来的":Array.isArray(e.changed)?(e.changed.length?"和上一版比，变了："+e.changed.map(k=>CHANGED[k]||(k.startsWith("steps.")?k.slice(6)+" 步骤的结果":k)).join("、"):"和上一版比：没有变"):"和上一版比：这是第一版");
+ return lines;
+}
 let keep=new Set(story.keep||[]);
 story.omit=story.omit||{};
 story.rotate=story.rotate||{};
@@ -130,6 +180,14 @@ document.getElementById("backups").onclick=()=>filterShots(card=>card.dataset.re
 document.querySelector("main").onclick=e=>{
  if(e.target.tagName!=="BUTTON")return;
  const card=e.target.closest('figure'),n=Number(card.dataset.n),op=e.target.textContent,msg=card.querySelector('em');
+ if(op==='为什么'){
+   const open=card.querySelector('.why');
+   if(open){open.remove();return;}
+   if(!trace){msg.textContent='这次制作没有履历，小样不记';return;}
+   const box=document.createElement('div');box.className='why';
+   for(const line of why(n)){const p=document.createElement('p');p.textContent=line;box.appendChild(p);}
+   card.insertBefore(box,msg);return;
+ }
  if(op==='同场景'){filterShots(other=>other.dataset.scene===card.dataset.scene);return;}
  if(op==='裁剪'){
    if((story.rotate[n]??Number(card.dataset.angle))!==Number(card.dataset.angle)){msg.textContent='方向要等 make 转过来再裁';return;}

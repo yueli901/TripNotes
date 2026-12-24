@@ -51,6 +51,12 @@ class Trace(unittest.TestCase):
                 review = json.loads((root / "book/review.private.json").read_text())
                 self.assertEqual((found["revision"], len(found["photographs"])), (review["build"]["revision"], review["traced"]["photographs"]))
                 return found, {e["name"]: e for e in found["photographs"]}, review["traced"]
+
+            def board():
+                page = (root / "book/review.html").read_text()
+                self.assertEqual((page.count("const trace=null;"), page.count("<button>为什么</button>")), (0, len(found["photographs"])))
+                start = page.index("<script>const trace=") + len("<script>const trace=")
+                return json.loads(page[start:page.index(";</script>", start)])
             with contextlib.redirect_stdout(io.StringIO()):
                 with patch.object(sys, "argv", args):
                     main()
@@ -69,6 +75,10 @@ class Trace(unittest.TestCase):
                 self.assertEqual((found["keys"]["stop"], found["keys"]["frame"], found["keys"]["page"]), (None, None, ["beside"]))
                 self.assertEqual((found["keys"]["rotation"], found["keys"]["time"]), (["rotate"], ["times"]))
                 self.assertEqual({e["changed"] for e in found["photographs"]}, {None})
+                seen = board()
+                self.assertEqual(seen["keys"], found["keys"])
+                self.assertEqual({int(n): (s["outcome"], s["page"], s["scene"], s["changed"]) for n, s in seen["photographs"].items()},
+                                 {e["number"]: (e["outcome"], e["place"]["page"], e["place"]["scene"], None) for e in found["photographs"]})
                 # A person turns one photograph, takes another out and switches off the tone of a third.
                 story = json.loads((root / "story.private.json").read_text())
                 story.update(rotate={"2": 90}, omit={"3": "blurred"}, develop={"4": dict(tone=False)})
@@ -85,6 +95,11 @@ class Trace(unittest.TestCase):
                 if by_name["4.jpg"]["outcome"] == "printed":
                     self.assertIn("steps.develop", by_name["4.jpg"]["changed"])
                 self.assertEqual(counted["photographs"], 6)
+                seen = board()["photographs"]
+                two, three = seen[str(by_name["2.jpg"]["number"])], seen[str(by_name["3.jpg"]["number"])]
+                self.assertEqual((two["turn"], two["said"], three["outcome"], three["why"], three["said"], three["page"]),
+                                 (90, ["rotate"], "omitted", "blurred", ["omit"], None))
+                self.assertIn("outcome", three["changed"])
                 # A new photograph arrives, and one is gone. A reflow takes the earlier steps from the work folder.
                 photo(folder / "7.jpg", 15, 0)
                 (folder / "1.jpg").unlink()
@@ -92,9 +107,11 @@ class Trace(unittest.TestCase):
                 found, by_name, counted = traced()
                 self.assertEqual((by_name["7.jpg"]["changed"], [g["name"] for g in found["gone"]], counted["new"], counted["gone"]),
                                  ("new", ["1.jpg"], 1, 1))
+                self.assertEqual(board()["photographs"][str(by_name["7.jpg"]["number"])]["changed"], "new")
                 project.run(root, "reflow")
                 again, by_name, counted = traced()
                 self.assertEqual(counted, dict(photographs=6, changed=0, new=0, gone=0))
+                self.assertEqual([s["changed"] for s in board()["photographs"].values()], [[]] * 6)
                 self.assertEqual([e["steps"] for e in again["photographs"]], [e["steps"] for e in found["photographs"]])
                 self.assertEqual(card(root)[1], [])
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from .passages import load_tracks,punctuate,trip_tracks
 from .press import Press, faces, spreads
 from .curate import choose
-from .contact import board
+from .contact import board,explain
 from .develop import develop, intact
 from .retime import apply_alignment
 from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
@@ -196,6 +196,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         traced=trace(photos,pages,halts,story,watch.states,{d["id"]:d["carrier"] for d in surveyed["devices"]},revision,last,
                      sent.shown(fates))
         record.save(kept,dict(trace=traced))
+        explain(out,photos,traced)
     lap("trace")
     write(out/"book.private.json",dict(photos=photos,pages=pages,story=story,tracks=[
         {k:v for k,v in t.items() if k!="rows"} for t in tracks]))

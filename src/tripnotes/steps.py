@@ -190,8 +190,9 @@ STEPS = (
          files=("album.pdf", "spreads.pdf"), switch=("--style",),
          scores=(("image_frames", "picture frames in the PDF"), ("spreads", "spreads"))),
     dict(name="trace", does="Writes for each photograph what every step decided about it, where it stands in the book, "
-                             "the keys of the story file that change each decision, and what changed since the last edition",
-         calls=("trace.trace",),
+                             "the keys of the story file that change each decision, and what changed since the last edition, "
+                             "and puts it into the board",
+         calls=("trace.trace", "contact.explain"),
          reads=("rows", "pages", "stops", "story", "carriers", "posts", "the trace of the last edition"),
          adds={},
          files=("record/trace.private.json",), switch=(),
