@@ -136,7 +136,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     if accepted and not sample:
         record.save(kept,dict(posts=fates))
     lap("posts")
-    pairs=choose(photos,folder,story,sent.shown([f for f in fates if f["visible"]=="trip"]))
+    pairs=choose(photos,folder,story,sent.shown([f for f in fates if f["visible"]=="trip"]),store)
     if pairs is not None:
         write(out/"pairs.private.json",pairs)
     lap("selection")

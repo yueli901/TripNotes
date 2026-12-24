@@ -10,8 +10,9 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from tripnotes import develop, project
+from tripnotes import develop, measures, project
 from tripnotes.book import main
+from tripnotes.curate import select
 from tripnotes.stills import scan
 from tripnotes.store import Store
 
@@ -107,6 +108,43 @@ def test_a_second_scan_takes_every_still_from_the_store(tmp_path):
     rows, counts, ran = scanned("smaller", edge=200)
     assert counts == dict(found=0, kept=5, new_days=3) and [p.name for p in (shelves / "stills").iterdir()] != [shelf.name]
     assert len(list((shelves / "stills").iterdir())) == 1
+
+
+def test_the_measures_of_stills_are_kept_by_their_bytes(tmp_path):
+    folder = tmp_path / "stills"
+    folder.mkdir()
+    base = np.random.default_rng(3).integers(0, 255, (240, 360, 3), dtype=np.uint8)
+    for n in range(1, 5):
+        Image.fromarray(np.roll(base, 3 * n, axis=1)).save(folder / f"{n}.jpg", quality=90)
+    np.savez(folder / "features.private.npz", **{str(n): np.full(4, .5) for n in range(1, 5)})
+
+    def measured(store=None, seconds=10):
+        rows = [dict(number=n, name=f"p{n}.jpg", file=f"{n}.jpg", sha256=f"h{n}", day="2026-06-03", ratio=1.5, pixels=12e6,
+                     time=f"2026-06-03T10:{seconds * n // 60:02}:{seconds * n % 60:02}", people=[[.1, .2, .5, .9, .8]])
+                for n in range(1, 5)]
+        with patch("tripnotes.measures.still", wraps=measures.still) as looked, \
+                patch("tripnotes.measures.pair", wraps=measures.pair) as paired, contextlib.redirect_stdout(io.StringIO()):
+            pairs = select(rows, folder, {}, store=store)
+        return ([{k: r.get(k) for k in ("quality", "highlights", "human_share", "duplicate")} for r in rows], pairs,
+                looked.call_count, paired.call_count, store and store.counts()["measures"])
+
+    plain, shelves = measured(), tmp_path / "store"
+    assert plain[2:] == (4, 6, None) and plain[0][0]["human_share"] == .224
+    assert measured(Store(shelves)) == plain[:2] + (4, 6, dict(found=0, kept=4))
+    assert measured(Store(shelves)) == plain[:2] + (0, 0, dict(found=4, kept=0))
+    [shelf] = (shelves / "measures").iterdir()
+    assert {p.suffix for p in shelf.iterdir()} == {".json"}
+
+    # Pairs measured a minute or more apart were never aligned. Taken close together, they are measured again.
+    far, apart = measured(seconds=70), tmp_path / "apart"
+    assert far[:2] != plain[:2] and measured(Store(apart), seconds=70) == far[:2] + (4, 6, dict(found=0, kept=4))
+    assert measured(Store(apart)) == plain[:2] + (4, 6, dict(found=4, kept=3))
+    assert measured(Store(apart), seconds=70) == far[:2] + (0, 0, dict(found=4, kept=0))
+
+    # A still made again with other bytes is measured again, with each pair it makes.
+    Image.fromarray(np.roll(base, 40, axis=0)).save(folder / "2.jpg", quality=90)
+    fresh = measured()
+    assert fresh[:2] != plain[:2] and measured(Store(shelves)) == fresh[:2] + (4, 3, dict(found=3, kept=3))
 
 
 def test_a_second_make_takes_every_print_from_the_store(tmp_path):

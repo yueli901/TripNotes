@@ -16,7 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
 
-An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
+An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A day takes from the project's store what it measured and developed before, so made again it measures and develops only the photographs it has not seen. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
 
 ## What it writes
 

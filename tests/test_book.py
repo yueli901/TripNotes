@@ -498,7 +498,7 @@ class Book(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
             np.savez(folder/"features.private.npz",**{"1":np.array([1.,0.]),"2":np.array([1.,0.])})
-            with patch("tripnotes.curate.measurements",side_effect=lambda items,folder:[dict(pair)]):
+            with patch("tripnotes.curate.measurements",side_effect=lambda items,folder,shelf:[dict(pair)]):
                 plain,posted=rows(),rows()
                 select(plain,folder,{})
                 select(posted,folder,{},{"h2"})

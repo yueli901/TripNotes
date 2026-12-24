@@ -67,7 +67,7 @@ def test_a_photograph_set_beside_another_is_never_dropped_as_a_duplicate():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         np.savez(folder / "features.private.npz", **{"1": np.array([1., 0.]), "2": np.array([1., 0.])})
-        with patch("tripnotes.curate.measurements", side_effect=lambda items, folder: [dict(pair)]):
+        with patch("tripnotes.curate.measurements", side_effect=lambda items, folder, shelf: [dict(pair)]):
             plain, placed = rows(), rows()
             select(plain, folder, {})
             select(placed, folder, dict(beside={"2": 1}))

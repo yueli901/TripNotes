@@ -176,6 +176,7 @@ def make(root, when, out=None, member=None, only=None):
             if member and member not in (members or {}):
                 raise ValueError(f"{member} is not a member of the trip")
             photos, story = prepare(args, folder, story, Watch(), cached=True)
+            store = Store(root / "store")
             rows = [r for r in photos if day_of(r) == when.isoformat()]
             if not rows:
                 raise ValueError(f"The project has no photograph of {when.isoformat()}")
@@ -183,7 +184,7 @@ def make(root, when, out=None, member=None, only=None):
             notes, fates = sent.place(sent.state(accepted), members, photos, args.zone, "recap" not in args.disable)
             fates = [f for f in fates if f["visible"] == "trip" or f["author"] == member]
             shown = sent.shown(fates)
-            choose(rows, folder, story, shown)
+            choose(rows, folder, story, shown, store)
             for r in rows:
                 if "file" in r and "quality" not in r:
                     measure(folder, r)
@@ -199,7 +200,7 @@ def make(root, when, out=None, member=None, only=None):
                         p.update(moment=m["moment"], place=m["place"])
             by_number = {r["number"]: r for r in rows}
             selected = [by_number[p["number"]] for p in chosen]
-            develop(selected, args.photos, folder, temp / "develop", story, args.disable, store=Store(root / "store"))
+            develop(selected, args.photos, folder, temp / "develop", story, args.disable, store=store)
             (temp / "picks").mkdir()
             for k, (p, r) in enumerate(zip(chosen, selected), 1):
                 p["print"] = f"picks/{k:02}.jpg"

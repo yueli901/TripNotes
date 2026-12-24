@@ -2,12 +2,11 @@
 from datetime import datetime
 from math import sin,cos,asin,sqrt,radians
 import json
-import cv2
 import numpy as np
-from PIL import Image
 
+from . import measures,stills
 from .clock import ESTIMATED
-from .stills import fingerprints,overlap,similarity
+from .voice import digest
 
 PORTRAIT=.025
 """The least share of a frame that a person covers in a portrait, times the detector's score."""
@@ -130,38 +129,21 @@ def scenes(photos,vectors,story,minutes=10,like=.3,side=3,least=2):
         row["scene"]=n
 
 
-def measure(folder,r):
-    with Image.open(folder/r["file"]) as f:
-        f.draft("RGB",(384,384))
-        f.thumbnail((480,480))
-        fp=fingerprints(f)
-        im=np.array(f)
-    gray=cv2.cvtColor(im,cv2.COLOR_RGB2GRAY)
-    clipped=np.mean((gray<8)|(gray>247))
-    r["highlights"]=round(float(np.mean(gray>=245)),3)
-    sharp=cv2.Laplacian(gray,cv2.CV_32F).var()
-    contrast=gray.std()
+def rate(r,own):
+    """A photograph's quality from what its still measures, with the largest person in it counted for it."""
+    # The NumPy types they were measured in: plain floats would keep the whole sum in single precision.
+    sharp,contrast,clipped=np.float32(own["sharp"]),np.float64(own["contrast"]),np.float64(own["clipped"])
     human=max(((c-a)*(d-b)*s for a,b,c,d,s in r.get("people",[])),default=0)
+    r["highlights"]=own["highlights"]
     r["quality"]=round(float(np.log1p(sharp)*.18+min(1,contrast/65)-clipped*1.6+min(1.1,human*2.5)),3)
     r["human_share"]=round(human,3)
-    sift=cv2.SIFT_create(nfeatures=420)
-    pts,desc=sift.detectAndCompute(gray,None)
-    return fp,np.float32([p.pt for p in pts]),desc
 
 
-def geometry(one,two):
-    _,pts1,desc1=one
-    _,pts2,desc2=two
-    n=min(len(pts1),len(pts2))
-    if n<12:
-        return 0
-    good=[a for a,b in cv2.BFMatcher().knnMatch(desc1,desc2,k=2) if a.distance<.76*b.distance]
-    if len(good)<10:
-        return 0
-    a=pts1[[m.queryIdx for m in good]]
-    b=pts2[[m.trainIdx for m in good]]
-    _,mask=cv2.findHomography(a,b,cv2.RANSAC,3)
-    return round(float(mask.sum()/n),3) if mask is not None else 0
+def measure(folder,r):
+    """Rate one photograph by its still, and give back what a pair needs of the still."""
+    own,parts=measures.still(folder/r["file"])
+    rate(r,own)
+    return parts
 
 
 def features(folder):
@@ -173,9 +155,24 @@ def features(folder):
         return {int(k):vec[k] for k in vec.files}
 
 
-def measurements(rows,folder):
-    fp={r["number"]:measure(folder,r) for r in rows}
+def measurements(rows,folder,shelf=None):
+    """Rate each photograph, and measure it with each of the twenty before it taken within five minutes,
+    or at any time when a clock was read off other photographs. With a shelf of the store, the measures
+    are kept by the bytes of the stills, and only a new still or a new pair is measured."""
     vectors=features(folder)
+    names={r["number"]:digest(folder/r["file"]) if shelf else r["number"] for r in rows}
+    kept={k:(shelf and shelf.get(shelf.key(name))) or dict(pairs={}) for k,name in names.items()}
+    parts,changed={},set()
+    def look(r):
+        k=r["number"]
+        if k not in parts:
+            kept[k]["own"],parts[k]=measures.still(folder/r["file"])
+        return parts[k]
+    for r in rows:
+        if "own" not in kept[r["number"]]:
+            look(r)
+            changed.add(r["number"])
+        rate(r,kept[r["number"]]["own"])
     pairs=[]
     for j,b in enumerate(rows):
         for a in rows[max(0,j-20):j]:
@@ -186,14 +183,18 @@ def measurements(rows,folder):
             elif diff is None or diff>300:
                 continue
             i,k=a["number"],b["number"]
-            left,right=fp[i][0],fp[k][0]
-            ham=bin(left[1]^right[1]).count("1")
-            mad,rms=similarity(left[0],right[0])
-            shared,residual=overlap(left[2],right[2]) if diff is None or diff<60 else (0,255)
+            align=diff is None or diff<60
+            found=kept[k]["pairs"].get(names[i])
+            if found is None or align and "shared" not in found:
+                found=kept[k]["pairs"][names[i]]=measures.pair(look(a),look(b),align)
+                changed.add(k)
+            shared,residual=(found["shared"],found["residual"]) if align else (0,255)
             score=round(float(vectors[i]@vectors[k]),5) if vectors else 0
-            geo=geometry(fp[i],fp[k])
-            pairs.append(dict(a=i,b=k,dt=diff,cos=score,sift=geo,ham=ham,mad=mad,rms=rms,
+            pairs.append(dict(a=i,b=k,dt=diff,cos=score,sift=found["sift"],ham=found["ham"],mad=found["mad"],rms=found["rms"],
                               shared=shared,residual=residual))
+    if shelf:
+        for k in changed:
+            shelf.keep(shelf.key(names[k]),kept[k])
     return pairs
 
 
@@ -320,9 +321,10 @@ def bursts(items,pairs,vectors,apart=()):
     return groups
 
 
-def select(rows,folder,story,shown=()):
+def select(rows,folder,story,shown=(),store=None):
     """Scenes, duplicates and the photographs set aside. shown holds the identifiers of the photographs
-    that posts show: like a person's own choice, such a photograph is never dropped as a duplicate."""
+    that posts show: like a person's own choice, such a photograph is never dropped as a duplicate. A store
+    keeps the measures of the stills."""
     items=[r for r in rows if "file" in r and "error" not in r]
     ordered=sorted(items,key=lambda r:r["time"]) if all(r.get("time") for r in items) else items
     vectors=features(folder)
@@ -330,7 +332,7 @@ def select(rows,folder,story,shown=()):
     scenes(ordered,vectors,story)
     reserve(items,story)
     items=[r for r in items if "file" in r]
-    pairs=measurements(items,folder)
+    pairs=measurements(items,folder,store and store.shelf("measures",[measures.__file__,stills.__file__],("cv2",)))
     apart=set(story.get("apart",[]))
     groups=bursts(items,pairs,vectors,apart)
     by_id={r["number"]:r for r in items}
@@ -380,11 +382,11 @@ def select(rows,folder,story,shown=()):
     return pairs
 
 
-def choose(photos,folder,story,shown=()):
+def choose(photos,folder,story,shown=(),store=None):
     """Scenes, duplicates and the photographs set aside, as the book and a day both take them. Without
     the vectors of a scan with models, the scenes and the set-aside photographs alone."""
     if (folder/"features.private.npz").is_file():
-        return select(photos,folder,story,shown)
+        return select(photos,folder,story,shown,store)
     cluster(photos)
     scenes(photos,{},story)
     reserve(photos,story)
