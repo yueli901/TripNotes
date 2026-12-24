@@ -9,7 +9,9 @@ from PIL import Image
 from .clock import ESTIMATED
 
 
-WHY=dict(unnamed="书里这一站只印了时间，没有名字，因为附近没有足够近的地名。",
+WHY=dict(night="这台相机没有时钟，夜里落在这两张之间是按画面猜的，两边至少有一张没对上别的设备的照片。"
+               "点“看这一段”列出它从这天中午到第二天中午的照片，并停在夜前那张，给当晚最后一张和第二天最早一张各写一个时间。",
+         unnamed="书里这一站只印了时间，没有名字，因为附近没有足够近的地名。",
          rival="印的是「{name}」，可另一处地标也在 150 米以内。",
          town="印的是周围城镇的名字「{name}」，150 米内没有地标。",
          proposed="印的是程序找到的「{name}」，还没有人确认。",
@@ -31,8 +33,14 @@ def date(day):
 
 def question(i,q,folder):
     shots="".join(f'<img alt="{n}" src="data:image/jpeg;base64,{thumb(folder,n,240)}">'
-                  for n in ([q["photograph"]] if q["kind"]=="upright" else q["photographs"]))
+                  for n in ([q["photograph"]] if q["kind"]=="upright" else q["photographs"]) if (folder/f"{n:04d}.jpg").exists())
     why=escape(WHY[q["kind"]].format(**q))
+    if q["kind"]=="night":
+        return (f'<article data-around="{",".join(map(str,q["around"]))}" data-evening="{q["evening"]}"><div class="shots">{shots}</div><div>'
+                f'<b>{date(q["day"])}的夜里 · #{q["evening"]:03} {q["times"][0][11:16]} 与 #{q["morning"]:03} {q["times"][1][11:16]} 之间</b><p>{why}</p>'
+                f'<button data-act="look">看这一段</button><p><input class="n" value="{q["evening"]}" inputmode="numeric" aria-label="编号">'
+                f'<input class="t" value="{q["times"][0][:16]}" placeholder="2026-03-12T21:30" aria-label="时间">'
+                '<button data-act="time">用这个时间</button><button data-act="skip">跳过</button></p><em></em></div></article>')
     if q["kind"]=="upright":
         return (f'<article data-n="{q["photograph"]}" data-angle="{q["angle"]}" data-suggested="{q["suggested"]}"><div class="shots">{shots}</div><div>'
                 f'<b>{date(q["day"])} · #{q["photograph"]:03}</b><p>{why}</p>'
@@ -92,9 +100,10 @@ figure{margin:0}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220p
 em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
 #questions{padding:6px 18px 0}#questions h2{font-weight:normal;color:#83371e}#questions article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;border-top:1px solid #c9b9a3;padding:14px 0}
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
+#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
 <header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。</header>"""
-QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。</p>"""
+QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""
 SCRIPT="""
 let keep=new Set(story.keep||[]);
 story.omit=story.omit||{};
@@ -132,6 +141,17 @@ if(asked)asked.onclick=e=>{
  if(e.target.tagName!=="BUTTON")return;
  const q=e.target.closest("article"),msg=q.querySelector("em"),op=e.target.dataset.act;
  if(op==="skip"){q.hidden=true;return;}
+ if(op==="look"){
+   const around=new Set(q.dataset.around.split(",").map(Number));filterShots(card=>around.has(Number(card.dataset.n)));
+   const at=document.querySelector('main figure[data-n="'+q.dataset.evening+'"]');if(at)at.scrollIntoView({block:"center"});return;
+ }
+ if(op==="time"){
+   const n=Number(q.querySelector("input.n").value),t=q.querySelector("input.t").value.trim();
+   if(!Number.isInteger(n)||n<1||!/^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d)?$/.test(t)){msg.textContent="写一个编号和一个时间，比如 2026-03-12T21:30";return;}
+   story.times=story.times||{};story.times[n]=t;
+   q.dataset.given=(q.dataset.given?q.dataset.given+"，":"")+"#"+n+" "+t.replace("T"," ");
+   msg.textContent="下次 make · "+q.dataset.given;return;
+ }
  if(op==="name"){
    const name=q.querySelector("input").value.trim(),lat=Number(q.dataset.lat),lon=Number(q.dataset.lon);
    if(!name){msg.textContent="请先写一个名字";return;}

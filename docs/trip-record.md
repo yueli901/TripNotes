@@ -108,15 +108,16 @@ What the build is unsure of, in the order a person is asked about it. The list g
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `unnamed`, a stop printed without a name. `upright`, a printed photograph that the model would turn another way, though not surely enough to turn it. A rotation in the story file settles it. `rival`, a proposed name with another landmark within 150 m. `town`, a stop that prints the name of the settlement around it because no landmark lies within 150 m. `proposed`, any other name the build proposed |
+| `kind` | `night`, a night that falls between two frames of one device of which one was laid by likeness without a match. Times on both sides settle it. `unnamed`, a stop printed without a name. `upright`, a printed photograph that the model would turn another way, though not surely enough to turn it. A rotation in the story file settles it. `rival`, a proposed name with another landmark within 150 m. `town`, a stop that prints the name of the settlement around it because no landmark lies within 150 m. `proposed`, any other name the build proposed |
 | `day` | The date of the day, which runs from 03:00 to 03:00, or `undated` |
 | `asked` | Whether the selection board asks it. Each day asks at most three |
-| `printed` | How many photographs of the stop are in print, or how many times the photograph is |
-| `settle` | The key of the story file that settles it: `places` for a stop, `rotate` for a photograph |
+| `printed` | How many photographs of the stop are in print, how many times the photograph is, or for a night how many of the device's photographs from noon to noon are |
+| `settle` | The key of the story file that settles it: `times` for a night, `places` for a stop, `rotate` for a photograph |
+| `evening`, `morning`, `times`, `around` | For a night: the frames on either side of it and their times, and the device's frames from noon on the day before the night to noon on the day after |
 | `order`, `name`, `start`, `end`, `centre` | For a stop: its number on the day page, the name it prints, its first and last time, and its position |
 | `reach` | For a stop: how far a name given for it reaches, in metres. Half the way to the nearest other stop, at most 300 |
 | `proposals` | For a stop: up to three names near it, the likeliest first. Each has its `name`, its distance in `metres`, its `kind` (`landmark` or `settlement`), whether it is `close` enough to print, and under `also` the other names its place file lists |
-| `photographs` | For a stop: up to three of its printed photographs |
+| `photographs` | For a stop: up to three of its printed photographs. For a night: the two frames on either side of it and one more beyond each |
 | `photograph`, `angle`, `suggested`, `confidence` | For a photograph: which one it is, the angle it is turned by now, the angle the model would turn it by, both counter-clockwise in degrees, and how sure the model was of its suggestion, from 0 to 1 |
 
 A photograph is named by its number, which is its place in `assets`, counted from 1.

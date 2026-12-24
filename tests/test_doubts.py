@@ -89,3 +89,36 @@ def test_the_board_opens_with_the_questions_asked(tmp_path):
     page = (tmp_path / "review.html").read_text(encoding="utf8")
     assert 'id="questions"' not in page and "<main>" in page
     assert json.loads(page.split("const story=")[1].split(";")[0]) == {"places": [["老码头", 38.7, -9.14]]}
+
+
+def camera(*spec):
+    return [dict(number=n, name=f"cam/{n}.jpg", roll="cam", device="Camera", time=t, clock=c, day=t[:10]) for n, t, c in spec]
+
+
+def test_a_night_the_clock_only_guessed_is_asked_first_until_both_sides_have_a_time(tmp_path):
+    cam = camera((20, DAY + "T18:00:00", "matched"), (21, DAY + "T21:00:00", "spread"), (22, NEXT + "T00:00:00", "spread"),
+                 (23, NEXT + "T03:30:00", "spread"), (24, NEXT + "T07:00:00", "spread"), (25, NEXT + "T10:00:00", "matched"),
+                 (26, NEXT + "T20:00:00", "matched"), (27, "2026-06-05T08:00:00", "matched"))
+    phone = [dict(number=n, name=f"phone/{n}.jpg", roll="phone", device="iPhone", time=t, clock="original", day=t[:10])
+             for n, t in ((30, DAY + "T22:00:00"), (31, NEXT + "T08:00:00"))]
+    photos, halts, pages = trip()
+    pages = pages + [dict(photos=cam[1:5], quotes=[])]
+
+    def nights():
+        return [d for d in questions(photos + cam + phone, halts, pages) if d["kind"] == "night"]
+    found = questions(photos + cam + phone, halts, pages)
+    assert (found[0]["kind"], found[0]["day"], found[0]["evening"], found[0]["morning"], found[0]["asked"]) == ("night", DAY, 22, 23, True)
+    assert (found[0]["photographs"], found[0]["around"], found[0]["printed"], found[0]["settle"]) == ([21, 22, 23, 24], [20, 21, 22, 23, 24, 25], 4, "times")
+    assert len(nights()) == 1 and counts(found)["kinds"]["night"] == 1
+    for r in cam:
+        Image.new("RGB", (64, 48), (20 * r["number"] % 255, 90, 120)).save(tmp_path / f"{r['number']:04d}.jpg")
+    board(cam, tmp_path, tmp_path, {}, [found[0]])
+    page = (tmp_path / "review.html").read_text(encoding="utf8")
+    for phrase in ('data-around="20,21,22,23,24,25" data-evening="22"', "scrollIntoView", "6月3日的夜里 · #022 00:00 与 #023 03:30 之间", "看这一段", "用这个时间",
+                   'value="2026-06-04T00:00"', "story.times[n]=t", r"/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/"):
+        assert phrase in page
+    # A time for the last frame of the evening leaves the morning a guess. A time for the first frame of the morning settles it.
+    cam[2].update(time=DAY + "T23:00:00", clock="said")
+    assert [(d["evening"], d["morning"]) for d in nights()] == [(22, 23)]
+    cam[3].update(time=NEXT + "T07:00:00", clock="said")
+    assert nights() == []

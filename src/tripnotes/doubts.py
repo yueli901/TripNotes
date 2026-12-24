@@ -1,22 +1,27 @@
 """What a build is unsure of, and the few questions a person is asked about it.
 
 A doubt says what it concerns, what the build found, and the key of the story file that settles it.
-Each day asks at most three questions, the doubts that show most in print first: a stop printed
-without a name, a printed photograph that the model would turn but is not sure enough to, a proposed
-name with another landmark as close, a stop that prints the name of the town around it, and any other
-proposed name. Among doubts of one kind, a stop with more photographs in print comes first, and so
-does a photograph the model was less sure of. A question can be skipped. The next build asks it again
-until a person settles it. A name settles a stop at the next build, and a rotation in the story file
-settles a photograph at once, though the photograph turns only when it is made again. A name given on
-the board reaches half the way to the nearest other stop, so it names no other stop.
+Each day asks at most three questions, the doubts that show most in print first: a night that a
+camera's clock only guessed, a stop printed without a name, a printed photograph that the model would
+turn but is not sure enough to, a proposed name with another landmark as close, a stop that prints the
+name of the town around it, and any other proposed name. A night in the wrong place moves a whole
+evening to another day, so it comes first. Among doubts of one kind, the one with more photographs in
+print comes first, and so does a photograph the model was less sure of. A question can be skipped. The
+next build asks it again until a person settles it. A name settles a stop at the next build, a rotation
+in the story file settles a photograph at once, though the photograph turns only when it is made again,
+and times on both sides settle a night at the next make. A name given on the board reaches half the way
+to the nearest other stop, so it names no other stop.
 """
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import datetime, time
 
 from .curate import metres
+from .days import day
 from .places import OWN, SPOT
 
 PER_DAY = 3
-ORDER = ("unnamed", "upright", "rival", "town", "proposed")
+ORDER = ("night", "unnamed", "upright", "rival", "town", "proposed")
+GUESS = ("spread", "aligned")
 
 
 def reach(stop, halts):
@@ -24,16 +29,41 @@ def reach(stop, halts):
     return max(1, int(min([2 * OWN] + [metres(stop["centre"], t["centre"]) for t in halts if t is not stop]) / 2))
 
 
+def nights(photos, printed):
+    """Each night that falls between two frames of one device of which one was laid by likeness without
+    a match of its own: the clock only guessed where that night falls on the card. With each, the frames
+    of the device from noon before the night to noon after it, where a person finds the last frame of the
+    evening and the first of the morning."""
+    groups = defaultdict(list)
+    for r in photos:
+        if r.get("time") and str(r.get("device") or "").strip():
+            groups[r.get("roll"), str(r["device"]).strip()].append(r)
+    found = []
+    for group in groups.values():
+        group.sort(key=lambda r: (r["time"], r["number"]))
+        for i, (a, b) in enumerate(zip(group, group[1:])):
+            evening, morning = (day(datetime.fromisoformat(r["time"])) for r in (a, b))
+            if evening == morning or not {a.get("clock"), b.get("clock")} & set(GUESS):
+                continue
+            lo, hi = (datetime.combine(d, time(12)).isoformat() for d in (evening, morning))
+            around = [r["number"] for r in group if lo <= r["time"] < hi]
+            found.append(dict(kind="night", day=evening.isoformat(), evening=a["number"], morning=b["number"],
+                              times=[a["time"], b["time"]], photographs=[r["number"] for r in group[max(0, i - 1):i + 3]],
+                              around=around, printed=sum(printed[n] for n in around), settle="times"))
+    return found
+
+
 def collect(photos, halts, pages, story=None):
-    """The doubts of a build: every stop whose printed name is not a person's, and every printed
-    photograph that the model would turn another way, unless the story already turns it."""
+    """The doubts of a build: every night a camera's clock only guessed, every stop whose printed name is
+    not a person's, and every printed photograph that the model would turn another way, unless the story
+    already turns it."""
     printed = Counter(r["number"] for p in pages for r in p["photos"])
     rows = {r["number"]: r for r in photos}
     shown = {}
     for n in sorted(printed):
         if rows[n].get("stop") is not None:
             shown.setdefault(rows[n]["stop"], []).append(n)
-    found = []
+    found = nights(photos, printed)
     for i, s in enumerate(halts):
         if s["named"] == "person" or s.get("chapter") is None:
             continue

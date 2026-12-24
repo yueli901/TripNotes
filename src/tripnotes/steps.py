@@ -148,6 +148,7 @@ STEPS = (
          adds={},
          files=("record/doubts.private.json",), switch=(),
          scores=(("doubts.found", "doubts"), ("doubts.asked", "questions for a person, three a day at most"),
+                 ("doubts.kinds.night", "nights a camera's clock only guessed"),
                  ("doubts.kinds.unnamed", "stops printed without a name"),
                  ("doubts.kinds.upright", "printed photographs the model would turn but is unsure of"),
                  ("doubts.kinds.rival", "proposed names with another landmark as close"),
