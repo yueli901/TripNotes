@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The licence of new versions. Tripnotes is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT). It allows any use except a competing commercial product or service, and each version becomes available under the MIT licence two years after its release. Versions up to 2e20cc3 remain under the MIT licence. Contributions are accepted under the MIT licence.
 - A line break typed in a post prints as a line break, flush left in its paragraph, and a blank line starts a new paragraph. A line the font cannot print, such as one of emoji alone, is left out and breaks no paragraph.
 - Scenes split and joined on the review page. Under a photograph inside a scene the button 从这张另起 starts a new scene there and writes `split`, and under the first photograph of a scene the button 并到上一场景 keeps it in the scene before and writes `join`. Either button takes the photograph out of the other key. Both take effect at the next `render` or `make`.
 - The trace of each photograph on the review page. A build puts its trace into `review.html`, and the button 为什么 under a photograph lists where it went, with its page and chapter, the photograph kept in its place or the reason it was set aside, how its time was found, its turn, scene and stop, the keys of the story file that speak of it, and what changed since the last edition. Each line ends with the keys of the story file that change it, or says that no key changes it yet. A sample writes no trace, and its board says so.

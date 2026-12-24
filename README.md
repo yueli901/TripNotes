@@ -247,6 +247,6 @@ GitHub Actions runs the tests on Python 3.10, 3.11 and 3.12 and builds the examp
 
 ## Licence
 
-The code is released under the [MIT licence](LICENSE). The bundled fonts are under the SIL Open Font License 1.1. The example photographs, memos and transcripts are under CC BY-NC 4.0. Model weights keep their own licences and are downloaded from their publishers. Details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is released under the [Functional Source License, Version 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You may use, copy, change and share it for any purpose except a competing use, which means offering it to others in a commercial product or service that substitutes for Tripnotes or offers substantially the same functions. Making your own books, research and teaching are all allowed. Each version becomes available under the MIT licence two years after its release. Versions up to commit 2e20cc3 of 24 December 2026 were released under the MIT licence and remain under it. The bundled fonts are under the SIL Open Font License 1.1. The example photographs, memos and transcripts are under CC BY-NC 4.0. Model weights keep their own licences and are downloaded from their publishers. Details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Made by [Yue Li](https://yueli.dev).

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tripnotes is released under the MIT licence (see [LICENSE](LICENSE)). The package bundles four font families. Model weights are not bundled: `tripnotes models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
+Tripnotes is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles four font families. Model weights are not bundled: `tripnotes models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
 
 ## Bundled fonts
 

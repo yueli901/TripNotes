@@ -119,7 +119,7 @@ def site(book, themes, out):
              "Come home to a travel book", "that feels handmade.")
     for k, line in enumerate(lines):
         draw.text((72, 292 + 46 * k), line, font=bodoni(34, italic=True, opsz=36), fill=INK)
-    draw.text((72, 540), "Open source  ·  github.com/yueli901/TripNotes", font=bodoni(21, opsz=11), fill=MUTED)
+    draw.text((72, 540), "Source available  ·  github.com/yueli901/TripNotes", font=bodoni(21, opsz=11), fill=MUTED)
     card.save(out / "og.jpg", quality=88, optimize=True, progressive=True)
     print(out / "og.jpg")
 

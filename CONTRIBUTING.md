@@ -35,7 +35,7 @@ Travel photographs and recordings are personal, and so is everything derived fro
 ## Models and dependencies
 
 - A new model needs a stable download URL, a pinned SHA-256 and a licence that allows use and redistribution of outputs. Add it to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and to the table in the README.
-- Prefer permissively licensed dependencies. Tripnotes is MIT-licensed and avoids GPL and AGPL libraries.
+- Prefer permissively licensed dependencies. Tripnotes avoids GPL and AGPL libraries.
 
 ## Diagrams
 
@@ -49,4 +49,4 @@ Update both languages when the workflow changes.
 
 ## Licence
 
-By contributing, you agree that your contribution is released under the [MIT licence](LICENSE).
+By contributing, you agree that your contribution is licensed under the [MIT licence](https://opensource.org/license/mit), so that Yue Li can release it under the project's licence ([LICENSE](LICENSE)) and use it in other products.

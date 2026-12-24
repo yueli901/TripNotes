@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Local-first pipeline that turns travel photographs and optional voice memos into a printable, magazine-style travel book."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "FSL-1.1-MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/tripnotes/fonts/*-license.txt"]
 authors = [{ name = "Yue Li" }]
 keywords = ["photo book", "computational photography", "editorial layout", "pdf", "travel", "onnx", "speech recognition"]
