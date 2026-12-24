@@ -168,11 +168,12 @@ def pdf_review(path, pages, photos, tracks, folder, image_dir):
 
 
 def check_spreads(out,pages,report):
-    from PIL import ImageChops, ImageStat
+    from PIL import ImageChops, ImageFilter, ImageStat
     from . import pdfio
     errors=report["errors"]
     def small(page,clip=None):
-        return pdfio.render(page,.42,clip).resize((234,318))
+        # Smoothed, so that a fine pattern such as tiles, sampled on the grids of a page and of a spread, is no difference.
+        return pdfio.render(page,.42,clip).resize((234,318)).filter(ImageFilter.GaussianBlur(2))
     book=pdfio.open_pdf(out/"album.pdf")
     spreads=pdfio.open_pdf(out/"spreads.pdf")
     try:
@@ -198,7 +199,7 @@ def check_spreads(out,pages,report):
                 delta=ImageChops.difference(small(single),small(page,(side*width,0,(side+1)*width,height)))
                 single.close()
                 diffs.append(round(sum(ImageStat.Stat(delta).mean)/3,2))
-                if diffs[-1]>12:
+                if diffs[-1]>6:
                     errors.append("paired page differs "+str(index+1))
             for q in [q for j in ([len(book)-1,0] if i==0 else [i*2-1,i*2]) for q in pages[j]["quotes"]]:
                 if "".join(q["text"].split()) not in content:

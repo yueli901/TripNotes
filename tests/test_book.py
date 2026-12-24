@@ -620,5 +620,37 @@ class Book(unittest.TestCase):
                 main()
 
 
+def test_a_spread_shows_its_pages_whatever_their_grain(tmp_path):
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    from tripnotes.press import H, W, spreads
+    from tripnotes.review import check_spreads
+    y, x = np.mgrid[:3200, :2400]
+    rings = Image.fromarray(((np.sin(np.hypot(x - 1200, y - 1600) / 2.1) > 0) * 255).astype(np.uint8)).convert("RGB")
+    stripes = Image.fromarray(((x // 3) % 2 * 255).astype(np.uint8)).convert("RGB")
+    pictures = [rings, Image.new("RGB", (900, 1200), (200, 180, 150)), stripes, Image.new("RGB", (900, 1200), (40, 60, 90))]
+    pages = [dict(quotes=[]) for _ in pictures]
+
+    def checked(order):
+        made = canvas.Canvas(str(tmp_path / "pages.pdf"), pagesize=(W, H))
+        for k in order:
+            made.drawImage(ImageReader(pictures[k]), 0, 0, W, H)
+            made.showPage()
+        made.save()
+        if list(order) == sorted(order):
+            (tmp_path / "pages.pdf").replace(tmp_path / "album.pdf")
+            spreads(tmp_path / "album.pdf", tmp_path / "spreads.pdf", pages)
+        else:
+            spreads(tmp_path / "pages.pdf", tmp_path / "spreads.pdf", pages)
+        report = dict(errors=[], failed_pages={})
+        check_spreads(tmp_path, pages, report)
+        return report["errors"]
+
+    # Fine rings and stripes, printed finer than a spread keeps them and sampled on two grids, stay the same pages.
+    assert checked(range(4)) == []
+    # Spreads that pair the pages in another order are not the book's.
+    assert set(checked((1, 0, 3, 2))) == {f"paired page differs {n}" for n in (1, 2, 3, 4)}
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The check that each half of a spread shows its page smooths both small pictures by 2 pixels and allows a mean difference of 6. A fine pattern such as tiles, which the screen edition keeps at a lower resolution, is the same page, and spreads that pair the pages in another order still fail.
 - The scorecard counts a rebuild after one edit only when its revision differs from that of the build before it, so a make with nothing changed is no longer one. A build records the time it finished to the microsecond.
 - The local photo review kept in the store. With `--insights`, the topics, aesthetic score and faces of each still are kept in a project's `store/` by the bytes of the still, with the indices of the faces that were described and the result for the whole trip. A make or a day that finds the whole trip as it was looks at no still. When the trip changes, a still seen before is looked at again only for the features of its faces, which stay in memory and are never written, so that the faces that come back are compared across the whole trip.
 - A print taken from the store gives its photograph exactly what a fresh print gives, so a day made again writes the same record, with the strangers of each poster photograph as a number, whether its prints were developed anew or taken back.
