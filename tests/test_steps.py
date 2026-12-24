@@ -68,7 +68,8 @@ def test_one_command_prints_every_score_of_a_project(tmp_path):
         command(["scorecard", str(root)])
     printed = out.getvalue()
     assert printed.startswith(f"Scorecard   {root / 'book'}") and ", reflow build, " in printed
-    assert printed.count("not measured") == 5 and "every field, file and number of this build is declared" in printed
+    # A reflow of what the build before it read follows no edit, so the rebuild after one edit is still not measured.
+    assert printed.count("not measured") == 6 and "every field, file and number of this build is declared" in printed
     review = root / "book" / "review.private.json"
     older = json.loads(review.read_text(encoding="utf8"))
     older["steps"] = [s for s in older["steps"] if s["name"] != "doubts"]
@@ -98,8 +99,17 @@ def test_a_make_that_finds_one_new_day_is_the_added_day_of_the_budget(tmp_path):
     warm = json.loads(review.read_text(encoding="utf8"))
     built, lines = budget()
     assert ", warm build, " in built and warm["store"]["developed"]["kept"] == 0 < warm["store"]["developed"]["found"]
-    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == (cost(warm["build"], True), "not measured")
-    warm["store"]["stills"] = dict(found=3, kept=1, new_days=1)
-    review.write_text(json.dumps(warm), encoding="utf8")
+    # A make that read what the build before it read follows no edit.
+    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == ("not measured", "not measured")
+    edit = tmp_path / "edit.json"
+    edit.write_text(json.dumps({"develop": {"2": {"tone": False}}}), encoding="utf8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        project.run(root, "make", edit)
+    edited = json.loads(review.read_text(encoding="utf8"))
     built, lines = budget()
-    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == ("not measured", cost(warm["build"], True))
+    assert edited["build"]["revision"] != warm["build"]["revision"]
+    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == (cost(edited["build"], True), "not measured")
+    edited["store"]["stills"] = dict(found=3, kept=1, new_days=1)
+    review.write_text(json.dumps(edited), encoding="utf8")
+    built, lines = budget()
+    assert (lines["rebuild after one edit"], lines["one added day, 10 min at most"]) == ("not measured", cost(edited["build"], True))

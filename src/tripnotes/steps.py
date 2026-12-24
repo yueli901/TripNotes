@@ -257,7 +257,7 @@ class Watch:
         cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
         steps = [dict(name=n, seconds=round(s, 1), adds={t: sorted(k) for t, k in self.adds.get(n, {}).items()})
                  for n, s in self.seconds.items()]
-        return dict(kind=kind, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        return dict(kind=kind, finished=datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                     seconds=round(sum(self.seconds.values()), 1), peak_memory=peak, cores=cores), steps
 
 

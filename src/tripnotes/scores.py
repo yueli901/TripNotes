@@ -92,7 +92,11 @@ def card(folder):
                 lines.append(f'      {label}: {", ".join(items)}')
     timed = sorted((p for p in proofs if "build" in p), key=lambda p: p["build"]["finished"])
     cold = [p for p in timed if p["build"]["kind"] == "cold"]
-    again = [p for p in timed if p["build"]["kind"] in ("render", "reflow")
+    # After an edit a build reads something else than the build before it, so its revision differs.
+    edited = [p for before, p in zip(timed, timed[1:])
+              if None not in (before["build"].get("revision"), p["build"].get("revision"))
+              and p["build"]["revision"] != before["build"]["revision"]]
+    again = [p for p in edited if p["build"]["kind"] in ("render", "reflow")
              or (p["build"]["kind"] == "warm" and not value(p, "store.stills.new_days"))]
     added = [p for p in timed if p["build"]["kind"] == "warm" and value(p, "store.stills.new_days") == 1]
     lines += ["", f"Budget, for {BUDGET}",
