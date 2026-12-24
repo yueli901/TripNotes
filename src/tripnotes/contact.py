@@ -36,7 +36,7 @@ def question(i,q,folder):
                   for n in ([q["photograph"]] if q["kind"]=="upright" else q["photographs"]) if (folder/f"{n:04d}.jpg").exists())
     why=escape(WHY[q["kind"]].format(**q))
     if q["kind"]=="night":
-        return (f'<article data-around="{",".join(map(str,q["around"]))}" data-evening="{q["evening"]}"><div class="shots">{shots}</div><div>'
+        return (f'<article data-around="{",".join(map(str,q["around"]))}" data-evening="{q["evening"]}"><div class="shots four">{shots}</div><div>'
                 f'<b>{date(q["day"])}的夜里 · #{q["evening"]:03} {q["times"][0][11:16]} 与 #{q["morning"]:03} {q["times"][1][11:16]} 之间</b><p>{why}</p>'
                 f'<button data-act="look">看这一段</button><p><input class="n" value="{q["evening"]}" inputmode="numeric" aria-label="编号">'
                 f'<input class="t" value="{q["times"][0][:16]}" placeholder="2026-03-12T21:30" aria-label="时间">'
@@ -100,7 +100,7 @@ figure{margin:0}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220p
 em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
 #questions{padding:6px 18px 0}#questions h2{font-weight:normal;color:#83371e}#questions article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;border-top:1px solid #c9b9a3;padding:14px 0}
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
-#questions input.n{width:4em}#questions input.t{width:11em}
+#questions .four img{max-width:calc(25% - 5px)}#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
 <header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。</header>"""
 QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""

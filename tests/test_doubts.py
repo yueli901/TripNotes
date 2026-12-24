@@ -114,7 +114,7 @@ def test_a_night_the_clock_only_guessed_is_asked_first_until_both_sides_have_a_t
         Image.new("RGB", (64, 48), (20 * r["number"] % 255, 90, 120)).save(tmp_path / f"{r['number']:04d}.jpg")
     board(cam, tmp_path, tmp_path, {}, [found[0]])
     page = (tmp_path / "review.html").read_text(encoding="utf8")
-    for phrase in ('data-around="20,21,22,23,24,25" data-evening="22"', "scrollIntoView", "6月3日的夜里 · #022 00:00 与 #023 03:30 之间", "看这一段", "用这个时间",
+    for phrase in ('data-around="20,21,22,23,24,25" data-evening="22"', '<div class="shots four">', "scrollIntoView", "6月3日的夜里 · #022 00:00 与 #023 03:30 之间", "看这一段", "用这个时间",
                    'value="2026-06-04T00:00"', "story.times[n]=t", r"/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/"):
         assert phrase in page
     # A time for the last frame of the evening leaves the morning a guess. A time for the first frame of the morning settles it.
