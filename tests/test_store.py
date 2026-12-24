@@ -171,13 +171,13 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
             found["faces"] = faces
             if image:
                 found["looks"] = [dict(feelings=[0, 0, 0, 1, 0, 0, 0], turn=0.0) for _ in faces]
-            return found, [(0, np.full(4, .5))] if faces else []
+            return found, [(0, np.full(4, .5), True)] if faces else []
 
-    def reviewed(store=None, times=("10:00", "11:30", "13:00", "14:30", "16:00")):
+    def reviewed(store=None, times=("10:00", "11:30", "13:00", "14:30", "16:00"), marks=None):
         rows = [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{t}:00")
                 for n, t in enumerate(times, 1)]
         with patch("tripnotes.insight.Judge", Judge):
-            inspect(rows, folder, tmp_path / "models", store=store)
+            inspect(rows, folder, tmp_path / "models", store=store, marks=marks)
         counts = dict(ran)
         ran.update(loaded=0, image=0, faces=0)
         return rows, counts, store and store.counts()["insights"]
@@ -193,6 +193,10 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
     fresh = reviewed(times=late)[0]
     assert [r.get("recurring") for r in fresh] == [None, None, [0], None, None]
     assert reviewed(Store(shelves), late) == (fresh, dict(loaded=1, image=0, faces=4), dict(found=5, kept=1))
+    # A face marked as a member's: the faces like it are that member's, and the faces of the trip are compared again.
+    marked = reviewed(Store(shelves), late, {"1": [["a", [.1, .1, .3, .3]]]})
+    assert [r.get("members") for r in marked[0]] == [[[0, "a", "marked", None]]] + [[[0, "a", "strict", 1.0]]] * 3 + [None]
+    assert marked[1:] == (dict(loaded=1, image=0, faces=4), dict(found=5, kept=1))
     [shelf] = (shelves / "insights").iterdir()
     assert {p.suffix for p in shelf.iterdir()} == {".json"}
     assert {tuple(json.loads(p.read_text())) for p in shelf.iterdir()} == {("topics", "aesthetic", "kinds", "faces", "looks", "described"),

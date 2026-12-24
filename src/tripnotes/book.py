@@ -89,8 +89,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
         story=carry(story,photos,tracks)
     watch.lap("record")
     if getattr(args,"insights",None):
-        from .insight import inspect
-        inspect(photos,folder,args.insights,folder/"insights.private.json",store)
+        from .insight import faces_marked, inspect
+        inspect(photos,folder,args.insights,folder/"insights.private.json",store,faces_marked(story))
         watch.lap("insights",rows=photos)
     return photos,story
 
@@ -210,6 +210,11 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     report["scenes"]=len({p.get("scene") for p in photos})
     report["backup"]=[p["number"] for p in photos if p.get("backup")]
     report["recurring_photos"]=sum(bool(p.get("recurring")) for p in kept)
+    if story.get("faces"):
+        from .insight import tally
+        report["members"],off=tally(photos,story)
+        if off:
+            print("Faces marked where no face was found, by photograph:",", ".join(sorted({f"#{n:03}" for n,_,_ in off})),flush=True)
     report["geotagged"]=sum(bool(p.get("gps")) for p in photos)
     report["photographs"]=len(photos)
     report["times"]=dict(Counter(r.get("clock") or "unreadable" for r in photos))

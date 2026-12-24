@@ -31,7 +31,7 @@ tripnotes example
 | --- | --- |
 | `album.pdf` | Single pages, 210 × 285 mm, at full resolution for printing |
 | `spreads.pdf` | Facing pages, 420 × 285 mm, with chapter bookmarks, for reading on screen |
-| `review.html` | Contact sheet of every photograph, its scene and why it was kept or set aside. It opens with at most three questions a day. Swap, skip, rotate, choose a new cover, start a scene at a photograph or join it to the scene before, drag the part of a photograph to keep, set a photograph after another or answer a question, then export the choices. Each photograph shows its trace on request, with the keys of the story file that change each decision |
+| `review.html` | Contact sheet of every photograph, its scene and why it was kept or set aside. It opens with at most three questions a day. Swap, skip, rotate, choose a new cover, start a scene at a photograph or join it to the scene before, drag the part of a photograph to keep, set a photograph after another, mark a face as a member's or as nobody's, or answer a question, then export the choices. Each photograph shows its trace on request, with the keys of the story file that change each decision |
 | `adjustments.html` | The original and the printed version of every photograph, page by page |
 
 `tripnotes example --lite` downloads nothing and builds the same trip in about ten seconds using heuristics only. Without the orientation model, the one photograph stored sideways stays sideways.
@@ -176,6 +176,7 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 | `cover` | Cover photograph |
 | `carriers` | Who carried each device, by its roll, or `photos` for a trip without rolls: one name for the whole trip, or a list of spans such as `{"who": "B", "from": "2026-03-12T12:00:00"}` in the time of the trip. A span without `from` or `to` runs to the edge of the trip. A trip with members names a member |
 | `members` | The travellers, as identifiers with the names the book prints, such as `{"a": "Ana", "b": "Ben"}`. Posts and carriers name them |
+| `faces` | A person's marks on faces, per photograph, as `[member, box]` with the box in fractions of the photograph as it stands upright, such as `{"12": [["a", [.31, .22, .4, .35]]]}`. A member of `null` marks a face as nobody of the trip. With `--insights` a marked face is that member's, and any other face is the member whose mean marked face it is most like, from a likeness of .48, or loosely from .363. Each photograph keeps only which member each face was taken for. `review.html` writes it, and it takes effect with `render` or `make` |
 | `keep`, `omit`, `reserve` | Always print, never print (with a reason), or hold as a backup |
 | `rotate` | Quarter turns, counter-clockwise, per photograph |
 | `times` | A person's time for a photograph in the time of the trip, such as `"2026-03-12T21:30"`. It replaces the time in the file, the frames of its camera that hold no time are laid on either side of it, and the book prints only its date |
@@ -221,7 +222,7 @@ Every model runs on the CPU, apart from speech recognition, which prefers a CUDA
 - Everything runs on your machine. Nothing is uploaded and there is no telemetry. The network is used only to download model weights and, on request, the place names of a country. No position is sent anywhere.
 - Originals are never modified. Derived JPEGs carry no EXIF, and the delivery check fails if any image embedded in a PDF still has metadata.
 - Files named `*.private.*` hold personal material such as transcripts, selections and local paths. The `.gitignore` excludes them. Share the PDFs, never a project folder.
-- Face vectors exist only in memory, to notice faces that recur across a trip, in photographs taken more than an hour apart. Tripnotes never tries to identify anyone.
+- Face vectors exist only in memory. They notice faces that recur across a trip, in photographs taken more than an hour apart, and with the marks of `faces` in the story file they take a face for the member of the trip whose marked faces it is like. Tripnotes tells apart only the members a person marked, never tries to identify anyone else, and keeps only which member each face was taken for.
 - The example material was prepared for publication: faces covered in the pixels, metadata rebuilt, dates shifted and memos synthesised. See the [example README](examples/lisboa-porto/README.md).
 
 ## Repository layout

@@ -69,7 +69,7 @@ class Record(unittest.TestCase):
     def test_choices_follow_their_photographs_when_a_late_roll_changes_the_order(self):
         story = dict(sources=dict(photos=["a", "b", "c"], audio=["voice"]), keep=[3], omit={"1": "blurred"}, cover=2,
                      rotate={"2": 90, "3": 0}, develop={"3": {"tone": False}}, clippings=[1], feature=[2], repeats={"3": 2}, split=[2], join=[3], apart=[1],
-                     times={"2": "2026-06-04T12:40"}, crop={"3": [.1, 0, .9, 1]}, beside={"1": 3},
+                     times={"2": "2026-06-04T12:40"}, crop={"3": [.1, 0, .9, 1]}, beside={"1": 3}, faces={"3": [["a", [.1, .1, .2, .2]]]},
                      chapters=[{"from": 1}, {"from": 2, "quotes": [{"range": "1.1-1", "with": 3}, "1.2-2"]},
                                {"from": 4, "day": "2026-06-04"}])
         late = rows("x", "a", "y", "b", "c", "z", times=["2026-06-04T" + t + ":00" for t in ("00:05", "00:20", "10:40", "12:40", "15:37", "20:02")])
@@ -77,7 +77,7 @@ class Record(unittest.TestCase):
         self.assertEqual((new["keep"], new["omit"], new["cover"], new["clippings"], new["feature"]), ([5], {"2": "blurred"}, 4, [2], [4]))
         self.assertEqual((new["rotate"], new["develop"], new["repeats"]), ({"4": 90, "5": 0}, {"5": {"tone": False}}, {"5": 4}))
         self.assertEqual((new["split"], new["join"], new["apart"], new["times"]), ([4], [5], [2], {"4": "2026-06-04T12:40"}))
-        self.assertEqual((new["crop"], new["beside"]), ({"5": [.1, 0, .9, 1]}, {"2": 5}))
+        self.assertEqual((new["crop"], new["beside"], new["faces"]), ({"5": [.1, 0, .9, 1]}, {"2": 5}, {"5": [["a", [.1, .1, .2, .2]]]}))
         # The photographs taken after 03:00 go with the day that follows, and a chapter of words alone waits behind the last of its day.
         self.assertEqual([c["from"] for c in new["chapters"]], [1, 3, 6])
         self.assertEqual(new["chapters"][1]["quotes"], [{"range": "1.1-1", "with": 5}, "1.2-2"])
@@ -94,11 +94,11 @@ class Record(unittest.TestCase):
     def test_a_choice_never_moves_to_another_photograph(self):
         story = dict(sources=dict(photos=["a", "b", "c"]), keep=[2, 3], cover=2, omit={"2": "blurred"}, rotate={"2": 90},
                      repeats={"3": 2, "1": 3}, times={"2": "2026-06-04T10:00"}, crop={"2": [0, 0, .5, 1]}, beside={"1": 2, "3": 1},
-                     chapters=[{"from": 1, "quotes": [{"range": "1.1-1", "with": 2}]}])
+                     faces={"2": [[None, [0, 0, .1, .1]]]}, chapters=[{"from": 1, "quotes": [{"range": "1.1-1", "with": 2}]}])
         # The second photograph is gone, and the third now stands in its place.
         new = carry(story, rows("a", "c"))
         self.assertEqual((new["keep"], new["omit"], new["rotate"], new["repeats"], new["times"]), ([2], {}, {}, {"1": 2}, {}))
-        self.assertEqual((new["crop"], new["beside"]), ({}, {"2": 1}))
+        self.assertEqual((new["crop"], new["beside"], new["faces"]), ({}, {"2": 1}, {}))
         self.assertNotIn("cover", new)
         self.assertEqual(new["chapters"][0]["quotes"], [{"range": "1.1-1"}])
         self.assertEqual(new["lost"], [dict(choice="keep", photograph=2, sha256="b"), dict(choice="cover", photograph=2, sha256="b"),
@@ -108,6 +108,7 @@ class Record(unittest.TestCase):
                                        dict(choice="times", photograph=2, sha256="b", value="2026-06-04T10:00"),
                                        dict(choice="crop", photograph=2, sha256="b", value=[0, 0, .5, 1]),
                                        dict(choice="beside", photograph=2, sha256="b"),
+                                       dict(choice="faces", photograph=2, sha256="b", value=[[None, [0, 0, .1, .1]]]),
                                        dict(choice="quotes", photograph=2, sha256="b", value="1.1-1")])
         # What was lost stays on the list until a person takes it off.
         self.assertIs(carry(new, rows("a", "c")), new)

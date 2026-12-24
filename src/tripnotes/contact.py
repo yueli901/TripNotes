@@ -93,10 +93,13 @@ def board(rows,folder,out,story,asked=()):
                 "方向待核" if rotation.get("review") else "", "有人物" if row.get("people") else "",
                 "无 GPS" if not row.get("gps") else ""] if word)
         cut={None:"",True:"<button>并到上一场景</button>",False:"<button>从这张另起</button>"}[opens]
-        tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}">
+        marking=bool(story.get("members") and row.get("faces"))
+        faces=(f''' data-faces="{escape(json.dumps(row["faces"]))}" data-who="{escape(json.dumps(row.get("members",[])))}"'''
+               if marking else "")
+        tiles.append(f'''<figure data-scene="{row.get('scene',0)}" data-reserve="{int(bool(row.get('backup')))}" data-n="{n}" data-angle="{angle}" data-used="{int('file' in row)}"{faces}>
           <img alt="{n}" src="data:image/jpeg;base64,{src}">
           <figcaption>#{n:03}　场景 {row.get("scene","—")}　{escape((row["time"] or "")[5:16].replace("T"," "))}</figcaption>
-          <p>{escape(detail)}</p><div><button>同场景</button>{cut}<button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button><button>为什么</button></div>
+          <p>{escape(detail)}</p><div><button>同场景</button>{cut}<button>保留</button><button>略过</button><button>左转</button><button>封面</button><button>裁剪</button>{"<button>人脸</button>" if marking else ""}<button>为什么</button></div>
           <div class="after"><input inputmode="numeric" placeholder="编号" aria-label="跟在哪一张后面" value="{int(after) if after else ''}"><button>跟在后面</button></div><em></em></figure>''')
     questions=(QUESTIONS+"".join(question(i,q,folder) for i,q in enumerate(asked))+"</section>") if asked else ""
     (out/"review.html").write_text(HEAD+questions+"<main>"+"".join(tiles)+"</main>"+PLACE+"<script>const story="+data+";"+SCRIPT,
@@ -116,7 +119,7 @@ def explain(out,photos,traced):
                                 stop=None if place["stop"] is None else place.get("stop_name") or "",by=place.get("stop_by"),
                                 time=r.get("time"),clock=r.get("clock"),turn=r.get("rotation",{}).get("ccw",0),
                                 of=names.get((r.get("duplicate") or {}).get("of")),why=r.get("omitted") or r.get("backup"),
-                                said=sorted(e["story"]),changed=e["changed"])
+                                said=sorted(e["story"]),changed=e["changed"],members=r.get("members",[]))
     page=out/"review.html"
     text=page.read_text(encoding="utf8")
     if text.count(PLACE)!=1:
@@ -133,6 +136,7 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1
 button{font-size:14px;background:#fbf7ee;color:#523a24;border:1px solid #baa996;padding:6px 10px;cursor:pointer}button:hover{background:#fcdfbc}
 figure{margin:0;position:relative}figure[data-used="0"] p{color:#9b4016}img{width:100%;height:220px;object-fit:contain}
 figure .kept{position:absolute;outline:2px solid #f5bb55;background:rgba(245,187,85,.14);pointer-events:none}
+figure .face{position:absolute;outline:2px solid #4f8fb8;cursor:pointer;color:#fff;font-size:12px;line-height:1.2;text-shadow:0 0 3px #000;white-space:nowrap}
 figure .after{margin-top:6px}figure .after input{width:4.5em;font-size:14px;padding:5px;margin-right:6px}
 em{display:block;color:#864127;margin-top:8px}figcaption{margin:8px 0;font-weight:bold}
 figure .why{background:#f2ece0;padding:6px 9px;margin-top:6px}figure .why p{margin:3px 0;font-size:13px;color:#3f3a33}
@@ -140,7 +144,7 @@ figure .why{background:#f2ece0;padding:6px 9px;margin-top:6px}figure .why p{marg
 #questions .shots{display:flex;gap:6px}#questions img{width:auto;max-width:32%;height:150px}#questions input{font-size:15px;padding:5px;width:58%;margin-right:6px}
 #questions .four img{max-width:calc(25% - 5px)}#questions input.n{width:4em}#questions input.t{width:11em}
 @media(max-width:700px){#questions article{display:block}}</style>
-<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make，“从这张另起”和“并到上一场景”也一样。“为什么”列出这张照片的去向、时间和场景是怎么定的，以及改它用选片文件里的哪个键。</header>"""
+<header><button id="save">保存新的选片文件</button>　保留可恢复近似连拍。<button id="all">全部</button><button id="backups">备选</button>新选择在下一次从原片生成时生效，刷新可撤销。裁剪和“跟在后面”要等下一次 render 或 make，“从这张另起”和“并到上一场景”也一样。“为什么”列出这张照片的去向、时间和场景是怎么定的，以及改它用选片文件里的哪个键。“人脸”框出照片里的脸，点一张脸，依次标成每位旅伴、不是旅伴，再点回到自动，下一次 render 或 make 生效。</header>"""
 QUESTIONS="""<section id="questions"><h2>请确认</h2><p>每天最多三个问题，都可以跳过，下一次制作会再问。确认后点上方的“保存新的选片文件”，把下载的文件放回项目根目录再制作。地名在下一次 render 或 reflow 时生效。方向的回答马上就不再问，照片要等 make 从原片重做才转过来。时间要等下一次 make 才生效。</p>"""
 SCRIPT="""
 const OUTCOME={printed:"入册",duplicate:"近似，没有印",omitted:"略过",backup:"备选",unreadable:"读不了","not chosen":"没选上"};
@@ -161,6 +165,7 @@ function why(n){
   "方向："+(e.turn?"逆时针转 "+e.turn+"°":"没有转")+" · "+keys("rotation"),
   "场景："+(e.scene??"无")+" · "+keys("scene")];
  if(e.stop!==null)lines.push("停留点："+(e.stop||"没有名字")+({position:"，按位置",time:"，按时间"}[e.by]||"")+" · "+keys("stop name"));
+ if(e.members&&e.members.length)lines.push("人脸："+e.members.map(m=>who(m[1])+({marked:"（你标的）",loose:"（大概）"}[m[2]]||"")).join("、")+" · "+keys("members"));
  if(e.said.length)lines.push("选片文件里写过："+e.said.join("、"));
  lines.push(e.changed==="new"?"和上一版比：这次新来的":Array.isArray(e.changed)?(e.changed.length?"和上一版比，变了："+e.changed.map(k=>CHANGED[k]||(k.startsWith("steps.")?k.slice(6)+" 步骤的结果":k)).join("、"):"和上一版比：没有变"):"和上一版比：这是第一版");
  return lines;
@@ -168,6 +173,38 @@ function why(n){
 let keep=new Set(story.keep||[]);
 story.omit=story.omit||{};
 story.rotate=story.rotate||{};
+const MEMBERS=story.members||{};
+function overlap(a,b){
+ const w=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0])),h=Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+ const union=(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-w*h;
+ return union>0?w*h/union:0;
+}
+function who(m){return m===null?"不是旅伴":(MEMBERS[m]||m);}
+function faces(card,show){
+ card.querySelectorAll(".face").forEach(x=>x.remove());
+ if(!show)return;
+ const img=card.querySelector("img"),w=img.naturalWidth,h=img.naturalHeight,s=Math.min(img.clientWidth/w,img.clientHeight/h);
+ const left=img.offsetLeft+(img.clientWidth-w*s)/2,top=img.offsetTop+(img.clientHeight-h*s)/2;
+ const marks=(story.faces||{})[card.dataset.n]||[],found=JSON.parse(card.dataset.who);
+ JSON.parse(card.dataset.faces).forEach((box,j)=>{
+   const mark=marks.find(m=>overlap(m[1],box)>.5),auto=found.find(m=>m[0]===j&&m[2]!=="marked");
+   const span=document.createElement("span");span.className="face";span.dataset.j=j;
+   span.textContent=mark?who(mark[0])+"（你标的）":auto?who(auto[1])+(auto[2]==="loose"?"？":""):"";
+   Object.assign(span.style,{left:left+box[0]*w*s+"px",top:top+box[1]*h*s+"px",width:(box[2]-box[0])*w*s+"px",height:(box[3]-box[1])*h*s+"px"});
+   card.appendChild(span);
+ });
+}
+function cycle(card,j){
+ const n=card.dataset.n,box=JSON.parse(card.dataset.faces)[j],given=(story.faces||{})[n]||[];
+ const mark=given.find(m=>overlap(m[1],box)>.5),order=[...Object.keys(MEMBERS),null];
+ const i=mark?order.indexOf(mark[0])+1:0,marks=given.filter(m=>m!==mark);
+ if(i<order.length)marks.push([order[i],box]);
+ story.faces=story.faces||{};
+ if(marks.length)story.faces[n]=marks;else delete story.faces[n];
+ if(!Object.keys(story.faces).length)delete story.faces;
+ faces(card,true);
+ return i<order.length?who(order[i]):"自动";
+}
 function frame(card,box){
  let mark=card.querySelector(".kept");
  if(!box){if(mark)mark.remove();return;}
@@ -183,6 +220,11 @@ function filterShots(show){
 document.getElementById("all").onclick=()=>filterShots(()=>true);
 document.getElementById("backups").onclick=()=>filterShots(card=>card.dataset.reserve==="1");
 document.querySelector("main").onclick=e=>{
+ if(e.target.classList.contains("face")){
+   const card=e.target.closest("figure"),msg=card.querySelector("em");
+   if((story.rotate[card.dataset.n]??Number(card.dataset.angle))!==Number(card.dataset.angle)){msg.textContent='方向要等 make 转过来再标';return;}
+   msg.textContent='下次 render 或 make · 这张脸：'+cycle(card,Number(e.target.dataset.j));return;
+ }
  if(e.target.tagName!=="BUTTON")return;
  const card=e.target.closest('figure'),n=Number(card.dataset.n),op=e.target.textContent,msg=card.querySelector('em');
  if(op==='为什么'){
@@ -192,6 +234,10 @@ document.querySelector("main").onclick=e=>{
    const box=document.createElement('div');box.className='why';
    for(const line of why(n)){const p=document.createElement('p');p.textContent=line;box.appendChild(p);}
    card.insertBefore(box,msg);return;
+ }
+ if(op==='人脸'){
+   const shown=!!card.querySelector(".face");faces(card,!shown);
+   msg.textContent=shown?'':'点一张脸，依次标成每位旅伴、不是旅伴，再点回到自动';return;
  }
  if(op==='同场景'){filterShots(other=>other.dataset.scene===card.dataset.scene);return;}
  if(op==='从这张另起'||op==='并到上一场景'){

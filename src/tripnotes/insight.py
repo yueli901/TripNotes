@@ -1,4 +1,6 @@
-"""Local image-text evidence, kinds, aesthetic ranking, faces with their expressions and anonymous recurring faces."""
+"""Local image-text evidence, kinds, aesthetic ranking, faces with their expressions, anonymous recurring faces,
+and the members of the trip from the faces a person marked."""
+from collections import Counter
 from functools import lru_cache
 import argparse
 import hashlib
@@ -75,6 +77,9 @@ TOPICS={
  "sky":("a landmark tower against a dramatic blue sky","塔|地标")
 }
 FEELINGS=("angry","disgust","fearful","happy","neutral","sad","surprised")
+# A face is a member's strictly from STRICT, the likeness at which recurring takes two faces for one person,
+# and loosely from LOOSE, the cosine threshold published with SFace in the OpenCV Zoo for one identity.
+STRICT,LOOSE=.48,.363
 # What a travel photograph shows most, for any trip: written before any trial and for no trip's places.
 KINDS={
  "scenery":("a mountain landscape with rocky peaks and pine trees","a sea of clouds below mountain peaks",
@@ -190,8 +195,8 @@ class Judge:
 
     def __call__(self,path,image=True):
         """The topics, the aesthetic score, the share of each kind and the faces of a still, each face with its
-        seven expressions and its turn, and the features of the faces of some size by their index. Without
-        image, the faces and their features alone."""
+        seven expressions and its turn, and the features of every face by its index, with whether the face is
+        large and clear enough to be compared across the trip. Without image, the faces and their features alone."""
         with Image.open(path) as im:
             im.draft("RGB",(625,625))
             im=im.convert("RGB")
@@ -217,9 +222,6 @@ class Judge:
                 continue
             rect=np.clip([x/w,y/h,(x+a)/w,(y+b)/h],0,1)
             face_boxes.append([round(float(x),5) for x in rect])
-            big=min(a,b)>=36 and box[-1]>.88
-            if not (image or big):
-                continue
             aligned=self.rec.alignCrop(frame,box)
             if image:
                 rgb=cv2.cvtColor(aligned,cv2.COLOR_BGR2RGB).astype(np.float32)/255
@@ -227,8 +229,7 @@ class Judge:
                 logits=self.feel.forward("label")[0].astype(np.float64)
                 p=np.exp(logits-logits.max())
                 looks.append(dict(feelings=[round(float(v),4) for v in p/p.sum()],turn=round(turn(box[4:14]),3)))
-            if big:
-                features.append((len(face_boxes)-1,unit(self.rec.feature(aligned)[0].copy())))
+            features.append((len(face_boxes)-1,unit(self.rec.feature(aligned)[0].copy()),bool(min(a,b)>=36 and box[-1]>.88)))
         found["faces"]=face_boxes
         if image:
             found["looks"]=looks
@@ -246,32 +247,108 @@ def recurring(rows,results,features,apart=3600):
     vectors=np.stack([v for _,_,v in features])
     sims=vectors@vectors.T
     for i,(k,j,_) in enumerate(features):
-        gaps=[elapsed(by_number[k],by_number[n]) for n in {features[t][0] for t in np.flatnonzero(sims[i]>=.48)}-{k}]
+        gaps=[elapsed(by_number[k],by_number[n]) for n in {features[t][0] for t in np.flatnonzero(sims[i]>=STRICT)}-{k}]
         if sum(g is None or g>apart for g in gaps)>=3:
             results[k].setdefault("recurring",[]).append(j)
 
 
-def inspect(rows,folder,model_dir,cache=None,store=None):
+def overlap(a,b):
+    """The area two boxes share over the area of their union."""
+    w=max(0.,min(a[2],b[2])-max(a[0],b[0]))
+    h=max(0.,min(a[3],b[3])-max(a[1],b[1]))
+    union=(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-w*h
+    return w*h/union if union>0 else 0.
+
+
+def faces_marked(story):
+    """The marks of the story file on faces, by photograph number, each [member or null, box], checked
+    against the members the story lists."""
+    found=story.get("faces") or {}
+    for n,given in found.items():
+        for mark in given:
+            if not (isinstance(mark,list) and len(mark)==2 and isinstance(mark[1],list) and len(mark[1])==4):
+                raise ValueError(f"A mark on a face of photograph {n} is not [member, box]: {mark}")
+            if mark[0] is not None and mark[0] not in (story.get("members") or {}):
+                raise ValueError(f"Photograph {n} marks a face for {mark[0]}, who is not among the members of the story file")
+    return found
+
+
+def placed(marks,faces):
+    """The marks of the story file on the faces they name, by photograph number and face index, and the
+    marks that name no face found there. faces holds the boxes of each photograph by its number. A mark
+    names the face whose box it overlaps most, when the overlap is over half their union, the rule by which
+    PASCAL VOC takes a detection for its object."""
+    on,off={},[]
+    for n,given in marks.items():
+        boxes=faces.get(int(n)) or []
+        for member,box in given:
+            j=max(range(len(boxes)),key=lambda i:overlap(box,boxes[i]),default=None)
+            if j is None or overlap(box,boxes[j])<=.5:
+                off.append([int(n),member,box])
+            else:
+                on[(int(n),j)]=member
+    return on,off
+
+
+def travellers(results,features,marks):
+    """Which member of the trip each face is. A face a person marked is the member they named, or nobody of
+    the trip. Any other face is the member whose mean marked face it is most like, strictly from STRICT and
+    loosely from LOOSE. Each photograph keeps [face index, member, how, likeness] for the faces taken for a
+    member or marked, never a vector."""
+    marked,_=placed(marks,{k:v["faces"] for k,v in results.items()})
+    vectors={(k,j):v for k,j,v,_ in features}
+    refs={}
+    for at,member in marked.items():
+        if member is not None and at in vectors:
+            refs.setdefault(member,[]).append(vectors[at])
+    names=sorted(refs)
+    means=np.stack([unit(np.mean(refs[m],0)) for m in names]) if names else None
+    for (k,j),v in sorted(vectors.items()):
+        if (k,j) in marked:
+            entry=[j,marked[(k,j)],"marked",None]
+        elif means is None:
+            continue
+        else:
+            s=means@v
+            i=int(s.argmax())
+            if s[i]<LOOSE:
+                continue
+            entry=[j,names[i],"strict" if s[i]>=STRICT else "loose",round(float(s[i]),3)]
+        results[k].setdefault("members",[]).append(entry)
+
+
+def tally(photos,story):
+    """How the faces of a build were taken for members of the trip, and the marks that found no face."""
+    hows=Counter(m[2] for p in photos for m in p.get("members",[]))
+    _,off=placed(story.get("faces") or {},{p["number"]:p.get("faces") for p in photos})
+    return dict(marked=hows["marked"],strict=hows["strict"],loose=hows["loose"],unplaced=len(off)),off
+
+
+def inspect(rows,folder,model_dir,cache=None,store=None,marks=None):
     """Topics, kinds, an aesthetic score and faces with their expressions for each photograph with a still,
-    and the faces that come back across the trip. A store keeps what each still gave by the bytes of the
-    still, with the indices of the faces that were described but never their features, and the result for
-    the whole trip. A still kept there is looked at again only for the features of its faces, when the
-    faces of the trip are compared."""
-    fingerprint=hashlib.sha256(json.dumps([(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
-                                           for r in rows]).encode()).hexdigest()
+    the faces that come back across the trip, and with the marks of the story file on faces, which member
+    of the trip each face is. A store keeps what each still gave by the bytes of the still, with the indices
+    of the faces that were described but never their features, and the result for the whole trip with its
+    marks. A still kept there is looked at again only for the features of its faces, when the faces of the
+    trip are compared."""
+    marks=marks or {}
+    fingerprint=hashlib.sha256(json.dumps([[(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
+                                            for r in rows],marks],sort_keys=True).encode()).hexdigest()
     key=hashlib.sha256(Path(__file__).read_bytes()+fingerprint.encode()).hexdigest()
     if cache and cache.is_file():
         saved=json.loads(cache.read_text())
         if saved["key"]==key:
             for r in rows:
                 r.pop("recurring",None)
+                r.pop("members",None)
                 r.update(saved["results"].get(str(r["number"]),{}))
             return
     from . import curate
     shelf=store and store.shelf("insights",[__file__,vision.__file__],("onnxruntime","cv2"))
     stills={r["number"]:digest(folder/r["file"]) for r in rows if r.get("file")} if shelf else {}
     trip=shelf and shelf.key(hashlib.sha256(Path(curate.__file__).read_bytes()).hexdigest(),
-                             [(stills.get(r["number"]),r.get("time"),r.get("clock"),r.get("roll"),r.get("local_time")) for r in rows])
+                             [(stills.get(r["number"]),r.get("time"),r.get("clock"),r.get("roll"),r.get("local_time")) for r in rows],
+                             marks)
     saved=shelf and shelf.get(trip)
     if saved:
         results=saved["results"]
@@ -293,17 +370,20 @@ def inspect(rows,folder,model_dir,cache=None,store=None):
                 if not known:
                     item=found
                     if shelf:
-                        shelf.keep(shelf.key(stills[k]),dict(found,described=[j for j,_ in faces]))
+                        shelf.keep(shelf.key(stills[k]),dict(found,described=[j for j,_,_ in faces]))
             results[k]=item
-            features.extend((k,j,v) for j,v in faces)
+            features.extend((k,j,v,big) for j,v,big in faces)
             if count%100==0:
                 print("Local photo review",count,flush=True)
-        recurring(rows,results,features)
+        recurring(rows,results,[(k,j,v) for k,j,v,big in features if big])
+        if marks:
+            travellers(results,features,marks)
         results={str(k):v for k,v in results.items()}
         if shelf:
             shelf.keep(trip,dict(results=results))
     for r in rows:
         r.pop("recurring",None)
+        r.pop("members",None)
         r.update(results.get(str(r["number"]),{}))
     if cache:
         cache.write_text(json.dumps(dict(key=key,results=results)))
