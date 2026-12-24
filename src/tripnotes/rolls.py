@@ -21,9 +21,9 @@ def normalized(stamp,offset,zone):
     return clock.astimezone(zone).replace(tzinfo=None).isoformat()
 
 
-def inventory(root,rolls,zone=None,window=None,recovery=None,said=None):
+def inventory(root,rolls,zone=None,window=None,recovery=None,said=None,hashes=digest):
     """The photographs of the rolls in order of time, each file once. said holds the times a person gave,
-    by identifier: they replace what the files say before the clock step."""
+    by identifier: they replace what the files say before the clock step. hashes gives a file's SHA-256."""
     from .stills import FORMATS, ordered_name, photograph_time
     if len(set(rolls))!=len(rolls):
         raise ValueError("Repeated roll")
@@ -46,7 +46,7 @@ def inventory(root,rolls,zone=None,window=None,recovery=None,said=None):
                 ex=f.getexif()
                 offset=str(ex.get_ifd(34665).get(36881) or ex.get(36881) or "").strip("\x00 ")
                 clock=normalized(stamp,offset,zone)
-                batch.append(dict(roll=roll,name=p.relative_to(root).as_posix(),sha256=digest(p),
+                batch.append(dict(roll=roll,name=p.relative_to(root).as_posix(),sha256=hashes(p),
                                   device=str(ex.get(272) or ""),time=clock,local_time=stamp,
                                   offset=offset,clock="zone" if clock!=stamp else kind))
         if not batch:

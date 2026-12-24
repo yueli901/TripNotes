@@ -118,9 +118,10 @@ def decode(src,edge):
     return im
 
 
-def listing(folder):
-    """The photographs of a folder in name order, one row for each distinct file."""
-    rows = merge([dict(name=p.name, sha256=digest(p)) for p in sorted(folder.iterdir(), key=ordered_name)
+def listing(folder, hashes=digest):
+    """The photographs of a folder in name order, one row for each distinct file. hashes gives a file's
+    SHA-256."""
+    rows = merge([dict(name=p.name, sha256=hashes(p)) for p in sorted(folder.iterdir(), key=ordered_name)
                   if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS])
     return [dict(r, number=n) for n, r in enumerate(rows, 1)]
 

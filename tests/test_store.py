@@ -3,8 +3,10 @@ import contextlib
 import io
 import json
 import os
+from pathlib import Path
 import stat
 import sys
+import time
 from unittest.mock import patch
 
 import numpy as np
@@ -15,8 +17,8 @@ from tripnotes.book import main
 from tripnotes.curate import select
 from tripnotes.insight import inspect
 from tripnotes.poster import strangers
-from tripnotes.stills import scan
-from tripnotes.store import Store
+from tripnotes.stills import listing, scan
+from tripnotes.store import Hashes, Store
 from tripnotes.voice import digest
 
 
@@ -212,6 +214,12 @@ def test_a_print_from_the_store_gives_its_photograph_what_a_fresh_print_gives(tm
     assert type(strangers(fresh[0])) is int
 
 
+def originals(review):
+    """The originals a build either read for their hash or found in the store's table."""
+    hashes = review["store"]["hashes"]
+    return hashes["found"] + hashes.get("hashed", 0)
+
+
 def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     folder, root = tmp_path / "photos", tmp_path / "trip"
     folder.mkdir()
@@ -228,11 +236,13 @@ def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
         main()
     review, book, scenes = made()
-    assert review["store"] == dict(developed=dict(found=0, kept=3)) and review["build"]["kind"] == "cold"
+    assert set(review["store"]) == {"developed", "hashes"} and review["build"]["kind"] == "cold"
+    assert review["store"]["developed"] == dict(found=0, kept=3) and originals(review) == 3
     with patch("tripnotes.develop.source", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "make")
     again, same, kept = made()
-    assert again["store"] == dict(developed=dict(found=3, kept=0)) and again["build"]["kind"] == "warm"
+    assert again["store"]["developed"] == dict(found=3, kept=0) and originals(again) == 3
+    assert again["build"]["kind"] == "warm"
     assert (same, kept) == (book, scenes)
 
     # Another option for one photograph develops that one again, from its original.
@@ -241,7 +251,7 @@ def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     with patch("tripnotes.develop.source", wraps=develop.source) as read, contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "make", story)
     assert [c.args[0]["number"] for c in read.call_args_list] == [2]
-    assert json.loads((root / "book" / "review.private.json").read_text())["store"] == dict(developed=dict(found=2, kept=1))
+    assert json.loads((root / "book" / "review.private.json").read_text())["store"]["developed"] == dict(found=2, kept=1)
     with contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "clean")
     assert not (root / "store").exists() and (root / "book" / "album.pdf").is_file()
@@ -265,3 +275,61 @@ def test_a_project_on_a_drive_that_refuses_links_and_permissions(tmp_path):
     kept, printed = sorted(shelf.glob("*.jpg")), sorted((root / "work" / "scenes").rglob("0*.jpg"))
     assert len(kept) == len(printed) > 0
     assert {os.stat(p).st_ino for p in kept}.isdisjoint(os.stat(p).st_ino for p in printed)
+
+
+def test_an_original_is_read_again_only_once_it_changes(tmp_path):
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    for n in range(3):
+        photo(folder / f"{n}.jpg", f"2026:06:03 1{n}:00:00", (10 + 80 * n, 15, 17))
+    plain = [digest(folder / f"{n}.jpg") for n in range(3)]
+    later = time.time_ns() + 3 * 10**9
+
+    def listed():
+        store, read = Store(tmp_path / "store"), []
+        hashes = Hashes(store)
+        with patch("tripnotes.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)):
+            rows = listing(folder, hashes)
+        hashes.save()
+        return [r["sha256"] for r in rows], read, store.counts()["hashes"]
+
+    # Just written, so hashed and not kept: a second write within 2 seconds could leave the same times.
+    assert listed() == (plain, ["0.jpg", "1.jpg", "2.jpg"], dict(found=0, kept=0, hashed=3))
+    assert Hashes()(folder / "0.jpg") == plain[0]
+    with patch("tripnotes.store.time_ns", return_value=later):
+        assert listed() == (plain, ["0.jpg", "1.jpg", "2.jpg"], dict(found=0, kept=3, hashed=3))
+        assert listed() == (plain, [], dict(found=3, kept=0))
+        # An edit that keeps the size and sets back the modified time still moves the inode time.
+        edited, held = folder / "1.jpg", os.stat(folder / "1.jpg")
+        time.sleep(.05)
+        data = bytearray(edited.read_bytes())
+        data[len(data) // 2] ^= 1
+        edited.write_bytes(bytes(data))
+        os.utime(edited, ns=(held.st_atime_ns, held.st_mtime_ns))
+        assert (os.stat(edited).st_size, os.stat(edited).st_mtime_ns) == (held.st_size, held.st_mtime_ns)
+        plain[1] = digest(edited)
+        assert listed() == (plain, ["1.jpg"], dict(found=2, kept=1, hashed=1))
+        # An original gone from the folder leaves the table.
+        (folder / "2.jpg").unlink()
+        assert listed() == (plain[:2], [], dict(found=2, kept=0))
+    [shelf] = (tmp_path / "store" / "hashes").iterdir()
+    table = json.loads((shelf / "index.json").read_text(encoding="utf8"))
+    assert sorted(Path(k).name for k in table) == ["0.jpg", "1.jpg"]
+
+
+def test_a_second_prepare_reads_no_original_for_its_hash(tmp_path):
+    photos, root = tmp_path / "photos", tmp_path / "trip"
+    for n, roll in enumerate(("phone-a", "phone-a", "phone-b")):
+        (photos / roll).mkdir(parents=True, exist_ok=True)
+        photo(photos / roll / f"{n}.jpg", f"2026:06:03 1{n}:00:00", (10 + 80 * n, 15, 17))
+    args = ["book.py", "--lite", "--project", str(root), "--prepare", "--photos", str(photos), "--roll", "phone-a", "--roll", "phone-b",
+            "--title", "花园", "--city", "Garden"]
+    read = []
+    with patch("tripnotes.store.time_ns", return_value=time.time_ns() + 3 * 10**9), \
+            patch("tripnotes.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)), \
+            patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+        main()
+        assert sorted(read) == ["0.jpg", "1.jpg", "2.jpg"]
+        project.run(root, "prepare")
+    assert sorted(read) == ["0.jpg", "1.jpg", "2.jpg"]
+    assert len(json.loads((root / "work" / "stills" / "photos.private.json").read_text(encoding="utf8"))) == 3

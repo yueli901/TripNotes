@@ -16,7 +16,7 @@ from .record import carry, turns
 from .sequence import sequence
 from .steps import Watch
 from .stills import listing, scan
-from .store import Store
+from .store import Hashes, Store
 from .voice import digest
 from .paths import model_dir
 
@@ -28,6 +28,7 @@ def write(path,data):
 def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     """The photographs of a build, and the story in their numbering."""
     index=recovery=None
+    hashes=Hashes(store)
     if getattr(args,"theme",None):
         from .themes import resolve
         story["theme"]=resolve(json.loads(args.theme.read_text(encoding="utf8")))
@@ -40,7 +41,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             watch.lap("inventory",rows=rows)
             recovery(rows)
             watch.lap("clock",rows=rows)
-        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery and placed,record.times(story))
+        index=inventory(args.photos,args.roll,args.zone,story.get("window"),recovery and placed,record.times(story),hashes)
+        hashes.save()
         watch.lap("inventory",rows=index)
         print("Merged",len(index),"photographs from",len(args.roll),"rolls",flush=True)
     if cached:
@@ -57,8 +59,9 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
         if len({r.get("sha256") for r in photos})!=len(photos):
             raise ValueError("The stills count one file twice. Run make.")
         if cached and not args.stills:
-            if any(not r.get("sha256") or (not index and digest(args.photos/r["name"])!=r["sha256"]) for r in photos):
+            if any(not r.get("sha256") or (not index and hashes(args.photos/r["name"])!=r["sha256"]) for r in photos):
                 raise ValueError("Source changed. Run make.")
+            hashes.save()
             if not index:
                 from .stills import FORMATS
                 names={p.name for p in args.photos.iterdir() if p.suffix.lower() in FORMATS and p.is_file() and not p.is_symlink()}
@@ -70,7 +73,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             raise ValueError("Rebuild new rotation choices from the original --photos")
     else:
         if index is None:
-            index=listing(args.photos)
+            index=listing(args.photos,hashes)
+            hashes.save()
             said=record.times(story,index)
             index=[dict(r,time=said[r["sha256"]],clock="said") if r["sha256"] in said else r for r in index]
             watch.lap("inventory",rows=index)
@@ -262,7 +266,8 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
         compare(work,out,out/"adjustments.html")
     report["files"]={p.name:digest(p) for p in out.iterdir() if p.suffix in (".pdf",".html")}
     lap("proofs")
-    warm=store and any(s.found for s in store.shelves.values())
+    # Hashes alone make no build warm: reading the originals is the least of what a cold build does.
+    warm=store and any(s.found for kind,s in store.shelves.items() if kind!="hashes")
     report["build"],report["steps"]=watch.report("sample" if sample else "reflow" if reflow else "render" if cached or args.stills
                                                  else "warm" if warm else "cold")
     report["build"]["revision"]=revision

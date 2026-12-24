@@ -17,8 +17,11 @@ import os
 from pathlib import Path
 import shutil
 import threading
+from time import time_ns
 
 import numpy as np
+
+from .voice import digest
 
 
 def versions(*names):
@@ -102,3 +105,46 @@ class Shelf:
             os.link(self.path(key, "." + suffix), target)
         except OSError:
             shutil.copyfile(self.path(key, "." + suffix), target)
+
+
+class Hashes:
+    """The SHA-256 of original files, kept in one table of a project's store by path, size, times and inode,
+    so that an original is read again only once it changes. A program can set back the time a file was
+    modified but not the time its inode changed, which every write moves. An original changed less than
+    2 seconds before it is read, the coarsest step of a file time (FAT), is hashed and not kept, since a
+    second write within one step can leave the same times. The table holds the originals of the last
+    inventory. Without a store every file is hashed."""
+
+    def __init__(self, store=None):
+        self.shelf = store and store.shelf("hashes", ())
+        index = self.shelf and self.shelf.path("index", ".json")
+        self.table = json.loads(index.read_text(encoding="utf8")) if index and index.is_file() else {}
+        self.used = {}
+
+    def __call__(self, path):
+        if not self.shelf:
+            return digest(path)
+        name = str(Path(path).absolute())
+        before = os.stat(name)
+        stamp = [before.st_size, before.st_mtime_ns, before.st_ctime_ns, before.st_ino]
+        entry = self.used.get(name) or self.table.get(name)
+        if entry and entry[:4] == stamp:
+            self.shelf.found += 1
+            self.used[name] = entry
+            return entry[4]
+        since = time_ns()
+        sha = digest(Path(name))
+        self.shelf.notes["hashed"] = self.shelf.notes.get("hashed", 0) + 1
+        after = os.stat(name)
+        steady = [after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_ino] == stamp
+        if steady and max(stamp[1:3]) < since - 2 * 10**9:
+            self.used[name] = [*stamp, sha]
+            self.shelf.kept += 1
+        return sha
+
+    def save(self):
+        if self.shelf and self.used != self.table:
+            part = self.shelf.path("index", f".json.{os.getpid()}")
+            part.write_text(json.dumps(self.used, ensure_ascii=False), encoding="utf8")
+            part.replace(self.shelf.path("index", ".json"))
+            self.table = dict(self.used)
