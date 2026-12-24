@@ -447,11 +447,12 @@ class Book(unittest.TestCase):
     def test_a_scene_splits_where_the_picture_changes_after_a_pause(self):
         from tripnotes.curate import scenes
         first,other,alike=np.array([1.,0.]),np.array([0.,1.]),np.array([.6,.8])
-        def split(pause,story=None,vectors=None):
+        def split(pause,story=None,vectors=None,minutes=(0,2,4)):
             rows=[dict(number=n,gps=[50,0],time=f"2025-02-09T14:{minute:02}:00") for n,minute in
-                  enumerate((0,2,4,4+pause,6+pause,8+pause),1)]
+                  enumerate((*minutes,minutes[-1]+pause,minutes[-1]+pause+2,minutes[-1]+pause+4),1)]
             cluster(rows)
-            scenes(rows,{n:first if n<=3 else other for n in range(1,7)} if vectors is None else vectors,story or {})
+            lead=len(minutes)
+            scenes(rows,{n:first if n<=lead else other for n in range(1,len(rows)+1)} if vectors is None else vectors,story or {})
             return [r["scene"] for r in rows],[r.get("boundary") for r in rows]
         self.assertEqual(split(16),([1,1,1,2,2,2],["first",None,None,"picture",None,None]))
         self.assertEqual(split(6)[0],[1]*6)
@@ -459,6 +460,9 @@ class Book(unittest.TestCase):
         # One photograph like those after the pause, among the three before it, keeps the scene whole.
         self.assertEqual(split(16,vectors={n:first if n in (2,3) else other for n in range(1,7)})[0],[1]*6)
         self.assertEqual(split(16,vectors={})[0],[1]*6)
+        # A lone photograph before the pause, or one after it, is too little to cut on.
+        self.assertEqual(split(16,minutes=(0,))[0],[1]*4)
+        self.assertEqual(split(16,vectors={n:first if n<=3 else other for n in range(1,5)})[0],[1]*6)
         self.assertEqual(split(16,dict(join=[4])),([1]*6,["first"]+[None]*5))
         self.assertEqual(split(40,dict(join=[4]),{})[0],[1]*6)
         self.assertEqual(split(6,dict(split=[3]),{}),([1,1,2,2,2,2],["first",None,"story",None,None,None]))

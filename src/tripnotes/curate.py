@@ -86,13 +86,14 @@ def cluster(photos,minutes=25,radius=320):
             timed=row
 
 
-def scenes(photos,vectors,story,minutes=10,like=.3,side=3):
+def scenes(photos,vectors,story,minutes=10,like=.3,side=3,least=2):
     """Cut the scenes of cluster again where the picture changes, then where a person split or joined them.
 
     After a pause of ten minutes or more within a scene, a new one starts when no photograph among the
     three before the pause is like any among the three after it. Likeness is the cosine of the vectors
-    of a scan with models. A photograph under `split` starts a scene, and one under `join` stays in the
-    scene of the photograph before it.
+    of a scan with models. One photograph alone on a side, such as a close-up at the end of a walk, is
+    too little to cut on, so each side needs two. A photograph under `split` starts a scene, and one
+    under `join` stays in the scene of the photograph before it.
     """
     rows=[r for r in photos if "scene" in r]
     split,join=set(story.get("split",[])),set(story.get("join",[]))
@@ -104,7 +105,7 @@ def scenes(photos,vectors,story,minutes=10,like=.3,side=3):
         if not new and t is not None and t>=minutes*60:
             before=[vectors[r["number"]] for r in rows[max(0,i-side):i] if r["scene"]==row["scene"] and r["number"] in vectors]
             after=[vectors[r["number"]] for r in rows[i:i+side] if r["scene"]==row["scene"] and r["number"] in vectors]
-            if before and after and max(float(a@b) for a in before for b in after)<like:
+            if len(before)>=least and len(after)>=least and max(float(a@b) for a in before for b in after)<like:
                 row["boundary"],new="picture",True
         if prev and not new and row["number"] in split:
             row["boundary"],new="story",True
