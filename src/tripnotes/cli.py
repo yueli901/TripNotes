@@ -39,7 +39,7 @@ def models(argv):
     parser = argparse.ArgumentParser(prog="tripnotes models", description="Download and verify model weights.")
     parser.add_argument("--dir", type=Path, default=model_dir(),
                         help="target folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
-    parser.add_argument("--insights", action="store_true", help="also fetch CLIP, LAION aesthetic, YuNet and SFace")
+    parser.add_argument("--insights", action="store_true", help="also fetch CLIP, LAION aesthetic, YuNet, SFace and the expression model")
     parser.add_argument("--punctuation", action="store_true", help="also fetch the CT-Transformer punctuation model")
     parser.add_argument("--all", action="store_true", help="fetch every optional model")
     args = parser.parse_args(argv)

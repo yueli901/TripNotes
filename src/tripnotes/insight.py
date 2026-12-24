@@ -1,4 +1,4 @@
-"""Local image-text evidence, aesthetic ranking and anonymous recurring faces."""
+"""Local image-text evidence, kinds, aesthetic ranking, faces with their expressions and anonymous recurring faces."""
 from functools import lru_cache
 import argparse
 import hashlib
@@ -20,6 +20,8 @@ from .voice import digest
 WEIGHTS={
     "aesthetic":("https://raw.githubusercontent.com/LAION-AI/aesthetic-predictor/main/sa_0_4_vit_b_32_linear.pth",
            "c7b14cead230694acc7b9447974d3cad78003c72da032e402a303b6c2429e85f"),
+    "feelings":("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/facial_expression_recognition/facial_expression_recognition_mobilefacenet_2022july.onnx",
+           "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9"),
     "image":("https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_quantized.onnx",
            "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"),
     "lex":("https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/tokenizer.json",
@@ -72,6 +74,23 @@ TOPICS={
  "train":("a railway station platform and a passenger train","火车|车站|高铁"),
  "sky":("a landmark tower against a dramatic blue sky","塔|地标")
 }
+FEELINGS=("angry","disgust","fearful","happy","neutral","sad","surprised")
+# What a travel photograph shows most, for any trip: written before any trial and for no trip's places.
+KINDS={
+ "scenery":("a mountain landscape with rocky peaks and pine trees","a sea of clouds below mountain peaks",
+            "a forest path among tall green trees","a calm lake or river in a valley","a waterfall in the mountains",
+            "a panoramic view of a city skyline","waves on a rocky ocean coast","a sunset sky over the horizon",
+            "a narrow old street lined with historic houses","a grand historic building facade",
+            "a traditional village with old houses","a garden with flowers and trees","a city at night with lights",
+            "a bridge over a wide river","an ornate interior of a palace or church"),
+ "people":("a close portrait of a person smiling at the camera","a selfie of two people",
+           "a group photo of a family posing together","a person posing in front of a famous sight"),
+ "food":("a plate of food on a table","a meal served at a restaurant table","drinks and glasses on a table",
+         "a cup of coffee with a pastry","a platter of seafood"),
+ "things":("a hotel room with a bed","a hotel lobby or reception","a printed document or menu with text",
+           "a screenshot of a phone screen","a product box or package","the view from inside a car on a road",
+           "shelves of goods in a shop","a person taking a selfie in a mirror","a bathroom with a sink",
+           "the inside of a train station or airport")}
 
 
 def models(folder,download=False):
@@ -131,6 +150,28 @@ def unit(a):
     return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-8)
 
 
+def shares(scores):
+    """The share of each kind in what a still shows: CLIP's softmax at its own logit scale of 100 over the
+    cosine scores of every prompt of KINDS, summed over the prompts of each kind."""
+    p=np.exp(100*(scores-scores.max()))
+    p/=p.sum()
+    out,i={},0
+    for kind,prompts in KINDS.items():
+        out[kind]=round(float(p[i:i+len(prompts)].sum()),3)
+        i+=len(prompts)
+    return out
+
+
+def turn(points):
+    """How far a face turns from the camera, from YuNet's five points: the nose's offset from the middle of
+    the eyes over the distance between the eyes, once the tilt of the eyes is taken out. 0 faces the camera."""
+    right,left,nose=np.asarray(points,float).reshape(5,2)[:3]
+    a=-np.arctan2(*(left-right)[::-1])
+    rot=np.array([[np.cos(a),-np.sin(a)],[np.sin(a),np.cos(a)]])
+    right,left,nose=rot@right,rot@left,rot@nose
+    return float((nose[0]-(left[0]+right[0])/2)/max(left[0]-right[0],1e-6))
+
+
 class Judge:
     def __init__(self,folder):
         paths=models(folder)
@@ -140,14 +181,17 @@ class Judge:
         ids=tokens(paths["lex"],[v[0] for v in TOPICS.values()])
         self.keys=list(TOPICS)
         self.prompts=unit(text.run(None,{"input_ids":ids})[0])
+        self.kinds=unit(text.run(None,{"input_ids":tokens(paths["lex"],[p for v in KINDS.values() for p in v])})[0])
         self.net=session(str(paths["image"]))
         self.det=cv2.FaceDetectorYN.create(str(paths["yunet"]),"",(640,640),.83,.3)
         self.rec=cv2.FaceRecognizerSF.create(str(paths["sface"]),"")
+        self.feel=cv2.dnn.readNet(str(paths["feelings"]))
         cv2.setNumThreads(1)
 
     def __call__(self,path,image=True):
-        """The topics, the aesthetic score and the faces of a still, with the features of the faces of some
-        size by their index. Without image, the faces and their features alone."""
+        """The topics, the aesthetic score, the share of each kind and the faces of a still, each face with its
+        seven expressions and its turn, and the features of the faces of some size by their index. Without
+        image, the faces and their features alone."""
         with Image.open(path) as im:
             im.draft("RGB",(625,625))
             im=im.convert("RGB")
@@ -162,20 +206,32 @@ class Judge:
             scores=self.prompts@vec
             found["topics"]={self.keys[k]:round(float(scores[k]),4) for k in np.argsort(-scores)[:5]}
             found["aesthetic"]=round(float(vec@self.weights+self.bias[0]),3)
+            found["kinds"]=shares(self.kinds@vec)
         h,w=frame.shape[:2]
         self.det.setInputSize((w,h))
         boxes=self.det.detect(frame)[1]
-        face_boxes,features=[],[]
+        face_boxes,looks,features=[],[],[]
         for box in [] if boxes is None else boxes:
             x,y,a,b=box[:4]
             if min(a,b)<23 or a*b/(w*h)<.001:
                 continue
             rect=np.clip([x/w,y/h,(x+a)/w,(y+b)/h],0,1)
             face_boxes.append([round(float(x),5) for x in rect])
-            if min(a,b)>=36 and box[-1]>.88:
-                aligned=self.rec.alignCrop(frame,box)
+            big=min(a,b)>=36 and box[-1]>.88
+            if not (image or big):
+                continue
+            aligned=self.rec.alignCrop(frame,box)
+            if image:
+                rgb=cv2.cvtColor(aligned,cv2.COLOR_BGR2RGB).astype(np.float32)/255
+                self.feel.setInput(cv2.dnn.blobFromImage((rgb-.5)/.5))
+                logits=self.feel.forward("label")[0].astype(np.float64)
+                p=np.exp(logits-logits.max())
+                looks.append(dict(feelings=[round(float(v),4) for v in p/p.sum()],turn=round(turn(box[4:14]),3)))
+            if big:
                 features.append((len(face_boxes)-1,unit(self.rec.feature(aligned)[0].copy())))
         found["faces"]=face_boxes
+        if image:
+            found["looks"]=looks
         return found,features
 
 
@@ -196,10 +252,11 @@ def recurring(rows,results,features,apart=3600):
 
 
 def inspect(rows,folder,model_dir,cache=None,store=None):
-    """Topics, an aesthetic score and faces for each photograph with a still, and the faces that come back
-    across the trip. A store keeps what each still gave by the bytes of the still, with the indices of the
-    faces that were described but never their features, and the result for the whole trip. A still kept
-    there is looked at again only for the features of its faces, when the faces of the trip are compared."""
+    """Topics, kinds, an aesthetic score and faces with their expressions for each photograph with a still,
+    and the faces that come back across the trip. A store keeps what each still gave by the bytes of the
+    still, with the indices of the faces that were described but never their features, and the result for
+    the whole trip. A still kept there is looked at again only for the features of its faces, when the
+    faces of the trip are compared."""
     fingerprint=hashlib.sha256(json.dumps([(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
                                            for r in rows]).encode()).hexdigest()
     key=hashlib.sha256(Path(__file__).read_bytes()+fingerprint.encode()).hexdigest()
@@ -229,7 +286,7 @@ def inspect(rows,folder,model_dir,cache=None,store=None):
             known=shelf and shelf.get(shelf.key(stills[k]))
             faces=[]
             if known:
-                item={n:known[n] for n in ("topics","aesthetic","faces")}
+                item={n:known[n] for n in ("topics","aesthetic","kinds","faces","looks")}
             if not known or known["described"]:
                 judge=judge or Judge(model_dir)
                 found,faces=judge(folder/r["file"],image=not known)

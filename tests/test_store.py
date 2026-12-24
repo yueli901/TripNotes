@@ -166,10 +166,12 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
 
         def __call__(self, path, image=True):
             ran["image" if image else "faces"] += 1
-            found = dict(topics={"view": .3}, aesthetic=5.0) if image else {}
-            if path.name == "5.jpg":
-                return dict(found, faces=[]), []
-            return dict(found, faces=[[.1, .1, .3, .3]]), [(0, np.full(4, .5))]
+            found = dict(topics={"view": .3}, aesthetic=5.0, kinds=dict(scenery=1.0, people=0.0, food=0.0, things=0.0)) if image else {}
+            faces = [] if path.name == "5.jpg" else [[.1, .1, .3, .3]]
+            found["faces"] = faces
+            if image:
+                found["looks"] = [dict(feelings=[0, 0, 0, 1, 0, 0, 0], turn=0.0) for _ in faces]
+            return found, [(0, np.full(4, .5))] if faces else []
 
     def reviewed(store=None, times=("10:00", "11:30", "13:00", "14:30", "16:00")):
         rows = [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{t}:00")
@@ -193,7 +195,8 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
     assert reviewed(Store(shelves), late) == (fresh, dict(loaded=1, image=0, faces=4), dict(found=5, kept=1))
     [shelf] = (shelves / "insights").iterdir()
     assert {p.suffix for p in shelf.iterdir()} == {".json"}
-    assert {tuple(json.loads(p.read_text())) for p in shelf.iterdir()} == {("topics", "aesthetic", "faces", "described"), ("results",)}
+    assert {tuple(json.loads(p.read_text())) for p in shelf.iterdir()} == {("topics", "aesthetic", "kinds", "faces", "looks", "described"),
+                                                                       ("results",)}
 
 
 def test_a_print_from_the_store_gives_its_photograph_what_a_fresh_print_gives(tmp_path):
