@@ -445,12 +445,18 @@ class Day(unittest.TestCase):
             plate, = day["food"]["photos"]
             self.assertEqual((plate["rule"], plate["print"], plate["time"]), ("held food", "food/01.jpg", "2026-03-12T13:00:00"))
             self.assertEqual(size(out / plate["print"])[1], "JPEG")
-            self.assertEqual(day["carousel"][-1]["file"], f"carousel/{len(picks) + 1:02}.jpg")
-            self.assertEqual([c["number"] for c in day["carousel"][-1]["food"]], [plate["number"]])
+            essay, carousel = day["essay"], day["carousel"]
+            self.assertEqual((essay["rule"], essay["lead"], day["route"]["marks"]), ("essay", next(p["number"] for p in picks if p["lead"]), []))
+            self.assertEqual([c["file"] for c in carousel], [f"carousel/{k:02}.jpg" for k in range(1, len(picks) + 2)])
+            self.assertEqual([c.get("number") for c in carousel], essay["order"][:-1] + [None, essay["ending"]])
+            self.assertEqual([c["number"] for c in carousel[-2]["food"]], [plate["number"]])
             self.assertEqual(day["off"], [])
-            quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "alone"), "--disable", "travellers", "--disable", "food"])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "alone"), "--disable", "travellers", "--disable", "food",
+                            "--disable", "essay", "--disable", "route"])
             alone = record(Path(tmp) / "alone")
-            self.assertEqual((alone["off"], alone["food"]["photos"], len(alone["carousel"])), (["food", "travellers"], [], len(alone["picks"])))
+            self.assertEqual((alone["off"], alone["food"]["photos"], len(alone["carousel"])),
+                             (["essay", "food", "route", "travellers"], [], len(alone["picks"])))
+            self.assertEqual((alone["essay"], alone["route"]), (None, None))
             self.assertFalse(any("travellers" in p or p["lead"] for p in alone["picks"]))
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 command(["day", str(root), "2026-03-12", "--disable", "nonesuch"])

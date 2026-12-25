@@ -37,7 +37,9 @@ MODULES = dict(
     smile="weigh what the travellers add to a photograph by how happy their faces read",
     lead="let the best pick of a happy traveller or of an empty view lead the day",
     food="gather the photographs of food that show no traveller on the day's food page",
-    visits="cut each stop into visits named by the places their photographs show, from an OpenStreetMap extract")
+    visits="cut each stop into visits named by the places their photographs show, from an OpenStreetMap extract",
+    essay="order the carousel as a photo essay: the lead first, the picks that change most from one to the next, a closing view or dusk last",
+    route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay")
 
 
 def likeness(r, others, vectors):
@@ -268,10 +270,12 @@ def make(root, when, out=None, member=None, only=None, off=()):
     from .book import prepare
     from .curate import choose, features, measure
     from .develop import develop
+    from .essay import order
     from .itinerary import survey
     from .poster import render, templates
     from .project import latest, locked, settings
     from .record import carriers, device
+    from .routecard import route
     from .sequence import day as day_of
     from .steps import Watch
     from .stills import exposure
@@ -359,11 +363,13 @@ def make(root, when, out=None, member=None, only=None, off=()):
             else:
                 from .themes import resolve
                 design = resolve(spec)
+            essay = None if "essay" in off else order(chosen, vectors)[1]
+            drawn = None if "route" in off else route(halts, rows, photos, when.isoformat())
             day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,
                        stops=[{k: s[k] for k in ("start", "end", "name", "named", "located", "timed", "choices", "evidence")
                                if k in s} for s in halts],
-                       moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), posts=notes,
+                       moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
             day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)

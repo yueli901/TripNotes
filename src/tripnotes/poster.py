@@ -864,16 +864,16 @@ def grid(n, aspect, width, height):
     return columns, -(-n // columns)
 
 
-def food(day, prints, design, k):
-    """The day's food page, picture k of the carousel and its last: its photographs on the paper of the
-    day in reading order, best first, the last row centred, each cut to its cell without cutting a face
-    or a person, or set whole in it when no cut keeps them."""
+def food(day, prints, design, k, total):
+    """The day's food page, picture k of the carousel's total: its photographs on the paper of the day in
+    reading order, best first, the last row centred, each cut to its cell without cutting a face or a
+    person, or set whole in it when no cut keeps them."""
     plates = day["food"]["photos"]
     picture = Image.new("RGB", SIZE, colour("paper", design))
     values = fields(day)
     write(picture, dict(text="{date:%Y.%m.%d}  {weekday}", box=[MARGIN, MARGIN, 900, 70], font="serif", weight=430, size=38,
                         tracking=2, colour="ink"), values, design)
-    write(picture, dict(text=f"{k:02} / {k:02}", box=[SIZE[0] - MARGIN - 300, MARGIN, 300, 70], font="bodoni", weight=500,
+    write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - MARGIN - 300, MARGIN, 300, 70], font="bodoni", weight=500,
                         size=34, tracking=3, align="right", colour="accent"), values, design)
     top = MARGIN + 70 + GAP
     width, height = SIZE[0] - 2 * MARGIN, SIZE[1] - MARGIN - top
@@ -898,38 +898,52 @@ def food(day, prints, design, k):
     return dict(file=name, food=cells, columns=columns, rows=rows)
 
 
-def carousel(day, prints, design):
-    """Each chosen photograph as a picture of the posters' shape, in the order taken: cut to the shape
+def still(day, p, prints, design, k, total):
+    """A chosen photograph as picture k of the carousel's total, of the posters' shape: cut to the shape
     when that loses little and nobody, else set on the paper of the day with its time and place. A
-    photograph a person cropped is set on the paper as they cropped it. The day's food page, when it has
-    one, comes last."""
-    (prints / "carousel").mkdir(exist_ok=True)
-    page = bool((day.get("food") or {}).get("photos"))
-    total = len(day["picks"]) + page
-    made = []
-    for k, p in enumerate(day["picks"], 1):
-        name = f"carousel/{k:02}.jpg"
-        found = window(p["width"], p["height"], guarded(p), SIZE[0] / SIZE[1])
-        if found and found["lost"] <= LOSS and not p.get("development", {}).get("crop"):
-            picture = cut(prints / p["print"], found["box"], SIZE)
-            made.append(dict(number=p["number"], file=name, **found))
-        else:
-            scale = min(1296 / p["width"], 1540 / p["height"])
-            shown = cut(prints / p["print"], [0, 0, 1, 1], (round(p["width"] * scale), round(p["height"] * scale)))
-            picture = Image.new("RGB", SIZE, colour("paper", design))
-            top = (SIZE[1] - shown.height - 140) // 2
-            picture.paste(shown, ((SIZE[0] - shown.width) // 2, top))
-            values, below = fields(day, dict(pick=p, index=k - 1)), top + shown.height + 40
-            left = (SIZE[0] - shown.width) // 2
-            write(picture, dict(text=["{time}    {spot}", "{time}", "{date:%Y.%m.%d}"], box=[left, below, 900, 70],
-                                font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
-            write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - left - 300, below, 300, 70],
-                                font="bodoni", weight=500, size=34, tracking=3, align="right", colour="accent"), values, design)
-            made.append(dict(number=p["number"], file=name, mat=True))
-        picture.save(prints / name, quality=92, subsampling=0)
-    if page:
-        made.append(food(day, prints, design, total))
+    photograph a person cropped is set on the paper as they cropped it."""
+    name = f"carousel/{k:02}.jpg"
+    found = window(p["width"], p["height"], guarded(p), SIZE[0] / SIZE[1])
+    if found and found["lost"] <= LOSS and not p.get("development", {}).get("crop"):
+        picture = cut(prints / p["print"], found["box"], SIZE)
+        made = dict(number=p["number"], file=name, **found)
+    else:
+        scale = min(1296 / p["width"], 1540 / p["height"])
+        shown = cut(prints / p["print"], [0, 0, 1, 1], (round(p["width"] * scale), round(p["height"] * scale)))
+        picture = Image.new("RGB", SIZE, colour("paper", design))
+        top = (SIZE[1] - shown.height - 140) // 2
+        picture.paste(shown, ((SIZE[0] - shown.width) // 2, top))
+        values, below = fields(day, dict(pick=p, index=k - 1)), top + shown.height + 40
+        left = (SIZE[0] - shown.width) // 2
+        write(picture, dict(text=["{time}    {spot}", "{time}", "{date:%Y.%m.%d}"], box=[left, below, 900, 70],
+                            font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
+        write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - left - 300, below, 300, 70],
+                            font="bodoni", weight=500, size=34, tracking=3, align="right", colour="accent"), values, design)
+        made = dict(number=p["number"], file=name, mat=True)
+    picture.save(prints / name, quality=92, subsampling=0)
     return made
+
+
+def carousel(day, prints, design):
+    """The day's pictures to share, in order: each chosen photograph as a picture of the posters' shape,
+    the route card after the first picture when the day has one, and the food page when it has one. The
+    essay of the day, when it has one, orders the photographs and its ending comes last, after the food
+    page. Without it they stand in the order taken and the food page comes last."""
+    from .routecard import card
+    (prints / "carousel").mkdir(exist_ok=True)
+    by_number = {p["number"]: p for p in day["picks"]}
+    essay = day.get("essay") or {}
+    ending = by_number.get(essay.get("ending"))
+    order = [p for p in ([by_number[n] for n in essay.get("order", [])] or day["picks"]) if p is not ending]
+    if (day.get("route") or {}).get("marks"):
+        order.insert(min(1, len(order)), "route")
+    if (day.get("food") or {}).get("photos"):
+        order.append("food")
+    if ending:
+        order.append(ending)
+    total = len(order)
+    return [food(day, prints, design, k, total) if p == "food" else card(day, prints, design, k, total) if p == "route"
+            else still(day, p, prints, design, k, total) for k, p in enumerate(order, 1)]
 
 
 def templates(only=None):
