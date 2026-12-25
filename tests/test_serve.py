@@ -20,6 +20,29 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
 LOCAL = ipaddress.ip_network("127.0.0.0/8")
 
 
+def test_a_day_counts_what_came_after_it_began_to_be_made():
+    """The story a prepare wrote just before a day began, in the same second, is not later than the day,
+    and an original received in the second the day began may be."""
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        day = folder / "project" / "days" / "2026-06-02"
+        day.mkdir(parents=True)
+        (folder / "trip.json").write_text(json.dumps(dict(trip="t", title="t", city="c")), encoding="utf8")
+        (folder / "files.json").write_text(json.dumps([dict(device="a", received="2026-06-02T10:00:04+00:00"),
+                                                       dict(device="a", received="2026-06-02T10:00:05+00:00")]), encoding="utf8")
+        made = dict(started="2026-06-02T10:00:05.400000+00:00", finished="2026-06-02T10:00:20+00:00", seconds=15.3)
+        (day / "day.private.json").write_text(json.dumps(dict(picks=[], posters=[], carousel=[], made=made)), encoding="utf8")
+        story = folder / "project" / "story.private.json"
+        story.write_text("{}", encoding="utf8")
+        seen = []
+        for moment in (1780394405.2, 1780394405.6):
+            os.utime(story, (moment, moment))
+            got = S.detail(folder, [])["days"]["2026-06-02"]
+            seen.append((got["photos_since"], got["story_since"]))
+        assert seen == [(1, False), (1, True)]
+
+
 class Service(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -152,7 +175,7 @@ class Service(unittest.TestCase):
         one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((day["picks"], day["off"]), (len(one["picks"]), ["food"]))
+        self.assertEqual((day["picks"], day["off"], day["photos_since"], day["story_since"]), (len(one["picks"]), ["food"], 0, False))
         status, poster, _ = self.call("GET", f"/v1/trips/example/days/2025-12-03/{day['posters'][0]}")
         self.assertEqual((status, poster), (200, (served / day["posters"][0]).read_bytes()))
         self.assertEqual(self.call("GET", "/v1/trips/example/book/review.html")[0], 404)
@@ -162,4 +185,7 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 409)
         (project / ".running").unlink()
         self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 200)
+        self.assertEqual(self.call("PUT", "/v1/trips/example/files?device=late&name=late.jpg", b"an original sent later")[0], 201)
+        later = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
+        self.assertEqual((later["photos_since"], later["story_since"]), (1, True))
         self.assertEqual(json.loads((project / "story.private.json").read_text(encoding="utf8"))["keep"], [1])

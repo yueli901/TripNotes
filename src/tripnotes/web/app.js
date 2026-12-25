@@ -134,7 +134,7 @@ async function trip(name) {
     const made = t.days[d];
     const cover = made && (made.posters[0] || made.carousel[0]);
     return `<a class="card" href="#/day/${esc(name)}/${d}">${cover ? `<img loading="lazy" src="/v1/trips/${esc(name)}/days/${d}/${cover}?v=${encodeURIComponent(made.made)}" alt="">` : `<div class="empty">还没做</div>`}
-      <b>${d.slice(5).replace("-", ".")} ${weekday(d)}</b><span>${made ? `${made.picks} 张精选${made.food ? ` · 美食 ${made.food}` : ""}` : "点开做这一天"}</span></a>`;
+      <b>${d.slice(5).replace("-", ".")} ${weekday(d)}</b><span>${made ? `${made.picks} 张精选${made.food ? ` · 美食 ${made.food}` : ""}${stale(made) ? " · 要重做" : ""}` : "点开做这一天"}</span></a>`;
   }).join("");
   view.innerHTML = `<h1>${esc(t.title)}</h1><p class="quiet">${esc(t.city)} · ${t.photos} 张照片${Object.keys(t.devices).length ? "（" + Object.entries(t.devices).map(([d, n]) => esc(d) + " " + n).join("，") + "）" : ""}</p>
     <div class="row"><label class="button" for="files">添加照片</label><input id="files" type="file" multiple accept="image/*,.heic,.heif" hidden>
@@ -164,6 +164,11 @@ async function trip(name) {
   document.getElementById("make").onclick = async () => watch(await post(`trips/${name}/make`), () => route());
 }
 
+function stale(made) {
+  const since = [made.photos_since ? `又收到 ${made.photos_since} 张照片` : "", made.story_since ? "改过故事" : ""].filter(Boolean);
+  return since.length ? `做好以后${since.join("，")}。住处的保护和组图都可能变了，重做这一天再分享。` : "";
+}
+
 async function day(name, date) {
   const t = await api("trips/" + name);
   const made = t.days[date];
@@ -188,6 +193,7 @@ async function day(name, date) {
   for (const p of record.passed) reasons[p.reason] = (reasons[p.reason] || 0) + 1;
   view.innerHTML = `<h1>${date.slice(5).replace("-", ".")} ${weekday(date)}${record.title ? " · " + esc(record.title) : ""}</h1>
     <p class="quiet">${esc(t.title)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食页 ${record.food.photos.length} 张` : ""} · 点图看原尺寸，手机上长按保存</p>
+    ${stale(made) ? `<div class="row stale"><span>${stale(made)}</span><button id="redo">重做这一天</button></div>` : ""}
     ${posters.length ? `<h2>封面 <small>左右滑动换一种，共 ${posters.length} 种</small></h2>
     <div class="covers">${posters.map((p, i) => `<figure>${picture(p.file, i > 1)}<figcaption>${esc(p.name)} · ${i + 1} / ${posters.length}</figcaption></figure>`).join("")}</div>` : ""}
     <h2>组图 <small>按分享的顺序，共 ${record.carousel.length} 张</small></h2>
@@ -198,6 +204,8 @@ async function day(name, date) {
       <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p>
       ${skipped.length ? `<p class="quiet">这一天没做的封面：${skipped.map(p => `${esc(p.name)}（${esc(skip(p.skipped))}）`).join("，")}</p>` : ""}</details>`;
   document.getElementById("again").onclick = () => build(name, date);
+  const redo = document.getElementById("redo");
+  if (redo) redo.onclick = () => build(name, date);
 }
 
 async function build(name, date) {

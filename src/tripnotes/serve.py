@@ -13,7 +13,7 @@ and project/, the engine's project, made by the trip's first prepare. Each job i
 command of its own, and records its command, times, peak memory and exit code beside its log.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -491,9 +491,13 @@ def summary(folder):
 
 
 def detail(folder, jobs):
-    """A trip as a device sees it: its photographs by device, the dates of its scan, its days and its book."""
+    """A trip as a device sees it: its photographs by device, the dates of its scan, its days and its book.
+    Each day counts the originals received since it began to be made and says whether the story was saved
+    since, as either may change what it hides and shows."""
     project = folder / "project"
     files = read(folder / "files.json", [])
+    told = project / "story.private.json"
+    told = told.stat().st_mtime if told.is_file() else None
     devices = {}
     for f in files:
         devices[f["device"]] = devices.get(f["device"], 0) + 1
@@ -504,9 +508,15 @@ def detail(folder, jobs):
     for d in sorted((project / "days").glob("*")) if (project / "days").is_dir() else []:
         day = read(d / "day.private.json")
         if DATE.fullmatch(d.name) and day:
+            made = day["made"]
+            began = (datetime.fromisoformat(made["started"]) if "started" in made
+                     else datetime.fromisoformat(made["finished"]) - timedelta(seconds=made.get("seconds", 0)))
             days[d.name] = dict(picks=len(day["picks"]), food=len((day.get("food") or {}).get("photos", [])),
                                 posters=[p["file"] for p in day["posters"] if "file" in p], carousel=[c["file"] for c in day["carousel"]],
-                                title=day.get("title"), off=day.get("off", []), made=day["made"]["finished"])
+                                title=day.get("title"), off=day.get("off", []), made=day["made"]["finished"],
+                                photos_since=sum(datetime.fromisoformat(f["received"]) >= began.replace(microsecond=0)
+                                                 for f in files if f.get("received")),
+                                story_since=told is not None and told >= began.timestamp())
     return dict(summary(folder), devices=devices, dates=dates, days=days, jobs=jobs,
                 book=[f for f in BOOK if (project / "book" / f).is_file()])
 

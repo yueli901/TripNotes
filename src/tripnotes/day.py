@@ -284,7 +284,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
     from .steps import Watch
     from .stills import exposure
     from .store import Store
-    started = perf_counter()
+    started, begun = perf_counter(), datetime.now(timezone.utc)
     off = sorted((set(ASKED) - set(on)) | set(off))
     root = root.resolve()
     token = json.loads((root / "project.private.json").read_text(encoding="utf8"))["id"]
@@ -383,7 +383,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
             day["posters"], day["carousel"] = render(public(day, hide), temp, design, folder, {r["number"]: r for r in rows}, only)
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
-            day["made"] = dict(version=__version__, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            day["made"] = dict(version=__version__, started=begun.isoformat(), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                seconds=round(perf_counter() - started, 1), peak_memory=peak,
                                cores=len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
             (temp / "day.private.json").write_text(json.dumps(day, ensure_ascii=False, indent=2, default=str), encoding="utf8")
