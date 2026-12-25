@@ -1,0 +1,16 @@
+{
+  "id": "exif",
+  "version": 1,
+  "name": "参数边框",
+  "rank": 110,
+  "canvas": [1440, 1920],
+  "ground": "white",
+  "elements": [
+    {"kind": "photo", "box": [60, 60, 1320, 1580], "exif": true},
+    {"kind": "text", "slot": 0, "name": "settings", "need": true, "text": ["{focal}  {aperture}  {shutter}  {iso}", "{aperture}  {shutter}  {iso}"], "box": [860, 1702, 520, 60], "font": "bodoni", "weight": 600, "size": 38, "lines": 1, "least": 26, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 0, "text": "{camera}", "box": [860, 1774, 520, 46], "font": "bodoni", "weight": 500, "size": 30, "lines": 1, "least": 22, "align": "right", "colour": "#8c867d"},
+    {"kind": "text", "slot": 0, "text": ["{spot}", "{city}"], "box": [60, 1700, 760, 66], "font": "serif", "weight": 600, "size": 48, "lines": 1, "least": 32, "colour": "ink"},
+    {"kind": "text", "slot": 0, "text": "{date:%Y.%m.%d}  {time}", "box": [60, 1774, 760, 46], "font": "bodoni", "weight": 500, "size": 32, "lines": 1, "colour": "#8c867d"},
+    {"kind": "rule", "box": [836, 1704, 2, 112], "colour": "#d9d4ca"}
+  ]
+}

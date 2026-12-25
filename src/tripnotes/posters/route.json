@@ -2,6 +2,7 @@
   "id": "route",
   "version": 1,
   "name": "一日路线",
+  "rank": 120,
   "canvas": [1440, 1920],
   "ground": "paper",
   "grain": 0.012,

@@ -1,0 +1,32 @@
+{
+  "id": "booth",
+  "version": 1,
+  "name": "人生四格",
+  "rank": 80,
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.012,
+  "order": "time",
+  "elements": [
+    {"kind": "rule", "box": [770, 40, 520, 1840], "colour": "dark"},
+    {"kind": "photo", "box": [800, 72, 460, 400], "film": true},
+    {"kind": "photo", "box": [800, 496, 460, 400], "film": true},
+    {"kind": "photo", "box": [800, 920, 460, 400], "film": true},
+    {"kind": "photo", "box": [800, 1344, 460, 400], "film": true},
+    {"kind": "text", "text": "{date:%Y.%m.%d}", "box": [800, 1768, 460, 50], "font": "bodoni", "weight": 500, "size": 34, "tracking": 4, "lines": 1, "align": "center", "colour": "paper"},
+    {"kind": "text", "text": "Nº {issue:02}", "box": [800, 1824, 460, 40], "font": "bodoni-italic", "weight": 500, "size": 26, "lines": 1, "align": "center", "colour": "foil"},
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [72, 44, 628, 100], "font": "serif", "weight": 700, "size": 72, "lines": 1, "least": 48, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 0, "text": "{numeral}", "box": [500, 172, 200, 64], "font": "bodoni-italic", "weight": 600, "size": 52, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "slot": 1, "text": "{numeral}", "box": [500, 596, 200, 64], "font": "bodoni-italic", "weight": 600, "size": 52, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "slot": 2, "text": "{numeral}", "box": [500, 1020, 200, 64], "font": "bodoni-italic", "weight": 600, "size": 52, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "slot": 3, "text": "{numeral}", "box": [500, 1444, 200, 64], "font": "bodoni-italic", "weight": 600, "size": 52, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "slot": 0, "text": "{time}", "box": [100, 242, 600, 56], "font": "bodoni", "weight": 500, "size": 44, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 1, "text": "{time}", "box": [100, 666, 600, 56], "font": "bodoni", "weight": 500, "size": 44, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 2, "text": "{time}", "box": [100, 1090, 600, 56], "font": "bodoni", "weight": 500, "size": 44, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 3, "text": "{time}", "box": [100, 1514, 600, 56], "font": "bodoni", "weight": 500, "size": 44, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 0, "text": "{spot}", "box": [72, 306, 628, 110], "font": "serif", "weight": 600, "size": 44, "lines": 2, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 1, "text": "{spot}", "box": [72, 730, 628, 110], "font": "serif", "weight": 600, "size": 44, "lines": 2, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 2, "text": "{spot}", "box": [72, 1154, 628, 110], "font": "serif", "weight": 600, "size": 44, "lines": 2, "align": "right", "colour": "ink"},
+    {"kind": "text", "slot": 3, "text": "{spot}", "box": [72, 1578, 628, 110], "font": "serif", "weight": 600, "size": 44, "lines": 2, "align": "right", "colour": "ink"}
+  ]
+}

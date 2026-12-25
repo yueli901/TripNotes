@@ -1,0 +1,33 @@
+{
+  "id": "camcorder",
+  "version": 1,
+  "name": "DV 取景框",
+  "rank": 100,
+  "canvas": [1440, 1920],
+  "ground": "dark",
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 1440, 1920], "film": true, "stamp": true, "clear": [[72, 72, 440, 150], [72, 1600, 900, 260]]},
+    {"kind": "shade", "from": 0, "to": 360, "alpha": 0.45},
+    {"kind": "shade", "from": 1920, "to": 1460, "alpha": 0.42},
+    {"kind": "rule", "box": [72, 72, 130, 6], "colour": "white"},
+    {"kind": "rule", "box": [72, 72, 6, 130], "colour": "white"},
+    {"kind": "rule", "box": [1238, 72, 130, 6], "colour": "white"},
+    {"kind": "rule", "box": [1362, 72, 6, 130], "colour": "white"},
+    {"kind": "rule", "box": [72, 1842, 130, 6], "colour": "white"},
+    {"kind": "rule", "box": [72, 1718, 6, 130], "colour": "white"},
+    {"kind": "text", "text": "●", "box": [118, 108, 60, 64], "font": "serif", "weight": 700, "size": 48, "lines": 1, "colour": "#e8412c"},
+    {"kind": "text", "text": "REC", "box": [178, 114, 200, 56], "font": "bodoni", "weight": 600, "size": 44, "tracking": 6, "lines": 1, "colour": "white", "glow": 0.7},
+    {"kind": "rule", "box": [1180, 118, 120, 4], "colour": "white"},
+    {"kind": "rule", "box": [1180, 166, 120, 4], "colour": "white"},
+    {"kind": "rule", "box": [1180, 118, 4, 52], "colour": "white"},
+    {"kind": "rule", "box": [1296, 118, 4, 52], "colour": "white"},
+    {"kind": "rule", "box": [1300, 132, 10, 24], "colour": "white"},
+    {"kind": "rule", "box": [1190, 128, 30, 32], "colour": "white"},
+    {"kind": "rule", "box": [1226, 128, 30, 32], "colour": "white"},
+    {"kind": "rule", "box": [1262, 128, 30, 32], "colour": "white"},
+    {"kind": "rule", "box": [690, 959, 60, 2], "colour": "white", "alpha": 0.8},
+    {"kind": "rule", "box": [719, 930, 2, 60], "colour": "white", "alpha": 0.8},
+    {"kind": "text", "slot": 0, "text": ["{spot}", "{place}"], "box": [118, 1640, 900, 80], "font": "serif", "weight": 600, "size": 60, "lines": 1, "least": 40, "colour": "white", "glow": 0.5},
+    {"kind": "text", "slot": 0, "text": "{time}", "box": [118, 1730, 400, 60], "font": "bodoni", "weight": 500, "size": 44, "tracking": 4, "lines": 1, "colour": "white", "glow": 0.5}
+  ]
+}

@@ -273,6 +273,7 @@ def make(root, when, out=None, member=None, only=None, off=()):
     from .record import carriers, device
     from .sequence import day as day_of
     from .steps import Watch
+    from .stills import exposure
     from .store import Store
     started = perf_counter()
     root = root.resolve()
@@ -335,6 +336,7 @@ def make(root, when, out=None, member=None, only=None, off=()):
                 p["print"] = f"picks/{k:02}.jpg"
                 shutil.copyfile(temp / "develop" / r["file"], temp / p["print"])
                 p.update({key: r[key] for key in ("width", "height", "people", "faces", "development") if key in r})
+                p["exif"] = exposure(Path(args.photos) / r["name"])
             shutil.rmtree(temp / "develop")
             if cooked:
                 develop(cooked, args.photos, folder, temp / "develop", story, args.disable, store=store)

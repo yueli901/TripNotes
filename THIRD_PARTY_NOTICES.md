@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tripnotes is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles four font families. Model weights are not bundled: `tripnotes models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
+Tripnotes is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles five font families. Model weights are not bundled: `tripnotes models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
 
 ## Bundled fonts
 
@@ -12,6 +12,7 @@ The fonts in [`src/tripnotes/fonts/`](src/tripnotes/fonts) are distributed under
 | DM Serif Display | `DMSerifDisplay-Regular.ttf`, `DMSerifDisplay-Italic.ttf` | Copyright 2014-2018 Adobe, with Reserved Font Name "Source". Copyright 2019 Google LLC | `DM-license.txt` |
 | Noto Serif SC | `NotoSerifSC.ttf` | Copyright 2012 Google Inc. | `SC-license.txt` |
 | Allura | `Allura-Regular.ttf` | Copyright 2010 The Allura Project Authors ([googlefonts/allura](https://github.com/googlefonts/allura)) | `Allura-license.txt` |
+| Ma Shan Zheng | `MaShanZheng-Regular.ttf` | Copyright 2018 The Ma Shan Zheng Project Authors ([googlefonts/mashanzheng](https://github.com/googlefonts/mashanzheng)) | `MaShanZheng-license.txt` |
 
 ## Model weights
 

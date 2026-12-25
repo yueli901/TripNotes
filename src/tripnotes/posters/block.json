@@ -1,0 +1,18 @@
+{
+  "id": "block",
+  "version": 1,
+  "name": "上图下色块",
+  "rank": 30,
+  "canvas": [1440, 1920],
+  "ground": "dark",
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 1440, 1310], "clear": [[72, 72, 560, 96]]},
+    {"kind": "tape", "box": [56, 70, 130, 42], "angle": -14, "colour": "foil", "alpha": 0.8},
+    {"kind": "text", "text": ["{city}  ·  {weekday}", "{weekday}"], "box": [96, 86, 600, 56], "font": "serif", "weight": 600, "size": 34, "tracking": 2, "lines": 1, "colour": "ink", "plate": "paper"},
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [96, 1370, 1248, 160], "font": "serif", "weight": 700, "size": 120, "lines": 1, "least": 72, "colour": "white"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [96, 1534, 1248, 70], "font": "display-italic", "size": 52, "lines": 1, "colour": "foil"},
+    {"kind": "rule", "box": [96, 1640, 1248, 2], "colour": "foil"},
+    {"kind": "text", "text": "{stops}", "box": [96, 1666, 1248, 56], "font": "serif", "weight": 430, "size": 36, "tracking": 3, "lines": 1, "colour": "white"},
+    {"kind": "text", "text": "{date:%Y.%m.%d}    {weekday_en}    Nº {issue:02}", "box": [96, 1760, 1248, 44], "font": "bodoni", "weight": 500, "size": 28, "tracking": 6, "lines": 1, "colour": "foil"}
+  ]
+}

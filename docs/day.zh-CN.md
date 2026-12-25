@@ -66,18 +66,48 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 ## 海报
 
-模板是 `src/tripnotes/posters/` 里的一个 JSON 文件：画布、底色，以及按绘制顺序排列的元素：照片、暗角、线条、文字、图注、胶带和当天的路线。文字可以带一个 `name`，在 `with` 里列出名字的元素，只在这些文字印出了字时才画，所以这一天没有标题时，标题下的线条也不画。照片位放一张选中的照片，裁成照片位的形状。人在故事文件的 `crop` 里裁过的照片，按人裁好的样子放进来。裁切从不经过人脸，也不切过一个人的头和胸口。没法这样裁的照片不放进这个照片位。第一个照片位是海报的主图，放得下这一天的主图时就放它。否则主图优先用风景而不是一盘菜、一张票据或一块屏幕，优先用旅伴而不是路人（有一定大小、没有反复出现的脸），文字下面的部分要清净，裁掉太多的照片要减分。形状相同的照片位里，照片按拍摄先后排列。
+模板是 `src/tripnotes/posters/` 里的一个 JSON 文件：`id`、`version` 和 `name`，在所有模板里的排位 `rank`，画布 `canvas`，底色 `ground`，纸面有颗粒时的 `grain`，以及按绘制顺序排列的元素 `elements`。每种元素画什么，见下面的元素表。文字可以带一个 `name`，在 `with` 里列出名字的元素，只在这些文字印出了字时才画，所以这一天没有标题时，标题下的线条也不画。颜色写这一天配色里的一种（`paper`、`ink`、`accent`、`dark`、`foil`、`white`、`frame` 或 `black`），或者写成 `#c8372d` 这样的十六进制颜色。
 
-文字取故事文件里这一天的说法（`title`、`latin`、`city`，这一天没有 `city` 时用项目的 `--city`）、日期和停留点的名字。从不取投稿的文字，也从不印住处的名字，例如酒店、宾馆或民宿。一段文字按优先顺序列出可用的说法，取第一个所有字段都有值、而且海报上还没有印过的说法。同一张海报不会把同样的字印两遍。压在照片上的文字取在底下读得清的深浅色，再加一圈另一种深浅的柔光。填不满的模板跳过并写明原因：选中的照片太少，没有照片能不切到人地放进某个照片位，或者有名字的停留点不够画路线。
+照片位放一张选中的照片，裁成照片位的形状。人在故事文件的 `crop` 里裁过的照片，按人裁好的样子放进来。裁切从不经过人脸，也不切过一个人的头和胸口。没法这样裁的照片不放进这个照片位。第一个照片位是海报的主图，放得下这一天的主图时就放它。否则主图优先用风景而不是一盘菜、一张票据或一块屏幕，优先用旅伴而不是路人（有一定大小、没有反复出现的脸），文字下面的部分要清净，裁掉太多的照片要减分。形状相同的照片位里，照片按拍摄先后排列。写了 `"order": "time"` 的模板把所有照片按拍摄先后排列。它还印出照片的时间时，取一组本身就按先后排好的照片：在放得下的各组里，取来自尽量多个场景的，再从中取最好的一组。写了 `"distinct": "spot"` 时，这组照片每张拍的是不同的有名字的停留点，所以一条步行线展示四个地方，而不是把一个地方拍四遍。写了 `"exif": true` 的照片位只放相机记下了拍摄参数的照片。
+
+文字取故事文件里这一天的说法（`title`、`latin`、`city`，这一天没有 `city` 时用项目的 `--city`）、日期、停留点的名字，以及相机为一张照片记下的参数。从不取投稿的文字，也从不印住处的名字，例如酒店、宾馆或民宿。一段文字按优先顺序列出可用的说法，取第一个所有字段都有值、而且海报上还没有印过的说法，所以同一张海报不会把同样的字印两遍，绑定照片位的文字也一样。每一段的各行排得尽量一样长，不让哪一行只剩一个词或一个字。写了 `"vertical": true` 的文字从右往左一列列竖排，像卷轴那样，只取全是汉字、而且按 `least` 的字号放得进文字框的说法。压在照片上的文字取在底下读得清的深浅色，再加一圈另一种深浅的柔光。
+
+填不满的模板跳过并写明原因：选中的照片太少，没有照片能不切到人地放进某个照片位，找不到一组按拍摄先后排好的照片或拍的是不同停留点的照片，没有相机记下参数的照片，有名字的停留点少于 `needs` 的要求，或者写了 `"need": true` 的文字没有字可印。
 
 | 模板 | 内容 |
 | --- | --- |
 | `magazine` | 一张照片铺满整页，刊名压在画面清净的部分，页脚是这一天的标题和停留点 |
+| `quad` | 四张照片拼成田字格，中间一张卡片印标题、拉丁文字和日期 |
+| `walk` | 按当天先后排的四个不同的有名字的停留点，每个一张照片，排在一条虚线两侧，各有序号、停留点和时间。至少需要四个有名字的停留点 |
+| `block` | 一张照片占去大半页，城市名写在用胶带贴住的标签上，下面一条深色色块印标题、拉丁文字和停留点 |
+| `vertical` | 一张照片铺满整页，标题用毛笔字竖排，一方红印写这一天是几日，页脚是拉丁文字。这一天没有放得下的全汉字说法时跳过 |
 | `frames` | 上面一张宽幅照片，下面四张小图，每张有编号，下方印时间和停留点 |
+| `torn` | 三张从相纸上撕下、用胶带贴在页上的照片，按拍摄先后排列，各印时间和停留点 |
 | `film` | 三张贴着纸胶带的照片，按拍摄先后排列，带胶片相机印的日期 |
+| `quiet` | 一张照片四周留出宽宽的纸边，印标题、拉丁文字、大号的日期、星期和停留点 |
+| `nine` | 八张方形照片围着中间的日期，上面一条印标题的横栏 |
+| `stamps` | 三张做成邮票的照片，按拍摄先后排列，这一天前四个有名字的停留点各盖一个橡皮图章 |
+| `booth` | 四张照片沿一条竖条排下来，像大头贴机拍的那样，按拍摄先后排列，各有罗马数字、时间和停留点 |
+| `ticket` | 照片下面一张车票，从这一天第一个有名字的停留点到最后一个，带日期、出发时间、停留点个数、票根和邮戳。至少需要两个有名字的停留点，而且最后一个不是第一个 |
+| `press` | 一张报纸头版：城市名做报头，标题做头条，一张大照片配图注，下面两张照片夹着一栏带时间的当天停留点 |
+| `camcorder` | 一张照片做成 DV 的取景画面，带 REC、电量、取景框四角、日期戳、停留点和时间 |
+| `exif` | 白底上一张照片，配上相机为它记下的参数：焦距、光圈、快门、ISO 和机型。需要一张相机记下了参数的照片 |
 | `route` | 有名字的停留点沿一条虚线往下排，每个配时间和一张照片。至少需要三个有名字的停留点 |
 
-文字可以用的字段有 `title`、`latin`、`city`、`place`（照片最多的停留点，从不是住处）、`stops`（前三个有名字的停留点）、`date`、`year`、`month`、`dayn`、`weekday`、`weekday_en`、`issue`（这一天在旅行中的序号）和 `film`。绑定照片位的文字还可以用 `time`、`spot`（这张照片所在的停留点）和 `numeral`。
+| 元素 | 画什么 | `kind` 以外的键 |
+| --- | --- | --- |
+| `photo` | 在 `box` 里放一张选中的照片 | `clear`（留给文字、要清净的部分），`shape`（`rect`、`arch` 或 `circle`），`radius`，`frame`（`side`、`top`、`bottom`、`colour`）和其中的图注 `caption`（一段文字），`edge`（带 `sides` 和 `depth` 的 `torn`，或带 `radius` 和 `pitch` 的 `perforated`），`angle`，`shadow`，`mono`，`film`，`stamp`（胶片相机印的日期）和 `exif` |
+| `text` | 在 `box` 里写字 | `text`（一个说法，或按优先顺序排列的一组），`font`（`serif`、`bodoni`、`bodoni-italic`、`display`、`display-italic`、`script` 或 `brush`），`weight`，`size`，`least`，`lines`，`leading`，`tracking`，`align`，`valign`，`colour`（一种颜色，或者 `auto` 配 `dark`、`light` 和 `shade`），`glow`，`plate`，`slot`，`name`，`need` 和 `vertical` |
+| `shade` | 从一边渐隐的暗角 | `from`、`to`、`alpha` |
+| `rule` | 一条线或一张卡片 | `box`、`colour`、`radius`、`alpha`、`shadow` |
+| `tape` | 一条两端撕开的纸胶带 | `box`、`colour`、`alpha`、`angle` |
+| `badge` | 一个圆或圆角方块，中间有字 | `box`，`shape`（`circle` 或 `square`），`colour`，`ring`，`ring_width`，`ink`，以及文字的各个键 |
+| `dots` | 从一点到另一点的一串圆点，写了 `bend` 时向一侧弯 | `from`、`to`、`bend`、`dot`、`pitch`、`colour` |
+| `stamp` | 一个橡皮图章，写了 `"shape": "seal"` 时是一方实心的印 | `box`、`top`、`bottom`、`centre`、`font`、`colour`、`alpha`、`angle`、`wear`，以及 `stop`：按当天顺序从 0 数的一个有名字的停留点，图章上的字可以用 `stop` 和 `at` 印出它的名字和时间。这一天没有这个停留点时，这个图章不画 |
+| `legend` | 海报上每张照片一条图注 | `box`、`columns`、`gap`，以及一段文字 `entry` |
+| `route` | 当天有名字的停留点沿一条折线往下排 | `box`、`node`、`pitch`、`thumb`、`radius`、`size`、`most` |
+
+文字可以用的字段有 `title`、`latin`、`city`、`place`（照片最多的停留点，从不是住处）、`stops`（前三个有名字的停留点）、`stopcount`（有名字的停留点个数）、`first_time` 和 `last_time`（这一天第一个场景开始、最后一个场景结束的时间）、`from` 和 `to`（这一天第一个和最后一个有名字的停留点，要有两个，而且最后没有回到出发的地方）、`itinerary`（前四个有名字的停留点，每行一个，带时间，要有两个）、`date`、`year`、`month`、`dayn`、`weekday`、`weekday_en`、`issue`（这一天在旅行中的序号）和 `film`。绑定照片位的文字还可以用 `time`、`spot`（这张照片所在的停留点）、`numeral`、`n`（照片位的序号，从 1 数起），以及相机为这张照片记下的参数：`camera`、`focal`、`aperture`、`shutter` 和 `iso`。停留点图章上的字还可以用 `stop` 和 `at`。
 
 ## 记录
 
@@ -90,7 +120,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `design` | 海报的配色：故事文件里的主题，主题为 `auto` 时由选中的照片推算 |
 | `stops` | 这一天的停留点：`start`、`end`、`name`，以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`） |
 | `moments` | 这一天的场景，按先后排列：`moment` 是它在这一天里从 1 数起的位置，`id` 是开启它的那张照片的 SHA-256，别的场景拆开或合并时不变，然后是 `start`、`end`、`stop` 和 `place`，全部照片 `photographs`，可选的照片 `candidates`，重复的照片数 `duplicates`，搁置的照片数 `set_aside`，书会展示的代表照片 `representative`，选中的照片 `picks`，设备 `devices`，携带设备的成员 `carriers`，以及讲这个时刻的投稿 `posts` |
-| `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
+| `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`，以及相机为这张照片记下的拍摄参数 `exif`（`camera`、`focal`、`aperture`、`shutter` 和 `iso`），截屏和视频帧没有。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
 | `food` | 美食页：照片 `photos`，按好坏排列，每张有 `number`、`name`、`sha256`、`time`、放它上去的规则 `rule`（`food` 或 `held food`）、`score`、`print`、`width`、`height`、`people`、`faces` 和 `development`，以及没放上去的拍食物的照片 `left`，每张带原因 `reason`：`a person keeps it off the page`、`it shows a person`、`looks like a photograph on the page`（带 `like` 和 `likeness`）、`its moment holds enough photographs on the page`（带 `held`）或 `the page is full` |
 | `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full`，标过脸时还有 `its subject is not a traveller`、`it shows food and no traveller`、`it shows things and no traveller` 或 `one shot with a chosen photograph`（带 `like` 和 `seconds`），并带和精选一样的五项 |
 | `off` | 用 `--disable` 关掉的规则 |

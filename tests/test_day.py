@@ -38,6 +38,29 @@ def quiet(call, *args):
         return call(*args)
 
 
+TEMPLATES = ["magazine", "quad", "walk", "block", "vertical", "frames", "torn", "film", "quiet", "nine", "stamps", "booth",
+             "ticket", "press", "camcorder", "exif", "route"]
+SETTINGS = dict(camera="Camera X", focal="35mm", aperture="f/2", shutter="1/250s", iso="ISO 100")
+
+
+def made_up(folder, title="湖光山色", scores=(9, 8.9, 7, 6, 5, 4, 3, 2, 1), settings=True):
+    """A day of nine chosen photographs from six moments at five named stops and a place to stay, with a
+    print of each in folder."""
+    places = ["望湖台", "望湖台", "听松亭", "Mercado Azul", "湖畔宾馆", "半山桥", "半山桥", "云谷寺", "云谷寺"]
+    moments = [1, 1, 2, 3, 4, 5, 5, 6, 6]
+    picks = []
+    for k in range(9):
+        wide = k % 2 == 0
+        Image.new("RGB", (400, 300) if wide else (300, 400), (30 + 24 * k, 140 - 10 * k, 90 + 15 * k)).save(folder / f"{k + 1}.jpg")
+        picks.append(dict(number=k + 1, score=scores[k], width=400 if wide else 300, height=300 if wide else 400, print=f"{k + 1}.jpg",
+                          time=f"2026-03-12T{9 + k:02}:{10 + k:02}:00", place=places[k], moment=moments[k],
+                          exif=dict(SETTINGS) if settings and k % 3 == 0 else {}))
+    found = [dict(moment=m, start=f"2026-03-12T{9 + k:02}:00:00", end=f"2026-03-12T{9 + k:02}:40:00", place=places[k],
+                  picks=[p["number"] for p in picks if p["moment"] == m]) for k, m in enumerate(moments) if m not in moments[:k]]
+    halts = [dict(name=n, located=[1] * (3 if n == "湖畔宾馆" else 1), timed=[]) for n in dict.fromkeys(places)]
+    return dict(date="2026-03-12", title=title, latin="Lago", city="Vila", issue=3, stops=halts, moments=found, picks=picks)
+
+
 def size(path):
     with Image.open(path) as im:
         return im.size, im.format
@@ -144,8 +167,107 @@ class Posters(unittest.TestCase):
             self.assertEqual(size(Path(tmp) / "carousel/02.jpg"), ((1440, 1920), "JPEG"))
             self.assertEqual(len(P.carousel(dict(day, food=dict(photos=[], left=[])), Path(tmp), design)), 1)
 
+    def test_every_template_is_drawn_or_skipped_with_its_reason(self):
+        self.assertEqual([t["id"] for t in P.templates()], TEMPLATES)
+        design = dict(P.BASE, paper="#f3eee4", ink="#262320", accent="#a4553a", dark="#2b3a4a", foil="#e8d3a0")
+        with tempfile.TemporaryDirectory() as tmp:
+            day = made_up(Path(tmp))
+            posters, _ = P.render(day, Path(tmp), design)
+            made = {p["template"]: p for p in posters}
+            self.assertEqual(sorted(made), sorted(TEMPLATES))
+            for name, p in made.items():
+                self.assertIn("file", p, (name, p.get("skipped")))
+                self.assertEqual(size(Path(tmp) / p["file"]), ((1440, 1920), "JPEG"))
+                self.assertEqual(len(set(p["words"])), len(p["words"]), name)
+                self.assertFalse(any("湖畔宾馆" in w for w in p["words"]), name)
+            self.assertIn("湖光山色", made["vertical"]["words"])
+            self.assertIn("35mm  f/2  1/250s  ISO 100", made["exif"]["words"])
+            self.assertIn("望湖台", made["ticket"]["words"])
+            self.assertIn("云谷寺", made["ticket"]["words"])
+            untitled = {p["template"]: p for p in P.render(dict(day, title=""), Path(tmp), design)[0]}
+            for name, p in untitled.items():
+                self.assertIn("file", p, (name, p.get("skipped")))
+                self.assertEqual(len(set(p["words"])), len(p["words"]), name)
+            self.assertEqual(untitled["walk"]["words"].count("望湖台"), 1)
+            ticket, = P.templates(["ticket"])
+            stamps, = P.templates(["stamps"])
+            back = dict(moment=7, start="2026-03-12T19:00:00", end="2026-03-12T19:30:00", place="望湖台", picks=[])
+            self.assertEqual(P.poster(ticket, dict(day, moments=day["moments"] + [back]), Path(tmp), design)["skipped"],
+                             "the day has no words for from")
+            self.assertIn("file", P.poster(stamps, dict(day, moments=day["moments"][:3]), Path(tmp), design))
+            vertical, = P.templates(["vertical"])
+            self.assertIn("望湖台", P.poster(vertical, dict(day, title="Lake Day"), Path(tmp), design)["words"])
+            latin = P.poster(vertical, dict(day, title="Lake Day", stops=[]), Path(tmp), design)
+            self.assertEqual(latin["skipped"], "the day has no words for title")
+            bare = P.poster(P.templates(["exif"])[0], made_up(Path(tmp), settings=False), Path(tmp), design)
+            self.assertEqual(bare["skipped"], "no photograph for slot 1 gives its camera's settings")
+
+    def test_printed_times_stand_in_order_from_as_many_moments_as_the_day_has(self):
+        booth, = P.templates(["booth"])
+        with tempfile.TemporaryDirectory() as tmp:
+            day = made_up(Path(tmp), scores=(9, 8.9, 1, 2, 3, 4, 5, 6, 7))
+            slots, why = P.assign(booth, day["picks"], Path(tmp))
+            self.assertIsNone(why)
+            times = [s["pick"]["time"] for s in slots]
+            self.assertEqual(times, sorted(times))
+            self.assertEqual(len({s["pick"]["moment"] for s in slots}), 4)
+            quad, = P.templates(["quad"])
+            self.assertFalse(any("{time}" in json.dumps(e) for e in quad["elements"]))
+            self.assertEqual(len(P.assign(quad, day["picks"], Path(tmp))[0]), 4)
+
+    def test_a_walk_takes_one_photograph_of_each_of_four_named_stops(self):
+        walk, = P.templates(["walk"])
+        with tempfile.TemporaryDirectory() as tmp:
+            day = made_up(Path(tmp))
+            slots, why = P.assign(walk, day["picks"], Path(tmp))
+            self.assertIsNone(why)
+            spots = [s["pick"]["place"] for s in slots]
+            self.assertEqual(len(set(spots)), 4)
+            self.assertNotIn("湖畔宾馆", spots)
+            for p in day["picks"]:
+                if p["place"] in ("半山桥", "云谷寺"):
+                    p["place"] = "听松亭"
+            self.assertEqual(P.assign(walk, day["picks"], Path(tmp))[1],
+                             "no photographs of different named stops fit the slots in the order they were taken")
+
+    def test_lines_are_even_and_upright_words_are_chinese_alone(self):
+        f = P.font("serif", 100, 700)
+        self.assertEqual(P.balanced("走到大陆的尽头", f, 560), ["走到大陆", "的尽头"])
+        self.assertEqual(P.balanced("12:00  Mercado Azul do Norte\n13:00  Ponte de Ferro", P.font("serif", 30), 300),
+                         ["12:00  Mercado", "Azul do Norte", "13:00  Ponte", "de Ferro"])
+        canvas = Image.new("RGB", (400, 900), "white")
+        spec = dict(text=["{title}", "{city}"], box=[100, 0, 200, 900], size=150, vertical=True, colour="black")
+        self.assertEqual(P.write(canvas, spec, dict(title="Lake", city="湖畔"), dict(P.BASE)), "湖畔")
+        self.assertIsNone(P.write(canvas, spec, dict(title="Lake", city="Vila"), dict(P.BASE)))
+        self.assertEqual(P.write(canvas, dict(spec, least=150), dict(title="湖光山色与云海", city="湖畔"), dict(P.BASE)), "湖畔")
+        self.assertLess(np.asarray(canvas.convert("L"))[:, 100:300].min(), 60)
+
+    def test_the_camera_settings_of_a_photograph(self):
+        from tripnotes.stills import exposure
+        with tempfile.TemporaryDirectory() as tmp:
+            tags = Image.Exif()
+            tags[272] = "Camera X"
+            inner = tags.get_ifd(34665)
+            inner.update({33434: 1 / 122, 33437: 1.8, 34855: 640, 37386: 5.96, 41989: 26})
+            Image.new("RGB", (40, 30)).save(Path(tmp) / "a.jpg", exif=tags)
+            self.assertEqual(exposure(Path(tmp) / "a.jpg"), dict(camera="Camera X", focal="26mm", aperture="f/1.8", shutter="1/122s", iso="ISO 640"))
+            tags = Image.Exif()
+            tags[272] = "video"
+            Image.new("RGB", (40, 30)).save(Path(tmp) / "b.jpg", exif=tags)
+            self.assertEqual(exposure(Path(tmp) / "b.jpg"), {})
+            self.assertEqual(exposure(Path(tmp) / "none.jpg"), {})
+
+    def test_a_card_can_be_round_seen_through_and_shadowed(self):
+        canvas = Image.new("RGB", (300, 300), "white")
+        P.rule(canvas, dict(box=[100, 100, 100, 100], colour="#000000", alpha=.5, radius=30), dict(P.BASE))
+        grey = np.asarray(canvas.convert("L"))
+        self.assertTrue(120 <= grey[150, 150] <= 135)
+        self.assertGreater(grey[101, 101], 250)
+        self.assertGreater(grey[215, 160], 250)
+        P.rule(canvas, dict(box=[100, 100, 100, 100], colour="black", shadow=True), dict(P.BASE))
+        self.assertLess(np.asarray(canvas.convert("L"))[215, 160], 250)
+
     def test_a_template_the_day_cannot_fill_is_skipped_with_the_reason(self):
-        self.assertEqual({t["id"] for t in P.templates()}, {"film", "frames", "magazine", "route"})
         frames, = P.templates(["frames"])
         picks = [dict(number=k, score=1, width=400, height=300) for k in range(3)]
         self.assertEqual(P.assign(frames, picks, Path("."))[1], "needs 5 photographs, the day has 3")
@@ -357,7 +479,7 @@ class Day(unittest.TestCase):
             self.assertEqual({p["number"] for p in picks} | {p["number"] for p in day["passed"]}, candidates)
             self.assertFalse((out / "develop").exists())
             made = {p["template"]: p for p in day["posters"]}
-            self.assertEqual(set(made), {"film", "frames", "magazine", "route"})
+            self.assertEqual([p["template"] for p in day["posters"]], TEMPLATES)
             self.assertTrue(made["route"]["skipped"].startswith("needs 3 named stops"))
             self.assertIn("file", made["magazine"])
             for p in made.values():

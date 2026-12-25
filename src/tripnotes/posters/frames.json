@@ -2,6 +2,7 @@
   "id": "frames",
   "version": 1,
   "name": "一日五帧",
+  "rank": 40,
   "canvas": [1440, 1920],
   "ground": "paper",
   "grain": 0.012,

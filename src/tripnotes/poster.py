@@ -1,13 +1,14 @@
 """Posters of one day, laid out by the template files in posters/, and the chosen photographs of the
 day as pictures of the same shape, since a social post holds pictures of one shape.
 
-A template names its canvas, its ground and its elements in the order they are drawn: photographs,
-shades, rules, texts, legends, tapes and the route of the day. An element that lists the names of
-texts under with is drawn only when those texts printed words. A photograph slot takes a chosen
-photograph of the day, cut to the slot without cutting a face or a person above the waist. A text
-takes the words of the story, the date and the names of the stops, never the words of a post and never
-the name of a place to stay, and never the same words twice. A template the day cannot fill is skipped,
-with the reason.
+A template names its canvas, its ground, its rank among the templates and its elements in the order they
+are drawn: photographs, shades, rules, texts, legends, tapes, badges, dotted paths, stamps and the route
+of the day. An element that lists the names of texts under with is drawn only when those texts printed
+words. A photograph slot takes a chosen photograph of the day, cut to the slot without cutting a face or
+a person above the waist. A text takes the words of the story, the date, the names of the stops and what
+the camera says of a photograph, never the words of a post and never the name of a place to stay, and
+never the same words twice. A template the day cannot fill is skipped, with the reason, and so is one
+whose needed words the day lacks.
 """
 from collections import Counter
 from datetime import date
@@ -19,13 +20,14 @@ import re
 import string
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 HERE = Path(__file__).parent
 FONTS = HERE / "fonts"
 TEMPLATES = HERE / "posters"
 FACES = {"serif": "NotoSerifSC.ttf", "bodoni": "BodoniModa.ttf", "bodoni-italic": "BodoniModa-Italic.ttf",
-         "display": "DMSerifDisplay-Regular.ttf", "display-italic": "DMSerifDisplay-Italic.ttf", "script": "Allura-Regular.ttf"}
+         "display": "DMSerifDisplay-Regular.ttf", "display-italic": "DMSerifDisplay-Italic.ttf", "script": "Allura-Regular.ttf",
+         "brush": "MaShanZheng-Regular.ttf"}
 BASE = {"white": "#fffdf8", "black": "#141210", "frame": "#fbfaf6"}
 NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 WEEKDAYS = "一二三四五六日"
@@ -44,6 +46,8 @@ LODGING = re.compile(r"宾馆|酒店|饭店|旅馆|旅店|旅舍|客栈|民宿|�
                      r"pousada|pens[aã]o|pension|albergue|guest ?house|b ?& ?b|\binn\b|residencial|hospedaria|apartament",
                      re.IGNORECASE)
 THINGS = {"food", "fish", "coffee", "dessert", "wine", "dining", "paper", "screen", "package", "hotel", "camera", "road", "store"}
+EXPOSURE = ("camera", "focal", "aperture", "shutter", "iso")
+HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
 
 
 @lru_cache(maxsize=None)
@@ -163,13 +167,22 @@ def fields(day, slot=None):
     for s in day["stops"]:
         if shown(s.get("name")):
             sizes[s["name"]] += taken(s)
+    route = [name for _, name, _, _ in stops(day)]
+    starts = [m["start"] for m in day.get("moments", []) if m.get("start")]
+    ends = [m["end"] for m in day.get("moments", []) if m.get("end")]
     found = dict(title=day.get("title") or "", latin=day.get("latin") or "", city=day.get("city") or "",
                  place=max(named, key=lambda n: sizes[n]) if named else "", stops="  ·  ".join(named[:3]), date=when, month=when.month,
                  dayn=when.day, weekday="周" + WEEKDAYS[when.weekday()], weekday_en=when.strftime("%A").upper(),
-                 issue=day.get("issue") or 1, year=when.year, film=when.strftime("'%y %m %d"))
+                 issue=day.get("issue") or 1, year=when.year, film=when.strftime("'%y %m %d"), stopcount=len(named) or "",
+                 first_time=min(starts)[11:16] if starts else "", last_time=max(ends)[11:16] if ends else "")
+    if len(set(route)) >= 2 and route[0] != route[-1]:
+        found.update({"from": route[0], "to": route[-1]})
+    if len(route) >= 2:
+        found["itinerary"] = "\n".join(f"{clock}  {name}" for clock, name, _, _ in stops(day)[:4])
     if slot:
         pick = slot["pick"]
-        found.update(time=(pick.get("time") or "")[11:16], spot=shown(pick.get("place")), numeral=roman(slot["index"]))
+        found.update(time=(pick.get("time") or "")[11:16], spot=shown(pick.get("place")), numeral=roman(slot["index"]),
+                     n=slot["index"] + 1, **{k: pick.get("exif", {}).get(k, "") for k in EXPOSURE})
     return found
 
 
@@ -210,9 +223,78 @@ def wrap(text, f, width, tracking=0):
     return lines
 
 
+def balanced(text, f, width, tracking=0):
+    """The lines of text in width, each paragraph made as even as its number of lines allows, so that no
+    line ends on a word or a character alone."""
+    lines = []
+    for para in text.split("\n"):
+        found = wrap(para, f, width, tracking)
+        if len(found) > 1:
+            lo, hi = width / len(found), width
+            for _ in range(12):
+                middle = (lo + hi) / 2
+                if len(wrap(para, f, middle, tracking)) > len(found):
+                    lo = middle
+                else:
+                    hi = middle
+            found = wrap(para, f, hi, tracking)
+        lines += found
+    return lines
+
+
+def halo(canvas, draw, size, strength, light, design):
+    """A soft halo of the other tone behind words drawn by draw, so that they read on a photograph."""
+    mask = Image.new("L", canvas.size, 0)
+    draw(ImageDraw.Draw(mask), 255)
+    mask = mask.filter(ImageFilter.GaussianBlur(max(2, size * .05))).point(lambda v: int(v * strength))
+    canvas.paste((0, 0, 0) if light else colour("white", design), (0, 0), mask)
+
+
+def upright(canvas, e, values, design, used=()):
+    """Chinese words set upright, from the top down in columns from the right, as on a scroll. Words with
+    any other letter are passed over, since Latin letters do not stand one above another, and so are
+    words too many to stand in the box at the least size."""
+    x, y, w, h = e["box"]
+    leading, least = e.get("leading", 1.05), e.get("least", 18)
+
+    def columns(text, size):
+        return -(-len(text) // max(1, int(h // (size * leading))))
+
+    def fits(text, size):
+        return columns(text, size) <= e.get("lines", 1) and columns(text, size) * size * 1.2 <= w
+
+    text = next((t for spec in ([e["text"]] if isinstance(e["text"], str) else e["text"]) for t in [words(spec, values, used)]
+                 if t and HAN.fullmatch(t) and fits(t, least)), None)
+    if not text:
+        return None
+    face = e.get("font", "brush")
+    if not set(map(ord, text)) <= drawn(face):
+        face = "serif"
+    size = e["size"]
+    while size > least and not fits(text, size):
+        size = max(least, size * .94)
+    f = font(face, int(size), e.get("weight"))
+    per = -(-len(text) // columns(text, size))
+    cells = [text[i:i + per] for i in range(0, len(text), per)]
+    top = y + {"top": 0, "center": (h - per * size * leading) / 2, "bottom": h - per * size * leading}[e.get("valign", "top")]
+
+    def draw(pen, fill):
+        for c, column in enumerate(cells):
+            for j, ch in enumerate(column):
+                pen.text((x + w - (c + .5) * size * 1.2, top + (j + .5) * size * leading), ch, font=f, fill=fill, anchor="mm")
+
+    paint = e.get("colour", "ink")
+    if e.get("glow"):
+        halo(canvas, draw, size, e["glow"], paint == e.get("light", "white"), design)
+    draw(ImageDraw.Draw(canvas), colour(paint, design))
+    return text
+
+
 def write(canvas, e, values, design, used=()):
     """Words into a box: wrapped, made smaller until they fit, in a colour that reads on what is beneath,
     with a soft halo of the other tone when the box asks for one."""
+    if e.get("vertical"):
+        return upright(canvas, e, values, design, used)
     text = words(e["text"], values, used)
     if not text:
         return None
@@ -223,7 +305,7 @@ def write(canvas, e, values, design, used=()):
     size, tracking, leading = e["size"], e.get("tracking", 0), e.get("leading", 1.22)
     while True:
         f = font(face, int(size), e.get("weight"))
-        lines = wrap(text, f, w, tracking)
+        lines = balanced(text, f, w, tracking)
         tall = (len(lines) - 1) * size * leading + size * 1.05
         wide = max(f.getlength(t) + tracking * max(0, len(t) - 1) for t in lines)
         if (len(lines) <= e.get("lines", 3) and tall <= h and wide <= w) or size <= e.get("least", 18):
@@ -262,10 +344,7 @@ def write(canvas, e, values, design, used=()):
                                                   max(b[2] for b in boxes) + pad, max(b[3] for b in boxes) + pad),
                                                  pad, fill=colour(e["plate"], design))
     if e.get("glow"):
-        halo = Image.new("L", canvas.size, 0)
-        draw(ImageDraw.Draw(halo), 255)
-        halo = halo.filter(ImageFilter.GaussianBlur(max(2, size * .05))).point(lambda v: int(v * e["glow"]))
-        canvas.paste((0, 0, 0) if paint == e.get("light", "white") else colour("white", design), (0, 0), halo)
+        halo(canvas, draw, size, e["glow"], paint == e.get("light", "white"), design)
     draw(ImageDraw.Draw(canvas), colour(paint, design))
     return text
 
@@ -319,6 +398,27 @@ def stamp(image, text, height):
     image.paste((255, 156, 72), (x, y), layer)
 
 
+def drop(canvas, alpha, origin, offset, strength):
+    """The soft shadow of a shape set at origin, cast down and to the right by offset. A print held at
+    an angle casts a deeper one than a card that lies on the page."""
+    pad = 40
+    dark = Image.new("L", (alpha.width + 2 * pad, alpha.height + 2 * pad), 0)
+    dark.paste(alpha, (pad, pad))
+    canvas.paste((40, 30, 20), (origin[0] - pad + offset[0], origin[1] - pad + offset[1]),
+                 dark.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * strength)))
+
+
+def rule(canvas, e, design):
+    """A bar or a card, with square or round corners, solid or seen through, with a soft shadow when the
+    template asks."""
+    x, y, w, h = e["box"]
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), e.get("radius", 0), fill=round(255 * e.get("alpha", 1)))
+    if e.get("shadow"):
+        drop(canvas, mask, (x, y), (6, 10), .22)
+    canvas.paste(colour(e.get("colour", "ink"), design), (x, y), mask)
+
+
 def tape(canvas, e, design):
     """A strip of paper tape with torn ends."""
     x, y, w, h = e["box"]
@@ -331,10 +431,174 @@ def tape(canvas, e, design):
     canvas.paste(colour(e.get("colour", "foil"), design), (int(x + w / 2 - tile.width / 2), int(y + h / 2 - tile.height / 2)), tile)
 
 
+def disc(canvas, box, shape, fill):
+    """A disc or a square with round corners, drawn large and made small so that its edge is smooth."""
+    x, y, w, h = (round(v) for v in box)
+    big = Image.new("L", (w * 4, h * 4), 0)
+    if shape == "circle":
+        ImageDraw.Draw(big).ellipse((0, 0, w * 4 - 1, h * 4 - 1), fill=255)
+    else:
+        ImageDraw.Draw(big).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), min(w, h) * 4 // 5, fill=255)
+    canvas.paste(fill, (x, y), big.resize((w, h), Image.Resampling.LANCZOS))
+
+
+def badge(canvas, e, values, design):
+    """A disc or a square of colour with words in its middle, such as the number of a stop, and a ring
+    of another colour round it when the template asks."""
+    x, y, w, h = e["box"]
+    if e.get("ring"):
+        k = e.get("ring_width", 6)
+        disc(canvas, (x - k, y - k, w + 2 * k, h + 2 * k), e.get("shape", "circle"), colour(e["ring"], design))
+    disc(canvas, (x, y, w, h), e.get("shape", "circle"), colour(e.get("colour", "accent"), design))
+    if e.get("text"):
+        write(canvas, dict(e, align="center", valign="center", lines=1, colour=e.get("ink", "white")), values, design)
+
+
+def dots(canvas, e, design):
+    """Dots from one point to another along a line, bent to one side when the template asks, such as the
+    way between two stops."""
+    (x0, y0), (x1, y1) = e["from"], e["to"]
+    length = max(1., float(np.hypot(x1 - x0, y1 - y0)))
+    bend = e.get("bend", 0) * length
+    cx, cy = (x0 + x1) / 2 - (y1 - y0) / length * bend, (y0 + y1) / 2 + (x1 - x0) / length * bend
+    t = np.linspace(0, 1, 512)
+    px = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t ** 2 * x1
+    py = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t ** 2 * y1
+    along = np.concatenate([[0], np.cumsum(np.hypot(np.diff(px), np.diff(py)))])
+    r = e.get("dot", 6) / 2
+    left, top = int(px.min() - r - 2), int(py.min() - r - 2)
+    w, h = int(px.max() + r + 2) - left + 1, int(py.max() + r + 2) - top + 1
+    big = Image.new("L", (w * 3, h * 3), 0)
+    pen = ImageDraw.Draw(big)
+    for at in np.linspace(0, along[-1], max(1, int(along[-1] // e.get("pitch", 20))) + 1):
+        i = min(int(np.searchsorted(along, at)), len(px) - 1)
+        X, Y = (px[i] - left) * 3, (py[i] - top) * 3
+        pen.ellipse((X - r * 3, Y - r * 3, X + r * 3, Y + r * 3), fill=255)
+    canvas.paste(colour(e.get("colour", "accent"), design), (left, top), big.resize((w, h), Image.Resampling.LANCZOS))
+
+
+def arc(mask, text, face, size, centre, radius, top, span):
+    """Words set round a circle into mask: along its top reading clockwise, or along its bottom reading
+    from left to right, made smaller until they take no more of the circle than span, in radians."""
+    while True:
+        f = font(face, int(size), 600)
+        widths = [f.getlength(ch) for ch in text]
+        if sum(widths) / radius <= span or size <= 8:
+            break
+        size *= .92
+    side = int(size * 2)
+    angle = -sum(widths) / radius / 2
+    for ch, width in zip(text, widths):
+        a = angle + width / 2 / radius
+        angle += width / radius
+        glyph = Image.new("L", (side, side), 0)
+        ImageDraw.Draw(glyph).text((side / 2, side / 2), ch, font=f, fill=255, anchor="mm")
+        glyph = glyph.rotate(-np.degrees(a) if top else np.degrees(a), resample=Image.Resampling.BICUBIC)
+        x = centre + radius * np.sin(a)
+        y = centre - radius * np.cos(a) if top else centre + radius * np.cos(a)
+        mask.paste(255, (int(x - side / 2), int(y - side / 2)), glyph)
+
+
+def impression(canvas, e, values, design, seed):
+    """A rubber stamp pressed on the page: a double ring with words round its top and its bottom and in its
+    middle, or a seal of solid ink with its words left blank, in ink that the paper took unevenly."""
+    x, y, w, h = e["box"]
+    k, side = 3, max(w, h)
+    size = side * k
+    mask = Image.new("L", (size, size), 0)
+    pen = ImageDraw.Draw(mask)
+    centre_words = words(e.get("centre", ""), values) if e.get("centre") else None
+    face = e.get("font", "serif")
+    if e.get("shape") == "seal":
+        pen.rounded_rectangle((0, 0, size - 1, size - 1), size // 14, fill=255)
+        if centre_words:
+            f = font(face if set(map(ord, centre_words)) <= drawn(face) else "serif", int(size * .78 / len(centre_words)), 800)
+            for j, ch in enumerate(centre_words):
+                pen.text((size / 2, size * (j + .5) / len(centre_words)), ch, font=f, fill=0, anchor="mm")
+    else:
+        line = max(3, round(side * .035)) * k
+        outer = size / 2 - line / 2
+        inner = outer - side * .2 * k
+        pen.ellipse((size / 2 - outer, size / 2 - outer, size / 2 + outer, size / 2 + outer), outline=255, width=line)
+        pen.ellipse((size / 2 - inner, size / 2 - inner, size / 2 + inner, size / 2 + inner), outline=255, width=max(2, line * 6 // 10))
+        middle, band = (outer - line / 2 + inner) / 2, outer - line / 2 - inner
+        for key, top in (("top", True), ("bottom", False)):
+            said = words(e[key], values) if e.get(key) else None
+            if said:
+                arc(mask, said, face if set(map(ord, said)) <= drawn(face) else "serif", band * .62, size / 2, middle, top, np.radians(150))
+        for sign in (-1, 1):
+            cx, cy, r = size / 2 + sign * middle, size / 2, band * .26
+            pen.polygon([(cx + (r if i % 2 == 0 else r * .42) * np.sin(i * np.pi / 5), cy - (r if i % 2 == 0 else r * .42) * np.cos(i * np.pi / 5))
+                         for i in range(10)], fill=255)
+        if centre_words:
+            face = "bodoni" if set(map(ord, centre_words)) <= drawn("bodoni") else "serif"
+            height = side * .2 * k
+            while font(face, int(height), 600).getlength(centre_words) > inner * 1.6 and height > 12:
+                height *= .92
+            pen.text((size / 2, size / 2), centre_words, font=font(face, int(height), 600), fill=255, anchor="mm")
+    rng = np.random.default_rng(seed)
+    blot = rng.random((size // 40 + 2, size // 40 + 2))
+    blot = np.asarray(Image.fromarray((blot * 255).astype(np.uint8)).resize((size, size), Image.Resampling.BICUBIC), dtype=np.float32) / 255
+    wear = e.get("wear", .12)
+    density = np.clip((blot - wear) / .5, 0, 1) if wear else np.ones_like(blot)
+    ink = np.asarray(mask, dtype=np.float32) * density * (rng.random((size, size)) >= wear * 2 / 3)
+    mask = Image.fromarray(ink.astype(np.uint8)).resize((w, h), Image.Resampling.LANCZOS)
+    mask = mask.point(lambda v: int(v * e.get("alpha", .85)))
+    if e.get("angle"):
+        mask = mask.rotate(e["angle"], resample=Image.Resampling.BICUBIC, expand=True)
+    canvas.paste(colour(e.get("colour", "accent"), design), (int(x + w / 2 - mask.width / 2), int(y + h / 2 - mask.height / 2)), mask)
+
+
+def torn(image, mask, spec, seed, design):
+    """A photograph torn from its print along the sides that spec names (t, b, l and r): a ragged edge
+    with a narrow fringe of the white paper it was printed on."""
+    w, h = image.size
+    depth, sides = spec.get("depth", 14), spec.get("sides", "tblr")
+    rng = np.random.default_rng(seed)
+
+    def ragged(n, side):
+        if side not in sides:
+            return np.zeros(n), np.zeros(n)
+        coarse = np.interp(np.arange(n), np.linspace(0, n - 1, max(2, n // 28)), rng.random(max(2, n // 28)))
+        fine = np.interp(np.arange(n), np.linspace(0, n - 1, max(2, n // 3)), rng.random(max(2, n // 3)))
+        edge = depth * (.65 * coarse + .35 * fine)
+        return edge, edge + 3 + 6 * np.interp(np.arange(n), np.linspace(0, n - 1, max(2, n // 9)), rng.random(max(2, n // 9)))
+
+    (t0, t1), (b0, b1), (l0, l1), (r0, r1) = ragged(w, "t"), ragged(w, "b"), ragged(h, "l"), ragged(h, "r")
+
+    def outline(top, bottom, left, right):
+        return ([(i * 2, top[i] * 2) for i in range(w)] + [((w - right[j]) * 2, j * 2) for j in range(h)]
+                + [(i * 2, (h - bottom[i]) * 2) for i in range(w - 1, -1, -1)] + [(left[j] * 2, j * 2) for j in range(h - 1, -1, -1)])
+
+    edges = []
+    for line in (outline(t0, b0, l0, r0), outline(t1, b1, l1, r1)):
+        big = Image.new("L", (w * 2, h * 2), 0)
+        ImageDraw.Draw(big).polygon(line, fill=255)
+        edges.append(big.resize((w, h), Image.Resampling.LANCZOS))
+    paper = Image.new("RGB", (w, h), colour("white", design))
+    return Image.composite(image, paper, edges[1]), ImageChops.multiply(mask, edges[0])
+
+
+def perforated(alpha, spec):
+    """The edge of a postage stamp: round bites at an even pitch along each side."""
+    w, h = alpha.size
+    r, pitch = spec.get("radius", 9), spec.get("pitch", 30)
+    big = Image.new("L", (w * 2, h * 2), 255)
+    pen = ImageDraw.Draw(big)
+    for length, place in ((w, lambda a: [(a, 0), (a, h)]), (h, lambda a: [(0, a), (w, a)])):
+        n = max(1, round(length / pitch))
+        for i in range(n):
+            for cx, cy in place((i + .5) * length / n):
+                pen.ellipse(((cx - r) * 2, (cy - r) * 2, (cx + r) * 2, (cy + r) * 2), fill=0)
+    return ImageChops.multiply(alpha, big.resize((w, h), Image.Resampling.LANCZOS))
+
+
 def place(canvas, image, e, design, seed, values=None):
     """A photograph into its slot, with the shape, the frame and its caption, the turn and the shadow
     that the slot asks for."""
     x, y, w, h = e["box"]
+    if e.get("mono"):
+        image = ImageOps.grayscale(image).convert("RGB")
     if e.get("film"):
         image = film(image, seed)
     if e.get("stamp") and values:
@@ -352,6 +616,9 @@ def place(canvas, image, e, design, seed, values=None):
         else:
             pen.rounded_rectangle((0, 0, w * 2, h * 2), e["radius"] * 2, fill=255)
         mask = big.resize((w, h), Image.Resampling.LANCZOS)
+    edge = e.get("edge") or {}
+    if edge.get("torn"):
+        image, mask = torn(image, mask, edge["torn"], seed, design)
     frame = e.get("frame")
     if frame:
         side = frame.get("side", 28)
@@ -364,6 +631,8 @@ def place(canvas, image, e, design, seed, values=None):
         origin = (x - side, y - top)
     else:
         tile, alpha, origin = image, mask, (x, y)
+    if edge.get("perforated"):
+        alpha = perforated(alpha, edge["perforated"])
     if e.get("angle"):
         centre = (origin[0] + tile.width / 2, origin[1] + tile.height / 2)
         tile = tile.convert("RGBA")
@@ -373,11 +642,7 @@ def place(canvas, image, e, design, seed, values=None):
         tile = tile.convert("RGB")
         origin = (int(centre[0] - tile.width / 2), int(centre[1] - tile.height / 2))
     if e.get("shadow"):
-        pad = 40
-        dark = Image.new("L", (alpha.width + 2 * pad, alpha.height + 2 * pad), 0)
-        dark.paste(alpha, (pad, pad))
-        dark = dark.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .34))
-        canvas.paste((40, 30, 20), (origin[0] - pad + 10, origin[1] - pad + 16), dark)
+        drop(canvas, alpha, origin, (10, 16), .34)
     canvas.paste(tile, origin, alpha)
 
 
@@ -396,9 +661,9 @@ def legend(canvas, e, slots, day, design):
 def stops(day):
     """The named stops of the day in order of time, each with its chosen photograph when it has one and
     else the photograph its moment shows. A place to stay is left out."""
-    by_number = {p["number"]: p for p in day["picks"]}
+    by_number = {p["number"]: p for p in day.get("picks", [])}
     rows = []
-    for m in day["moments"]:
+    for m in day.get("moments", []):
         name = shown(m.get("place"))
         if not name or not m.get("start"):
             continue
@@ -449,7 +714,10 @@ def assign(template, picks, prints):
     among slots of one shape the order they were taken. The first slot leads the poster and takes the
     pick that leads the day when it fits there. Otherwise a scene goes before a dish, a document or a
     screen there, the travellers before a stranger, a calm part under its words before a busy one, and a
-    cut that loses much counts less against it. None, with the reason, when the day cannot fill the slots."""
+    cut that loses much counts less against it. A template in the order of time that prints the times of
+    its photographs takes a set that stands in the order they were taken: of those that fit, one from as
+    many moments as the day allows, and of these the best. None, with the reason, when the day cannot fill
+    the slots."""
     slots = [e for e in template["elements"] if e["kind"] == "photo"]
     if len(picks) < len(slots):
         return None, f"needs {len(slots)} photographs, the day has {len(picks)}"
@@ -468,9 +736,29 @@ def assign(template, picks, prints):
                     - strangers(p) - 2 * found.get("busy", 0))
         return p["score"] - 2.5 * found["lost"] - 4 * found["covered"] - .5 * strangers(p)
 
+    if template.get("order") == "time" and any("{time}" in json.dumps(e) for e in template["elements"]):
+        from itertools import combinations
+        fits = {(p["number"], k): fit(p, e) for p in picks for k, e in enumerate(slots)}
+        best = None
+        for group in combinations(sorted(picks, key=lambda p: (p.get("time") or "", p["number"])), len(slots)):
+            spots = [shown(p.get("place")) for p in group]
+            if template.get("distinct") == "spot" and (not all(spots) or len(set(spots)) < len(spots)):
+                continue
+            cuts = [fits[p["number"], k] for k, p in enumerate(group)]
+            if all(cuts):
+                total = (len({p.get("moment", -p["number"]) for p in group}), sum(score(p, c, k == 0) for k, (p, c) in enumerate(zip(group, cuts))))
+                if best is None or total > best[0]:
+                    best = (total, group, cuts)
+        if not best:
+            return None, ("no photographs of different named stops fit the slots in the order they were taken"
+                          if template.get("distinct") == "spot" else "no photographs fit the slots in the order they were taken")
+        return [dict(pick=p, crop=c, element=e, index=i) for i, (p, c, e) in enumerate(zip(best[1], best[2], slots))], None
     chosen, free = [], list(picks)
     for e in slots:
-        options = [(score(p, found, not chosen), -p["number"], p, found) for p in free for found in [fit(p, e)] if found]
+        pool = [p for p in free if p.get("exif")] if e.get("exif") else free
+        if not pool:
+            return None, f"no photograph for slot {len(chosen) + 1} gives its camera's settings"
+        options = [(score(p, found, not chosen), -p["number"], p, found) for p in pool for found in [fit(p, e)] if found]
         if not chosen:
             options = [o for o in options if o[2].get("lead")] or options
         if not options:
@@ -522,7 +810,8 @@ def poster(template, day, prints, design, stills=None, rows=None):
         canvas = grained(canvas, template["grain"], seed)
     by_element = {id(s["element"]): s for s in slots}
     values, texts, named = fields(day), [], set()
-    for e in template["elements"]:
+    route_rows = stops(day)
+    for number, e in enumerate(template["elements"]):
         kind = e["kind"]
         if not set(e.get("with", ())) <= named:
             continue
@@ -531,21 +820,30 @@ def poster(template, day, prints, design, stills=None, rows=None):
             image = cut(prints / s["pick"]["print"], s["crop"]["box"], tuple(e["box"][2:]))
             place(canvas, image, e, design, seed + s["index"], fields(day, s))
         elif kind == "text":
-            written = (write(canvas, e, fields(day, slots[e["slot"]]), design) if "slot" in e
-                       else write(canvas, e, values, design, texts))
+            written = write(canvas, e, fields(day, slots[e["slot"]]) if "slot" in e else values, design, texts)
+            if not written and e.get("need"):
+                return dict(record, skipped=f"the day has no words for {e.get('name') or e['text']}")
             texts += [written] if written else []
             named |= {e["name"]} if written and e.get("name") else set()
         elif kind == "shade":
             shade(canvas, e)
         elif kind == "rule":
-            x, y, w, h = e["box"]
-            ImageDraw.Draw(canvas).rectangle((x, y, x + w - 1, y + h - 1), fill=colour(e.get("colour", "ink"), design))
+            rule(canvas, e, design)
         elif kind == "tape":
             tape(canvas, e, design)
         elif kind == "legend":
             legend(canvas, e, slots, day, design)
         elif kind == "route":
             texts += route(canvas, e, day, prints, design, stills, rows)
+        elif kind == "badge":
+            badge(canvas, e, fields(day, slots[e["slot"]]) if "slot" in e else values, design)
+        elif kind == "dots":
+            dots(canvas, e, design)
+        elif kind == "stamp":
+            if "stop" not in e:
+                impression(canvas, e, values, design, seed + number)
+            elif e["stop"] < len(route_rows):
+                impression(canvas, e, dict(values, stop=route_rows[e["stop"]][1], at=route_rows[e["stop"]][0]), design, seed + number)
         else:
             raise ValueError(f"Unknown element {kind} in the poster template {template['id']}")
     name = f"posters/{template['id']}.jpg"
@@ -635,8 +933,8 @@ def carousel(day, prints, design):
 
 
 def templates(only=None):
-    """The poster templates, all of them or those only names."""
-    found = [json.loads(p.read_text(encoding="utf8")) for p in sorted(TEMPLATES.glob("*.json"))]
+    """The poster templates by rank, all of them or those only names."""
+    found = sorted((json.loads(p.read_text(encoding="utf8")) for p in TEMPLATES.glob("*.json")), key=lambda t: (t["rank"], t["id"]))
     unknown = sorted(set(only or ()) - {t["id"] for t in found})
     if unknown:
         raise ValueError(f"No poster template {', '.join(unknown)}. There are {', '.join(t['id'] for t in found)}")

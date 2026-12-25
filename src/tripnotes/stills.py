@@ -34,6 +34,38 @@ def photograph_time(im):
     return None, "unplaced"
 
 
+def exposure(path):
+    """What the camera says of how it took a photograph, as a poster prints it: its model, the focal
+    length on a full-frame camera when it gives that and else as it gives it, the aperture, the shutter
+    time and the ISO. Empty when it gives no setting, as for a screenshot or a frame of a video."""
+    try:
+        with Image.open(path) as im:
+            tags = im.getexif()
+            exif = tags.get_ifd(34665)
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    try:
+        focal = float(exif.get(41989) or exif.get(37386) or 0)
+        if focal > 0:
+            found["focal"] = f"{round(focal)}mm"
+        if float(exif.get(33437) or 0) > 0:
+            found["aperture"] = f"f/{round(float(exif[33437]), 1):g}"
+        seconds = float(exif.get(33434) or 0)
+        if seconds > 0:
+            found["shutter"] = f"{seconds:g}s" if seconds >= 1 else f"1/{round(1 / seconds)}s"
+        iso = exif.get(34855)
+        iso = iso[0] if isinstance(iso, (tuple, list)) and iso else iso
+        if iso and int(iso) > 0:
+            found["iso"] = f"ISO {int(iso)}"
+    except (TypeError, ValueError, ZeroDivisionError):
+        return {}
+    model = str(tags.get(272) or "").strip("\x00 ")
+    if found and model:
+        found["camera"] = model
+    return found
+
+
 def fingerprints(image):
     ic = image.resize((48, 48), Image.Resampling.LANCZOS)
     values = ic.convert("L").resize((10, 9)).tobytes()

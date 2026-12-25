@@ -1,0 +1,19 @@
+{
+  "id": "quiet",
+  "version": 1,
+  "name": "留白日签",
+  "rank": 60,
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.015,
+  "elements": [
+    {"kind": "text", "text": "Nº {issue:02}", "box": [144, 70, 300, 50], "font": "bodoni-italic", "weight": 600, "size": 32, "lines": 1, "colour": "accent"},
+    {"kind": "text", "text": "{city}", "box": [796, 74, 500, 46], "font": "serif", "weight": 500, "size": 30, "tracking": 8, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "photo", "box": [144, 150, 1152, 1440], "film": true},
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [144, 1636, 820, 90], "font": "serif", "weight": 600, "size": 66, "lines": 1, "least": 44, "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [144, 1734, 820, 64], "font": "display-italic", "size": 46, "lines": 1, "colour": "accent"},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [1000, 1628, 296, 96], "font": "bodoni", "weight": 600, "size": 80, "lines": 1, "align": "right", "colour": "ink"},
+    {"kind": "text", "text": "{weekday_en}", "box": [1000, 1734, 296, 40], "font": "bodoni", "weight": 500, "size": 24, "tracking": 6, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "text": "{stops}", "box": [144, 1830, 1152, 40], "font": "serif", "weight": 430, "size": 26, "tracking": 2, "lines": 1, "colour": "ink"}
+  ]
+}

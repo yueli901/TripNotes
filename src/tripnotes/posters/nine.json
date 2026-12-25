@@ -1,0 +1,26 @@
+{
+  "id": "nine",
+  "version": 1,
+  "name": "八图一字格",
+  "rank": 70,
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.012,
+  "elements": [
+    {"kind": "text", "text": "Nº {issue:02}    {weekday_en}", "box": [72, 64, 800, 44], "font": "bodoni", "weight": 500, "size": 28, "tracking": 5, "lines": 1, "colour": "accent"},
+    {"kind": "text", "text": "{date:%Y.%m.%d}", "box": [868, 64, 500, 44], "font": "bodoni", "weight": 500, "size": 28, "tracking": 5, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [72, 132, 1296, 190], "font": "serif", "weight": 700, "size": 132, "lines": 1, "least": 72, "valign": "center", "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [72, 332, 1296, 84], "font": "display-italic", "size": 60, "lines": 1, "colour": "accent"},
+    {"kind": "photo", "box": [0, 480, 472, 472]},
+    {"kind": "photo", "box": [484, 480, 472, 472]},
+    {"kind": "photo", "box": [968, 480, 472, 472]},
+    {"kind": "photo", "box": [0, 964, 472, 472]},
+    {"kind": "photo", "box": [968, 964, 472, 472]},
+    {"kind": "photo", "box": [0, 1448, 472, 472]},
+    {"kind": "photo", "box": [484, 1448, 472, 472]},
+    {"kind": "photo", "box": [968, 1448, 472, 472]},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [504, 1040, 432, 150], "font": "bodoni", "weight": 600, "size": 132, "lines": 1, "align": "center", "colour": "ink"},
+    {"kind": "rule", "box": [660, 1212, 120, 3], "colour": "ink"},
+    {"kind": "text", "text": ["{stopcount} 站  ·  {weekday}", "{weekday}"], "box": [504, 1240, 432, 50], "font": "serif", "weight": 500, "size": 32, "tracking": 4, "lines": 1, "align": "center", "colour": "accent"}
+  ]
+}

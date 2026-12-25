@@ -1,0 +1,29 @@
+{
+  "id": "press",
+  "version": 1,
+  "name": "报纸头版",
+  "rank": 90,
+  "canvas": [1440, 1920],
+  "ground": "#efe9dc",
+  "grain": 0.02,
+  "elements": [
+    {"kind": "text", "text": ["{city}", "{place}"], "box": [300, 56, 840, 170], "font": "serif", "weight": 900, "size": 150, "tracking": 20, "lines": 1, "align": "center", "valign": "center", "least": 60, "colour": "ink"},
+    {"kind": "text", "text": "Nº {issue:03}\n第 {issue} 天", "box": [72, 80, 220, 120], "font": "serif", "weight": 500, "size": 28, "lines": 2, "colour": "ink"},
+    {"kind": "text", "text": "{date:%Y.%m.%d}\n{weekday}", "box": [1148, 80, 220, 120], "font": "serif", "weight": 500, "size": 28, "lines": 2, "align": "right", "colour": "ink"},
+    {"kind": "rule", "box": [72, 244, 1296, 6], "colour": "ink"},
+    {"kind": "rule", "box": [72, 256, 1296, 2], "colour": "ink"},
+    {"kind": "text", "text": ["{year}年{month}月{dayn}日  {weekday}  ·  {stops}", "{year}年{month}月{dayn}日  {weekday}"], "box": [72, 270, 1296, 44], "font": "serif", "weight": 430, "size": 28, "lines": 1, "align": "center", "colour": "ink"},
+    {"kind": "rule", "box": [72, 324, 1296, 2], "colour": "ink"},
+    {"kind": "text", "text": ["{title}", "{place}"], "box": [72, 350, 1296, 230], "font": "serif", "weight": 900, "size": 124, "lines": 2, "leading": 1.1, "align": "center", "valign": "center", "least": 80, "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [72, 586, 1296, 70], "font": "display-italic", "size": 50, "lines": 1, "align": "center", "colour": "accent"},
+    {"kind": "photo", "box": [72, 680, 1296, 780]},
+    {"kind": "text", "slot": 0, "text": ["{time}  {spot}", "{time}"], "box": [72, 1470, 1296, 44], "font": "serif", "weight": 430, "size": 28, "lines": 1, "colour": "ink"},
+    {"kind": "rule", "box": [72, 1526, 1296, 2], "colour": "ink"},
+    {"kind": "photo", "box": [72, 1548, 420, 300]},
+    {"kind": "text", "text": ["{itinerary}", "{first_time} 至 {last_time}"], "box": [528, 1556, 408, 284], "font": "serif", "weight": 430, "size": 30, "lines": 8, "leading": 1.5, "least": 22, "colour": "ink"},
+    {"kind": "photo", "box": [972, 1548, 396, 300]},
+    {"kind": "rule", "box": [504, 1548, 1, 300], "colour": "ink"},
+    {"kind": "rule", "box": [960, 1548, 1, 300], "colour": "ink"},
+    {"kind": "rule", "box": [72, 1866, 1296, 2], "colour": "ink"}
+  ]
+}

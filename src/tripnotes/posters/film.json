@@ -2,6 +2,7 @@
   "id": "film",
   "version": 1,
   "name": "胶片手账",
+  "rank": 50,
   "canvas": [1440, 1920],
   "ground": "#e9e0d0",
   "grain": 0.03,

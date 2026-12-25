@@ -1,0 +1,25 @@
+{
+  "id": "quad",
+  "version": 1,
+  "name": "四宫格题字",
+  "rank": 20,
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.012,
+  "order": "time",
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 714, 954], "clear": [[360, 740, 354, 214], [48, 48, 330, 72]]},
+    {"kind": "photo", "box": [726, 0, 714, 954], "clear": [[726, 740, 354, 214]]},
+    {"kind": "photo", "box": [0, 966, 714, 954], "clear": [[360, 966, 354, 214]]},
+    {"kind": "photo", "box": [726, 966, 714, 954], "clear": [[726, 966, 354, 214]]},
+    {"kind": "rule", "box": [360, 740, 720, 440], "colour": "paper"},
+    {"kind": "rule", "box": [378, 758, 684, 2], "colour": "ink"},
+    {"kind": "rule", "box": [378, 1160, 684, 2], "colour": "ink"},
+    {"kind": "rule", "box": [378, 758, 2, 404], "colour": "ink"},
+    {"kind": "rule", "box": [1060, 758, 2, 404], "colour": "ink"},
+    {"kind": "text", "text": ["{title}", "{place}", "{city}"], "box": [400, 776, 640, 246], "font": "serif", "weight": 700, "size": 112, "lines": 2, "leading": 1.12, "align": "center", "valign": "center", "least": 64, "colour": "ink"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [400, 1026, 640, 60], "font": "display-italic", "size": 46, "lines": 1, "align": "center", "colour": "accent"},
+    {"kind": "text", "text": "{date:%Y.%m.%d}  {weekday_en}", "box": [400, 1096, 640, 44], "font": "bodoni", "weight": 500, "size": 28, "tracking": 5, "lines": 1, "align": "center", "colour": "ink"},
+    {"kind": "text", "text": "Nº {issue:02}", "box": [60, 60, 300, 60], "font": "bodoni-italic", "weight": 600, "size": 40, "lines": 1, "colour": "ink", "plate": "paper"}
+  ]
+}

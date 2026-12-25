@@ -1,0 +1,22 @@
+{
+  "id": "stamps",
+  "version": 1,
+  "name": "邮票集章",
+  "rank": 75,
+  "canvas": [1440, 1920],
+  "ground": "paper",
+  "grain": 0.02,
+  "order": "time",
+  "elements": [
+    {"kind": "text", "text": ["{title}", "{place}"], "box": [72, 72, 1100, 110], "font": "serif", "weight": 700, "size": 88, "lines": 1, "least": 56, "colour": "ink"},
+    {"kind": "text", "text": ["{date:%Y.%m.%d}  {weekday}  ·  {city}", "{date:%Y.%m.%d}  {weekday}"], "box": [72, 190, 1100, 48], "font": "serif", "weight": 430, "size": 32, "lines": 1, "colour": "ink"},
+    {"kind": "photo", "box": [110, 330, 520, 640], "frame": {"side": 26, "bottom": 96, "colour": "white"}, "edge": {"perforated": {"radius": 9, "pitch": 30}}, "angle": -3, "shadow": true, "caption": {"text": ["{spot}  {time}", "{time}"], "font": "serif", "weight": 600, "size": 34, "lines": 1, "least": 22, "align": "center", "colour": "ink"}},
+    {"kind": "photo", "box": [810, 380, 520, 640], "frame": {"side": 26, "bottom": 96, "colour": "white"}, "edge": {"perforated": {"radius": 9, "pitch": 30}}, "angle": 2.5, "shadow": true, "caption": {"text": ["{spot}  {time}", "{time}"], "font": "serif", "weight": 600, "size": 34, "lines": 1, "least": 22, "align": "center", "colour": "ink"}},
+    {"kind": "photo", "box": [420, 1180, 640, 460], "frame": {"side": 26, "bottom": 96, "colour": "white"}, "edge": {"perforated": {"radius": 9, "pitch": 30}}, "angle": -1.5, "shadow": true, "caption": {"text": ["{spot}  {time}", "{time}"], "font": "serif", "weight": 600, "size": 34, "lines": 1, "least": 22, "align": "center", "colour": "ink"}},
+    {"kind": "stamp", "stop": 0, "box": [600, 1120, 240, 240], "top": "{stop}", "bottom": "{date:%Y.%m.%d}", "centre": "{at}", "colour": "accent", "alpha": 0.85, "angle": -14},
+    {"kind": "stamp", "stop": 1, "box": [1080, 1130, 280, 280], "top": "{stop}", "bottom": "{date:%Y.%m.%d}", "centre": "{at}", "colour": "ink", "alpha": 0.8, "angle": 9},
+    {"kind": "stamp", "stop": 2, "box": [110, 1430, 280, 280], "top": "{stop}", "bottom": "{date:%Y.%m.%d}", "centre": "{at}", "colour": "accent", "alpha": 0.85, "angle": -6},
+    {"kind": "stamp", "stop": 3, "box": [1080, 1500, 280, 200], "top": "{stop}", "bottom": "{date:%Y.%m.%d}", "centre": "{at}", "colour": "dark", "alpha": 0.8, "angle": 4},
+    {"kind": "text", "text": "{stops}", "box": [72, 1790, 1296, 44], "font": "serif", "weight": 430, "size": 28, "tracking": 2, "lines": 1, "colour": "ink"}
+  ]
+}
