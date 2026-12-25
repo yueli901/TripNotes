@@ -148,9 +148,10 @@ def reading(box):
     return stream, depth, tags, length, float((stream.start_time or 0) * stream.time_base)
 
 
-def upright(frame, depth, tags):
-    """A decoded frame as an upright sRGB picture."""
-    return np.rot90(still(*planes(frame, depth), **tags), int(frame.rotation or 0) // 90 % 4)
+def upright(frame, depth, tags, turn=0):
+    """A decoded frame as an upright sRGB picture, turned turn degrees more counterclockwise, as a photograph
+    is turned by its row."""
+    return np.rot90(still(*planes(frame, depth), **tags), (int(frame.rotation or 0) + turn) // 90 % 4)
 
 
 def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST, net=None):
@@ -343,13 +344,14 @@ def plan(day, photos, rows):
             continue
         kind, path, start, end = found
         p = picks[entry["number"]]
+        turn = rows[entry["number"]].get("rotation", {}).get("ccw", 0)
         crop = p.get("development", {}).get("crop") or [0, 0, 1, 1]
         shape = p["width"] / p["height"] * (crop[3] - crop[1]) / (crop[2] - crop[0])
         try:
             with av.open(str(path)) as box:
                 stream, depth, tags, length, first = reading(box)
                 frame = next(box.decode(stream))
-                turned = int(frame.rotation or 0) // 90 % 2
+                turned = (int(frame.rotation or 0) + turn) // 90 % 2
                 sound = box.streams.audio[0] if box.streams.audio else None
                 voice = (sound.codec_context.rate, sound.codec_context.channels) if sound else None
         except (ValueError, OSError, StopIteration, FFmpegError) as error:
@@ -362,7 +364,8 @@ def plan(day, photos, rows):
             continue
         end = length if end is None else end
         beat.update(frames=max(1, round((end - start) * RATE)),
-                    movie=dict(kind=kind, file=path.relative_to(photos).as_posix(), start=round(start, 3), end=round(end, 3)),
+                    movie=dict(kind=kind, file=path.relative_to(photos).as_posix(), start=round(start, 3), end=round(end, 3),
+                               **(dict(turn=turn) if turn else {})),
                     voice=voice)
     return beats
 
@@ -444,7 +447,7 @@ def film(day, prints, photos, rows):
                                 continue
                             while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
                                 if cached is None:
-                                    cached = placed(developed(upright(current, depth, tags), development), entry, page)
+                                    cached = placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page)
                                 put(cached)
                                 done += 1
                             if done >= b["frames"]:
@@ -452,7 +455,7 @@ def film(day, prints, photos, rows):
                             current, cached = frame, None
                         while current is not None and done < b["frames"]:
                             if cached is None:
-                                cached = placed(developed(upright(current, depth, tags), development), entry, page)
+                                cached = placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page)
                             put(cached)
                             done += 1
                 except (ValueError, OSError, FFmpegError) as error:

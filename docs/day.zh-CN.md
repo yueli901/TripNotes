@@ -71,7 +71,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 这一天的视频默认关着，要用 `--enable video` 打开，因为它是人自己选的成品。它把分享的内容连成动态，先是做出来的第一张海报，也就是分享打头的那张，然后按顺序是组图里的每张图。每张图停留一拍，三秒，和一张实况照片一样长，相机记录按下快门前后各 1.5 秒（[Apple 支持](https://support.apple.com/en-us/104966)）。视频 1440 × 1920 像素，与海报一样大，每秒 30 帧，即 iPhone 默认录视频的帧率（[iPhone 使用手册](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)），用 H.264 编码，声音为 AAC。
 
-选中的照片有动态的那一段时，就在自己的位置上播放。实况照片动的那一段和静态的那张放在一起，名字相同，手机就是这样传的，整段播放。视频片段里截出的一帧由 `tripnotes frames` 存成照片，它播放所在那一段景象里自己那一刻前后的部分，最多一拍。动态的部分按照片的显影方式处理，裁成人保留的部分，用照片自己的显影来构图和调光，再放到图里照片的位置。直接裁成海报比例的图按它的裁切框裁，放在纸色底上的图把它放进照片原来的位置，下面照样印时间和停留点。播放时带原声，采样率取这些片段里最高的，有一段是立体声就用立体声，其余部分没有声音。路线卡、美食页和没有动态部分的照片在自己那一拍里不动。动态部分比例和照片不同或读不出来的照片也不动，记录里写明原因。
+选中的照片有动态的那一段时，就在自己的位置上播放。实况照片动的那一段和静态的那张放在一起，名字相同，手机就是这样传的，整段播放。视频片段里截出的一帧由 `tripnotes frames` 存成照片，它播放所在那一段景象里自己那一刻前后的部分，最多一拍。动态的部分按照片的显影方式处理，像扫描时摆正照片那样转正，裁成人保留的部分，用照片自己的显影来构图和调光，再放到图里照片的位置。直接裁成海报比例的图按它的裁切框裁，放在纸色底上的图把它放进照片原来的位置，下面照样印时间和停留点。播放时带原声，采样率取这些片段里最高的，有一段是立体声就用立体声，其余部分没有声音。路线卡、美食页和没有动态部分的照片在自己那一拍里不动。动态部分比例和照片不同或读不出来的照片也不动，记录里写明原因。
 
 做视频需要可选的 PyAV 包（`pip install "tripnotes[video]"`）。没有它时，记录里写明视频没做，这一天的其余部分照样做。目前还没有哪个键能让某张照片不动，或者选它播放动态部分的哪一段。
 
@@ -160,5 +160,5 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
 | `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole` |
-| `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或它不动的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`，以及有没有声音 `sound`。不动的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
+| `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或它不动的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不动的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

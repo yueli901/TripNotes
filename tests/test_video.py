@@ -380,8 +380,8 @@ class DayVideo(unittest.TestCase):
             self.assertTrue(near(picture, (72, 150), (250, 240, 230)), picture[150, 72])
 
     def test_a_movie_is_cut_framed_lit_and_stood_up_as_its_photograph_was(self):
-        rects = {1: [24, 30, 64, 96], 2: [24, 30, 96, 72], 3: [24, 30, 96, 72], 4: [24, 30, 72, 96]}
-        sizes = {1: (400, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400)}
+        rects = {1: [24, 30, 64, 96], 2: [24, 30, 96, 72], 3: [24, 30, 96, 72], 4: [24, 30, 72, 96], 5: [24, 30, 72, 96]}
+        sizes = {1: (400, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400), 5: (400, 300)}
         for n in rects:
             self.still(f"IMG_{n}.JPG", sizes[n])
             self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rects[n], (90, 90, 90)))
@@ -389,19 +389,25 @@ class DayVideo(unittest.TestCase):
         movie(self.photos / "phone" / "IMG_2.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (.25, .25, .75, .75)), 1)
         movie(self.photos / "phone" / "IMG_3.MOV", flat((160, 120), (90, 90, 90)), 1)
         movie(self.photos / "phone" / "IMG_4.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (0, 0, .5, 1)), 1, turned=True)
+        # A camera that keeps no flag in its movies, whose photograph the scan turned upright.
+        movie(self.photos / "phone" / "IMG_5.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (0, 0, .5, 1)), 1)
         developments = {1: dict(crop=[0, 0, .5, 1]), 2: dict(framing=dict(scale=2, matrix=[[2, 0, -.5], [0, 2, -.5], [0, 0, 1]])),
-                        3: dict(curve=[255] * 18, detail=0, vibrance=0), 4: {}}
-        printed = {1: (200, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400)}
+                        3: dict(curve=[255] * 18, detail=0, vibrance=0), 4: {}, 5: {}}
+        printed = {1: (200, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400), 5: (300, 400)}
         day = dict(posters=[], picks=[dict(number=n, width=printed[n][0], height=printed[n][1], development=developments[n]) for n in rects],
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rects[n]) for n in rects])
-        made = video.film(day, self.prints, self.photos, {n: dict(name=f"phone/IMG_{n}.JPG") for n in rects})
+        rows = {n: dict(name=f"phone/IMG_{n}.JPG", **(dict(rotation=dict(ccw=90)) if n == 5 else {})) for n in rects}
+        made = video.film(day, self.prints, self.photos, rows)
         self.assertEqual([b["movie"]["file"] for b in made["beats"]], [f"phone/IMG_{n}.MOV" for n in rects])
-        cut, framed, lit, turned = seen(self.prints / "video" / "day.mp4", [.5, 1.5, 2.5, 3.5])
+        self.assertEqual([b["movie"].get("turn") for b in made["beats"]], [None, None, None, None, 90])
+        cut, framed, lit, turned, scanned = seen(self.prints / "video" / "day.mp4", [.5, 1.5, 2.5, 3.5, 4.5])
         self.assertTrue(near(cut, (84, 78), (230, 40, 40)), cut[78, 84])
         self.assertTrue(near(framed, (28, 34), (230, 40, 40)), framed[34, 28])
         self.assertTrue(near(lit, (72, 66), (255, 255, 255)), lit[66, 72])
         self.assertTrue(near(turned, (60, 40), (230, 40, 40)), turned[40, 60])
         self.assertTrue(near(turned, (60, 116), (40, 40, 200)), turned[116, 60])
+        self.assertTrue(near(scanned, (60, 40), (40, 40, 200)), scanned[40, 60])
+        self.assertTrue(near(scanned, (60, 116), (230, 40, 40)), scanned[116, 60])
 
     def test_a_frame_of_a_clip_plays_a_beat_around_its_moment_inside_its_view(self):
         clip(self.photos / "phone" / "walk.mp4", [(3, 1), (3, 2)])
