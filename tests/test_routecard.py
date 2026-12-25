@@ -55,7 +55,7 @@ def test_the_route_leaves_out_every_place_to_stay_and_what_stands_near_it():
     assert marks[0]["x"] < marks[2]["x"] < marks[1]["x"] and marks[2]["y"] > marks[0]["y"]
 
 
-def test_the_route_leaves_out_where_the_day_began_at_a_place_to_stay():
+def test_the_route_leaves_out_where_the_travellers_slept_the_night_before():
     halts = [halt("Largo Antigo", -100, 0, "08:00", [30]), halt("Igreja Nova", 290, 0, "09:00", [31]),
              halt("Museu Azul", 1500, 0, "10:00", [32]), halt("Jardim Novo", 2000, -800, "15:00", [33])]
     rows = [dict(number=n, time=s["start"], gps=s["centre"], topics={}) for s in halts for n in s["located"]]
@@ -63,7 +63,7 @@ def test_the_route_leaves_out_where_the_day_began_at_a_place_to_stay():
     photos = rows + [shot(1, 1, "22:00", 0, 20), shot(2, 3, "09:00", -90000, 90000)]
     drawn = route(halts, hidden(halts, rows, photos, "2026-06-02"))
     assert [(e["stop"], e["reason"]) for e in drawn["left"]] == [
-        (0, "where the day began at a place to stay"), (1, "within a stop's radius of a place to stay")]
+        (0, "where the travellers slept the night before"), (1, "within a stop's radius of a place to stay")]
     assert [m["names"] for m in drawn["marks"]] == [["Museu Azul"], ["Jardim Novo"]]
     alone = route(halts[:3], hidden(halts[:3], rows[:3], photos, "2026-06-02"))
     assert (alone["marks"], alone["hops"], alone["reason"]) == ([], [], "fewer than two places to draw")

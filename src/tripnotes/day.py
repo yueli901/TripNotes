@@ -372,7 +372,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                 from .themes import resolve
                 design = resolve(spec)
             essay = None if "essay" in off else order(chosen, vectors)[1]
-            hide = hidden(halts, rows, photos, when.isoformat())
+            hide = hidden(halts, rows, photos, when.isoformat(), story.get("places", []))
             drawn = None if "route" in off else route(halts, hide)
             day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,

@@ -493,7 +493,8 @@ class Day(unittest.TestCase):
             return [10.0, round(20 + east / (6371000 * np.radians(1) * np.cos(np.radians(10))), 7)]
 
         shots = [("11 18:00", 50000), ("11 18:05", 50010), ("12 09:00", 0), ("12 09:05", 10), ("12 10:00", 3000), ("12 10:05", 3010),
-                 ("12 12:00", 200), ("12 12:05", 210), ("12 14:00", 5000), ("12 14:05", 5010), ("13 09:00", -50000), ("13 09:05", -50010)]
+                 ("12 12:00", 200), ("12 12:05", 210), ("12 14:00", 5000), ("12 14:05", 5010),
+                 ("13 08:00", -30000), ("13 08:05", -30010), ("13 09:00", 220), ("13 09:05", 230), ("13 12:00", -50000), ("13 12:05", -50010)]
         with tempfile.TemporaryDirectory() as tmp:
             photos, root, story = Path(tmp) / "photos", Path(tmp) / "project", Path(tmp) / "story.json"
             photos.mkdir()
@@ -520,6 +521,13 @@ class Day(unittest.TestCase):
                 self.assertIn("望湖台", [p["place"] for p in day["picks"]])
                 self.assertTrue(any(c.get("mat") and any("云谷寺" in w for w in c["words"]) for c in day["carousel"]), off)
             self.assertEqual(day["route"], None)
+            out = Path(tmp) / "later"
+            quiet(command, ["day", str(root), "2026-03-13", "--out", str(out)])
+            day = record(out)
+            self.assertEqual([s.get("name") for s in day["stops"]], ["", "望湖台", ""])
+            self.assertEqual([(h["stop"], h["reason"]) for h in day["hidden"]], [
+                (1, "within a stop's radius of a place to stay the story names"), (2, "where the trip ended, which may be the home")])
+            self.assertFalse(any("望湖台" in w for p in [*day["posters"], *day["carousel"]] for w in p.get("words", [])))
 
     def test_the_example_day_without_models(self):
         with tempfile.TemporaryDirectory() as tmp:
