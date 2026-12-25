@@ -2,11 +2,11 @@
   <img src="docs/images/hero.jpg" alt="示例书的一组跨页：里斯本章名、红色屋顶的街道，以及一顿海鲜午餐和印在下方的口述原话" width="100%">
 </p>
 
-# Tripnotes · 从相机卷和录音到一本书
+# 梧桐记 · 从相机卷和录音到一本书
 
 **旅途中拍照，沿途说几句话，回家时得到一本像手工做的旅行书。**
 
-Tripnotes 把一次旅行的照片和可选的语音备忘录做成可以付印的旅行书。它是在本机运行的 Python 命令行工具。程序把多部手机和相机的原片合并到同一条时间线，从每组连拍中留下最好的一张，逐张转正、校正和调色，再按展览图录的方式排版。有录音时，程序找出每张照片附近说过的话，一字不改地印在照片旁边。
+梧桐记（英文名 Tripnotes）把一次旅行的照片和可选的语音备忘录做成可以付印的旅行书。它是在本机运行的 Python 命令行工具。程序把多部手机和相机的原片合并到同一条时间线，从每组连拍中留下最好的一张，逐张转正、校正和调色，再按展览图录的方式排版。有录音时，程序找出每张照片附近说过的话，一字不改地印在照片旁边。
 
 成品是印刷的书。没有信息流、账号或云端服务。录音不会被播放，也不会嵌入书中，只用于找回旅行者自己的原话。
 
@@ -46,7 +46,7 @@ tripnotes example
 
 放大后可按区域查阅。**B** 标出四向转正和视觉模型，**H** 详解微旋转与人物保护，**I** 展开亮度曲线和色彩调整，**K** 列出交付前的检查。
 
-![Tripnotes 印刷图录全流程，包含照片转正、图像模型、选片、录音引文、几何校正、色彩曲线、版式与 PDF 校样](docs/workflow.zh-CN.svg)
+![梧桐记印刷图录全流程，包含照片转正、图像模型、选片、录音引文、几何校正、色彩曲线、版式与 PDF 校样](docs/workflow.zh-CN.svg)
 
 1. **导入。** 读取 JPEG、HEIC、HEIF 和 PNG。可以是一个目录，也可以用 `--roll` 为每部设备指定一个子目录。在“照片”里做的编辑代替原图被读取，原图照样保存：手机把编辑和原图放在一起传，按 Apple 给编辑副本起名的方式命名，`IMG_1234` 旁边是 `IMG_E1234`，后面跟上最后一次修改的时间，以最后一次编辑为准。拍摄时间换算到旅行地时区后合并。相机时钟错误或从未设置时，DINOv2 把它的照片与其他设备有时间的照片比对。整体偏差的时钟取统一偏移，即至少八对一致匹配的中位数。同一相机的照片若在另一卷中有带时间的副本，就用副本的时间。其余照片按顺序排布在与之相似的有时间照片之间。人在故事文件的 `times` 里给某张照片的时间代替文件里的时间，同一相机里没有时间的照片排在它两侧。这些时间都是估计值：审阅页会标明，成书只印日期，原话也不按这些时间配图。不加载模型或使用 `--disable clock` 时，这类照片只按邻片定日期。`tripnotes frames` 从视频片段存下的静帧与照片同样读取。
 2. **方向与特征。** TinyLens 分别从 0°、90°、180°、270° 观察每张照片，平均置信度达到 0.80 才转正。YOLOX 检测完整人物，DINOv2-small 提取用于比较相似度的特征。
@@ -339,6 +339,6 @@ GitHub Actions 在 Python 3.10、3.11、3.12 上运行测试，并分别在不�
 
 ## 许可
 
-代码采用 [Functional Source License 1.1 版，以 MIT 为未来许可](LICENSE)（FSL-1.1-MIT）。除竞争性使用以外，可以为任何目的使用、复制、修改和分发。竞争性使用指在商业产品或服务中把它提供给他人，而这个产品或服务可以替代 Tripnotes，或提供实质相同的功能。自己做书、研究和教学都可以。每个版本发布满两年后，也可以按 MIT 许可使用。2026 年 12 月 24 日提交 2e20cc3 及以前的版本以 MIT 许可发布，仍然适用 MIT。字体采用 SIL Open Font License 1.1，授权文本在 `src/tripnotes/fonts/`。示例照片、录音和转写采用 CC BY-NC 4.0。模型权重不随仓库提供，按各自的许可从发布方下载。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。方向模型见 [TinyLens](https://huggingface.co/tinylens/image-orientation-small)，视觉向量见 [DINOv2](https://huggingface.co/Xenova/dinov2-small)，人物检测见 [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)，语音见 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。图录的图组尺度和留白参考了 [C/O Berlin 出版物规格第 6 页](https://co-berlin.org/sites/default/files/2025-11/CO%20Berlin_Specs_2026.pdf#page=6)。
+代码采用 [Functional Source License 1.1 版，以 MIT 为未来许可](LICENSE)（FSL-1.1-MIT）。除竞争性使用以外，可以为任何目的使用、复制、修改和分发。竞争性使用指在商业产品或服务中把它提供给他人，而这个产品或服务可以替代梧桐记，或提供实质相同的功能。自己做书、研究和教学都可以。每个版本发布满两年后，也可以按 MIT 许可使用。2026 年 12 月 24 日提交 2e20cc3 及以前的版本以 MIT 许可发布，仍然适用 MIT。字体采用 SIL Open Font License 1.1，授权文本在 `src/tripnotes/fonts/`。示例照片、录音和转写采用 CC BY-NC 4.0。模型权重不随仓库提供，按各自的许可从发布方下载。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。方向模型见 [TinyLens](https://huggingface.co/tinylens/image-orientation-small)，视觉向量见 [DINOv2](https://huggingface.co/Xenova/dinov2-small)，人物检测见 [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)，语音见 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。图录的图组尺度和留白参考了 [C/O Berlin 出版物规格第 6 页](https://co-berlin.org/sites/default/files/2025-11/CO%20Berlin_Specs_2026.pdf#page=6)。
 
 作者：[Yue Li](https://yueli.dev)
