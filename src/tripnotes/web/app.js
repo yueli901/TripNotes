@@ -5,6 +5,18 @@ const REASONS = {
   "looks like a chosen photograph": "和选中的照片太像", "its moment holds enough chosen photographs": "这个场景选够了",
   "the day is full": "这一天选满了", "its subject is not a traveller": "主角不是旅伴", "it shows food and no traveller": "只有食物，没有旅伴",
   "it shows things and no traveller": "只有物件，没有旅伴", "one shot with a chosen photograph": "和选中的是同一个镜头"};
+const SKIPS = [
+  [/^needs (\d+) photographs, the day has (\d+)$/, "要 $1 张照片，这一天精选了 $2 张"],
+  [/^no photograph fits slot (\d+) without cutting a person$/, "第 $1 个照片位放不下不切到人的照片"],
+  [/^needs (\d+) named stops, the day has (\d+)$/, "要 $1 个有名字的停留点，这一天有 $2 个"],
+  [/^no photographs of different named stops fit the slots in the order they were taken$/, "找不到按拍摄先后、各在不同停留点的一组照片"],
+  [/^no photographs fit the slots in the order they were taken$/, "找不到按拍摄先后放得下的一组照片"],
+  [/^no photograph for slot (\d+) gives its camera's settings$/, "第 $1 个照片位找不到记下相机参数的照片"],
+  [/^the day has no words for (.+)$/, "这一天没有可印的字（$1）"]];
+const skip = reason => {
+  const found = SKIPS.find(([pattern]) => pattern.test(reason));
+  return found ? reason.replace(...found) : reason;
+};
 const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅伴，下面几条都要用到"], held: ["放下路人和物件", "主角是路人、只拍了食物或物件的照片不进精选"],
   shot: ["同一镜头只留一张", "同样的旅伴十秒之内只留一张"], smile: ["看笑容", "旅伴笑得越开心，照片分越高"],
   lead: ["自动选主图", "挑一张旅伴都笑着的照片或一张空镜做海报主图"], food: ["美食页", "没进精选的食物照片拼成组图最后一张"]};
@@ -165,17 +177,22 @@ async function day(name, date) {
   }
   const record = await api(`trips/${name}/days/${date}/day.private.json`);
   const v = "?v=" + encodeURIComponent(record.made.finished);
-  const pictures = [...record.posters.filter(p => p.file).map(p => p.file), ...record.carousel.map(c => c.file)];
+  const posters = record.posters.filter(p => p.file), skipped = record.posters.filter(p => !p.file);
   const base = `/v1/trips/${esc(name)}/days/${date}/`;
+  const picture = (file, lazy) => `<a href="${base}${file}${v}" target="_blank"><img loading="${lazy ? "lazy" : "eager"}" src="${base}${file}${v}" alt=""></a>`;
   const reasons = {};
   for (const p of record.passed) reasons[p.reason] = (reasons[p.reason] || 0) + 1;
   view.innerHTML = `<h1>${date.slice(5).replace("-", ".")} ${weekday(date)}${record.title ? " · " + esc(record.title) : ""}</h1>
     <p class="quiet">${esc(t.title)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食页 ${record.food.photos.length} 张` : ""} · 点图看原尺寸，手机上长按保存</p>
-    <div class="gallery">${pictures.map(f => `<a href="${base}${f}${v}" target="_blank"><img loading="lazy" src="${base}${f}${v}" alt=""></a>`).join("")}</div>
+    ${posters.length ? `<h2>封面 <small>左右滑动换一种，共 ${posters.length} 种</small></h2>
+    <div class="covers">${posters.map((p, i) => `<figure>${picture(p.file, i > 1)}<figcaption>${esc(p.name)} · ${i + 1} / ${posters.length}</figcaption></figure>`).join("")}</div>` : ""}
+    <h2>组图 <small>按分享的顺序，共 ${record.carousel.length} 张</small></h2>
+    <div class="gallery">${record.carousel.map(c => picture(c.file, true)).join("")}</div>
     ${settings}
     <details><summary>为什么这样选</summary><table><tr><th>精选</th><th>时间</th><th>为什么</th></tr>
       ${record.picks.map(p => `<tr><td>#${p.number}</td><td>${esc((p.time || "").slice(11, 16))}</td><td>${esc(RULES[p.rule] || p.rule)}${p.lead ? " · 主图" : ""}</td></tr>`).join("")}</table>
-      <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p></details>`;
+      <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p>
+      ${skipped.length ? `<p class="quiet">这一天没做的封面：${skipped.map(p => `${esc(p.name)}（${esc(skip(p.skipped))}）`).join("，")}</p>` : ""}</details>`;
   document.getElementById("again").onclick = () => build(name, date);
 }
 

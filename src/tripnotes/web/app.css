@@ -24,7 +24,12 @@ label { display: block; font-size: 13px; color: var(--soft); margin: 10px 0 4px;
 .card .empty { width: 100%; aspect-ratio: 3 / 4; border-radius: 10px; margin-bottom: 8px; background: repeating-linear-gradient(45deg, var(--line) 0 1px, transparent 1px 12px); display: flex; align-items: center; justify-content: center; color: var(--soft); font-size: 14px; }
 .card b { display: block; font-weight: 600; }
 .card span { color: var(--soft); font-size: 13px; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+h2 small { font-size: 13px; font-weight: 400; color: var(--soft); margin-left: 6px; }
+.covers { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 14px; }
+.covers figure { flex: 0 0 min(84%, 380px); margin: 0; scroll-snap-align: start; }
+.covers img { width: 100%; aspect-ratio: 3 / 4; display: block; border-radius: 6px; box-shadow: 0 4px 14px rgba(40, 30, 20, .14); background: var(--line); }
+.covers figcaption { font-size: 13px; color: var(--soft); margin-top: 8px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .gallery a { display: block; }
 .gallery img { width: 100%; display: block; border-radius: 6px; box-shadow: 0 6px 24px rgba(40, 30, 20, .12); background: var(--line); }
 details { background: var(--card); border-radius: 14px; padding: 10px 16px; margin: 18px 0; }
@@ -39,4 +44,4 @@ th { color: var(--soft); font-weight: 500; }
 .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 8px 0; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
 form.box { background: var(--card); border-radius: 16px; padding: 16px; max-width: 520px; }
-@media (max-width: 560px) { .gallery { grid-template-columns: 1fr; } h1 { font-size: 22px; } }
+@media (max-width: 560px) { .gallery { grid-template-columns: 1fr 1fr; gap: 10px; } h1 { font-size: 22px; } }
