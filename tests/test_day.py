@@ -239,6 +239,27 @@ class Picks(unittest.TestCase):
         full = {p["number"]: p["reason"] for p in D.picks(rows, {}, {}, vectors, most=1, party=["a"])[1]}
         self.assertEqual((full[5], full[9]), ("it shows food and no traveller",) * 2)
 
+    def test_each_rule_of_the_day_switches_off_alone_and_a_persons_choice_holds(self):
+        rows, vectors = self.day(), {k: np.eye(8)[k - 1] for k in range(1, 9)}
+
+        def run(off, story=None, most=D.MOST):
+            chosen, passed = D.picks(rows, story or {}, {}, vectors, most=most, party=["a"], off=off)
+            return chosen, {p["number"]: p["reason"] for p in passed}
+
+        chosen, passed = run({"held"})
+        self.assertEqual(([p["number"] for p in chosen], passed), ([1, 2, 8, 3, 4, 5, 6], {7: "one shot with a chosen photograph"}))
+        self.assertEqual([p["number"] for p in run({"shot"})[0]], [1, 2, 7, 8, 3, 6])
+        scores = {p["number"]: p["score"] for p in run({"smile"})[0]}
+        self.assertEqual(scores[2], scores[3])
+        self.assertFalse(any(p["lead"] for p in run({"lead"})[0]))
+        self.assertEqual([p["number"] for p in run({"lead"}, {"lead": [3]})[0] if p["lead"]], [3])
+        chosen, passed = D.picks(rows, {}, {}, vectors, party=["a"])
+        self.assertEqual(D.food(chosen, passed, rows, {}, vectors, off={"food"}), ([], []))
+        self.assertEqual([p["number"] for p in D.food(chosen, passed, rows, {"food": {"5": True}}, vectors, off={"food"})[0]], [5])
+        self.assertEqual(D.food(*D.picks(rows, {}, {}, vectors, party=["a"], off={"held"}), rows, {}, vectors), ([], []))
+        full = D.picks(rows, {}, {}, vectors, most=2, party=["a"], off={"held"})
+        self.assertEqual([p["number"] for p in D.food(*full, rows, {}, vectors)[0]], [5])
+
     def test_only_a_face_marked_or_taken_strictly_lets_a_photograph_lead(self):
         row = self.day()[1]
         self.assertTrue(D.seen(row, ["a"])["lead"])
@@ -304,6 +325,13 @@ class Day(unittest.TestCase):
             self.assertEqual(size(out / plate["print"])[1], "JPEG")
             self.assertEqual(day["carousel"][-1]["file"], f"carousel/{len(picks) + 1:02}.jpg")
             self.assertEqual([c["number"] for c in day["carousel"][-1]["food"]], [plate["number"]])
+            self.assertEqual(day["off"], [])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "alone"), "--disable", "travellers", "--disable", "food"])
+            alone = record(Path(tmp) / "alone")
+            self.assertEqual((alone["off"], alone["food"]["photos"], len(alone["carousel"])), (["food", "travellers"], [], len(alone["picks"])))
+            self.assertFalse(any("travellers" in p or p["lead"] for p in alone["picks"]))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                command(["day", str(root), "2026-03-12", "--disable", "nonesuch"])
 
     def test_the_example_day_without_models(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -15,6 +15,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--out` | A new folder for the outputs. The default, `days/DATE/` in the project, is replaced in one step when the day is made again |
 | `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
+| `--disable` | Switches off one of the day's own rules, described under Switches below. Repeatable |
 
 An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A day takes from the project's store what it measured and developed before, so made again it measures and develops only the photographs it has not seen. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
 
@@ -42,13 +43,26 @@ One pick leads the day, and the first slot of each poster takes it when it fits 
 
 ## The food page
 
-The share of a day ends with its food: the photographs held back because they show food and no traveller, on one picture of the posters' shape, after the picks. The page belongs to the share alone. The book never reads it and keeps every photograph of food where it was taken. The page takes them best first by the score of the picks and as the picks are taken: each shows no person, neither a face nor a figure that a poster's cut keeps whole, each is unlike those already on it (likeness under 0.85), a moment gives at most three, or one without the vectors of a scan with models, and the page holds at most nine, as many as the picks. `food` in the story file sets a photograph of the day on the page with `true`, ahead of the others, or keeps one off it with `false`, by number as every other choice, so a day without marked faces can have a page too:
+The share of a day ends with its food: the photographs passed over that show food and no traveller, on one picture of the posters' shape, after the picks. The page belongs to the share alone. The book never reads it and keeps every photograph of food where it was taken. The page takes them best first by the score of the picks and as the picks are taken: each shows no person, neither a face nor a figure that a poster's cut keeps whole, each is unlike those already on it (likeness under 0.85), a moment gives at most three, or one without the vectors of a scan with models, and the page holds at most nine, as many as the picks. `food` in the story file sets a photograph of the day on the page with `true`, ahead of the others, or keeps one off it with `false`, by number as every other choice, so a day without marked faces can have a page too:
 
 ```json
 "food": {"7": true, "9": false}
 ```
 
 The page prints the date and its place in the carousel on the paper of the day, and sets the photographs below in reading order, the last row centred, in as many columns as make the cells closest in shape to the photographs. Each is cut to its cell without cutting a face or a person, or set whole in it when no cut keeps them.
+
+## Switches
+
+`--disable` switches off one of the day's own rules, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`.
+
+| Switch | Turns off |
+| --- | --- |
+| `travellers` | Knowing the travellers by the faces marked on the trip. Every rule below needs them, so the picks are made as without marked faces |
+| `held` | Holding back a photograph whose subject is someone else, or that shows food or things, when no traveller's face shows |
+| `shot` | Passing over a photograph of the same travellers within ten seconds of a chosen one of their moment |
+| `smile` | Weighing what the travellers add to a photograph by how happy their faces read. They add it in full |
+| `lead` | The rule that lets a pick lead the day. Only a photograph under `lead` leads |
+| `food` | Gathering the food page. Only photographs that `food` sets true go on it |
 
 ## The posters
 
@@ -79,6 +93,7 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `picks` | The chosen photographs, each with `number`, `name`, `sha256`, `time`, the `rule` that chose it (`lead`, `cover`, `featured`, `kept`, `posted` or `best of the rest`), `lead`, true for the pick that leads the day, its `score` and its `rank` among the `of` candidates of its moment, `topic`, `aesthetic`, `quality`, `highlights`, the boxes of its `people` and `faces`, the faces that come back (`recurring`), the closest chosen photograph (`like`, `likeness`), its `moment` and `place`, its `print` with its `width`, `height` and `development`. With marked faces also the `travellers` whose faces show, the `kind` it shows most (`scenery`, `people`, `food` or `things`), its `subject` (`traveller`, `someone else` or `null`), the travellers' `smile` and their `credit` |
 | `food` | The food page: its `photos`, best first, each with `number`, `name`, `sha256`, `time`, the `rule` that set it (`food` or `held food`), `score`, `print`, `width`, `height`, `people`, `faces` and `development`, and the photographs of food it `left` off, each with its `reason`: `a person keeps it off the page`, `it shows a person`, `looks like a photograph on the page` (with `like` and `likeness`), `its moment holds enough photographs on the page` (with `held`) or `the page is full` |
 | `passed` | Every other candidate, with its `score` and the `reason`: `looks like a chosen photograph` (with `like` and `likeness`), `its moment holds enough chosen photographs` (with `held`) or `the day is full`, and with marked faces also `its subject is not a traveller`, `it shows food and no traveller`, `it shows things and no traveller` or `one shot with a chosen photograph` (with `like` and `seconds`), with the same five fields as a pick |
+| `off` | The day's rules switched off with `--disable` |
 | `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
 | `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |

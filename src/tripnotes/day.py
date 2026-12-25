@@ -28,6 +28,15 @@ SUBJECT, FIGURE = .09, .08
 # Two photographs of one moment that show the same travellers within ten seconds are one shot: past it,
 # the gaps between shots of the same travellers thin out.
 WINDOW = 10
+# The day's own rules, each with the switch of `tripnotes day --disable` that turns it off. A person's own
+# choices in the story file hold with any of them off.
+MODULES = dict(
+    travellers="know the travellers by the faces marked on the trip, which every rule below needs",
+    held="hold back a photograph of someone else, or of food or things, that shows no traveller",
+    shot="pass over a photograph of the travellers within ten seconds of a chosen one of their moment",
+    smile="weigh what the travellers add to a photograph by how happy their faces read",
+    lead="let the best pick of a happy traveller or of an empty view lead the day",
+    food="gather the photographs of food that show no traveller on the day's food page")
 
 
 def likeness(r, others, vectors):
@@ -73,7 +82,7 @@ def seen(r, party):
                 credit=min(1.1, 2.5 * travel) + .42 * min(2, len(mine)))
 
 
-def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=()):
+def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=(), off=()):
     """The best photographs of a day in the order they were taken, each with the rule that chose it,
     and every other candidate with the reason it was passed over. One pick leads the day's posters.
 
@@ -87,6 +96,7 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
     with what the travellers add to it, as seen tells, and one seen holds back stays out. So does one
     that shows the same travellers as a chosen photograph of its moment within WINDOW seconds. The best
     pick that may lead the day leads it. Without party, only a photograph the person chose to lead does.
+    off names the rules of MODULES that are switched off.
     """
     from .curate import merit, subject
     omitted = {int(n) for n in story.get("omit", {})}
@@ -99,7 +109,7 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
                 return merit(r)
             v = x[r["number"]]
             return (r["quality"] - min(1.1, 2.5 * r["human_share"]) - 2.2 * r["highlights"] + .19 * (r.get("aesthetic", 5) - 5)
-                    + v["credit"] * v["smile"])
+                    + v["credit"] * (1 if "smile" in off else v["smile"]))
 
     def own(r):
         n = r["number"]
@@ -126,7 +136,7 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
     for r in mine + sorted((r for r in candidates if not own(r)), key=lambda r: (-score(r), r["number"])):
         n, found = r["number"], near(r)
         held = sum(by_number[c]["scene"] == r["scene"] for c in chosen)
-        if party and x[n]["held"] and not own(r):
+        if party and x[n]["held"] and not own(r) and "held" not in off:
             passed[n] = dict(reason=x[n]["held"])
         elif len(chosen) >= most:
             passed[n] = dict(reason="the day is full")
@@ -134,14 +144,15 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
             chosen[n] = own(r)
         elif found:
             passed[n] = dict(reason="looks like a chosen photograph", like=found[1], likeness=round(found[0], 3))
-        elif party and (same := shot(r)):
+        elif party and "shot" not in off and (same := shot(r)):
             passed[n] = dict(reason="one shot with a chosen photograph", like=same[0], seconds=same[1])
         elif held >= (share if vectors else 1):
             passed[n] = dict(reason="its moment holds enough chosen photographs", held=held)
         else:
             chosen[n] = "best of the rest"
     keyed = [n for n, rule in chosen.items() if rule == "lead"]
-    lead = keyed[0] if keyed else max((n for n in chosen if party and x[n]["lead"]), key=lambda n: (score(by_number[n]), -n), default=None)
+    lead = keyed[0] if keyed else max((n for n in chosen if party and x[n]["lead"] and "lead" not in off),
+                                      key=lambda n: (score(by_number[n]), -n), default=None)
 
     def evidence(n):
         v = x.get(n)
@@ -163,20 +174,20 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
             [dict(number=n, score=round(score(by_number[n]), 3), **why, **evidence(n)) for n, why in sorted(passed.items())])
 
 
-def food(chosen, passed, rows, story, vectors, most=MOST, share=SHARE):
+def food(chosen, passed, rows, story, vectors, most=MOST, share=SHARE, off=()):
     """The photographs of the day's food page, best first, and why each other photograph held back for
     its food stays off it. The page belongs to the share alone, and the album keeps food in time order.
 
-    The page gathers the photographs held back because they show food and no traveller, best first by
+    The page gathers the photographs passed over that show food and no traveller, best first by
     the score of the picks and as the picks are gathered: while each shows no person, a face or a figure
     a cut keeps whole, looks like none already on the page and its moment holds fewer than share there,
-    up to most. A photograph of the day that the story's food sets true goes on the page first, and one
-    it sets false stays off."""
+    up to most, unless off holds food. A photograph of the day that the story's food sets true goes on the
+    page first, and one it sets false stays off."""
     from .poster import guarded
     said = {int(n): bool(v) for n, v in story.get("food", {}).items()}
     scored = {p["number"]: p for p in chosen + passed}
     by_number = {r["number"]: r for r in rows if r["number"] in scored}
-    plates = [p for p in passed if p["reason"] == "it shows food and no traveller"]
+    plates = [] if "food" in off else [p for p in passed if p.get("kind") == "food" and p.get("subject") != "someone else" and p.get("travellers") == []]
     mine = sorted((p for p in scored.values() if said.get(p["number"])), key=lambda p: (-p["score"], p["number"]))
     page, left = [], [dict(number=p["number"], reason="a person keeps it off the page") for p in plates if said.get(p["number"]) is False]
     for p in mine + sorted((p for p in plates if p["number"] not in said), key=lambda p: (-p["score"], p["number"])):
@@ -245,12 +256,12 @@ def counts(rows, found, chosen, notes, halts):
                 moments=len(found), picks=len(chosen), posts=len(notes), stops=len(halts))
 
 
-def make(root, when, out=None, member=None, only=None):
+def make(root, when, out=None, member=None, only=None, off=()):
     """Write the outputs of one day of a prepared project into out, or else into the project's days folder.
 
     The day is seen by the whole trip, or by member, who also sees the posts kept for their own eyes. A post
     seen by its author alone never makes a photograph count as shown to the trip. only names the posters
-    to make, all of them by default."""
+    to make, all of them by default, and off the rules of MODULES to switch off."""
     from . import __version__
     from . import posts as sent
     from .book import prepare
@@ -304,10 +315,10 @@ def make(root, when, out=None, member=None, only=None):
             seen = {f["id"]: f["visible"] for f in fates}
             notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
-            party = sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
+            party = [] if "travellers" in off else sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
             vectors = features(folder)
-            chosen, passed = picks(rows, story, shown, vectors, party=party)
-            plates, left = food(chosen, passed, rows, story, vectors)
+            chosen, passed = picks(rows, story, shown, vectors, party=party, off=off)
+            plates, left = food(chosen, passed, rows, story, vectors, off=off)
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
                 for p in chosen:
@@ -349,7 +360,7 @@ def make(root, when, out=None, member=None, only=None):
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,
                        stops=[{k: s.get(k) for k in ("start", "end", "name", "named", "located", "timed")} for s in halts],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), posts=notes,
-                       counts=counts(rows, found, chosen, notes, halts))
+                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
             day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
             day["made"] = dict(version=__version__, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -376,9 +387,11 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="new folder for the outputs (default: PROJECT/days/DATE)")
     parser.add_argument("--member", help="the member who sees the day, with the posts kept for their own eyes (default: the whole trip)")
     parser.add_argument("--templates", help="the posters to make, such as magazine,frames (default: all)")
+    parser.add_argument("--disable", action="append", choices=list(MODULES), default=[],
+                        help="switch off one of the day's rules, as docs/day.md describes them. Repeatable")
     args = parser.parse_args(argv)
     only = [t.strip() for t in args.templates.split(",") if t.strip()] if args.templates else None
-    print("Ready", make(args.project, args.date, args.out, args.member, only), flush=True)
+    print("Ready", make(args.project, args.date, args.out, args.member, only, args.disable), flush=True)
 
 
 if __name__ == "__main__":
