@@ -5,16 +5,20 @@ from datetime import datetime
 import io
 import json
 from pathlib import Path
+import plistlib
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import wave
+import zlib
 
+import numpy as np
 from PIL import Image
 
-from tripnotes import pdfio, project
+from tripnotes import edits, pdfio, project
 from tripnotes.book import main, prepare
+from tripnotes.develop import develop
 from tripnotes.passages import load_tracks
 from tripnotes import record as trip
 from tripnotes.record import carry, merge, pieces, turns
@@ -29,6 +33,17 @@ from tripnotes.words import correct
 def rows(*hashes, times=()):
     stamps = dict(zip(hashes, times))
     return [dict(number=n, sha256=h, time=stamps.get(h)) for n, h in enumerate(hashes, 1)]
+
+
+def aae(path, adjustments, form="com.apple.photo"):
+    """The recipe of an edit as Photos writes it beside the edit: a property list whose adjustmentData is JSON
+    compressed with deflate and no header, each adjustment with its identifier and whether it is on."""
+    inner = dict(adjustments=[dict(identifier=name, enabled=on, formatVersion=1, settings={}) for name, on in adjustments], formatVersion=1,
+                 metadata=dict(masterWidth=400, masterHeight=300, orientation=1), versionInfo=dict(buildNumber="test", appVersion="1", schemaRevision=0))
+    packer = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+    data = packer.compress(json.dumps(inner).encode()) + packer.flush()
+    path.write_bytes(plistlib.dumps(dict(adjustmentFormatIdentifier=form, adjustmentFormatVersion="1.4", adjustmentBaseVersion=0, adjustmentData=data,
+                                         adjustmentEditorBundleID="com.apple.mobileslideshow", adjustmentRenderTypes=0)))
 
 
 def photo(path, minute, shade):
@@ -137,6 +152,64 @@ class Record(unittest.TestCase):
                 photo(base / "phone" / "IMG_E0002.jpg", 3, 6)
                 with self.assertRaisesRegex(ValueError, "Source files changed"):
                     prepare(flat, base / "made", story, Watch(), cached=True)
+
+    def test_an_edit_keeps_its_own_look_unless_its_recipe_only_frames_or_mends_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            aae(base / "IMG_E0001~20261225T101500.AAE", [("SmartTone", True), ("Effect", True), ("WhiteBalance", False), ("Crop", True)])
+            # Apple names the recipe after the original when it exports one, and the edit's own recipe comes first.
+            aae(base / "IMG_0001.AAE", [("Crop", True)])
+            aae(base / "IMG_0002.AAE", [("Crop", True), ("WhiteBalance", False), ("LivePhotoKeyFrame", True)])
+            aae(base / "IMG_E0003.aae", [("Crop", True)], form="com.apple.Markup")
+            (base / "IMG_E0004.AAE").write_bytes(b"not a property list")
+            (base / "IMG_E0005.AAE").write_bytes(b'<?xml version="1.0"?><plist><dict><key>adjustmentData')
+            self.assertEqual(edits.look(base / "IMG_E0001~20261225T101500.jpg"),
+                             dict(own=True, why="its recipe sets its light or colour", recipe="IMG_E0001~20261225T101500.AAE",
+                                  adjustments=["Crop", "Effect", "SmartTone"]))
+            self.assertEqual(edits.look(base / "IMG_E0002.heic"), dict(own=False, why="its recipe only frames or mends it", recipe="IMG_0002.AAE",
+                                                                         adjustments=["Crop", "LivePhotoKeyFrame"]))
+            unread = "its recipe holds no adjustments of Photos that can be read"
+            self.assertEqual(edits.look(base / "IMG_E0003.jpg"), dict(own=True, why=unread, recipe="IMG_E0003.aae", format="com.apple.Markup"))
+            for n in (4, 5):
+                self.assertEqual(edits.look(base / f"IMG_E000{n}.jpg"), dict(own=True, why=unread, recipe=f"IMG_E000{n}.AAE"))
+            self.assertEqual(edits.look(base / "IMG_E0006.jpg"), dict(own=True, why="it has no recipe beside it"))
+            self.assertIsNone(edits.look(base / "IMG_0002.heic"))
+
+    def test_the_print_of_an_edit_with_a_look_of_its_own_takes_no_automatic_tone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            photos, stills = base / "photos", base / "stills"
+            photos.mkdir()
+            stills.mkdir()
+            # A dim ramp, which the automatic tone lightens.
+            ramp = np.tile(np.linspace(20, 120, 400).astype(np.uint8), (300, 1))
+            names = {1: "IMG_E0001.jpg", 2: "IMG_E0002.jpg", 3: "IMG_0003.jpg"}
+            for name in names.values():
+                for folder in (photos, stills):
+                    Image.fromarray(np.stack([ramp] * 3, axis=2)).save(folder / name, quality=95)
+            aae(photos / "IMG_E0001.AAE", [("SmartTone", True)])
+            aae(photos / "IMG_E0002.AAE", [("Crop", True)])
+
+            def rows():
+                return [dict(number=n, name=name, file=name, sha256=digest(photos / name), time=f"2026-03-12T10:0{n}:00", scene=0,
+                             width=400, height=300, ratio=4 / 3) for n, name in names.items()]
+            made, again = rows(), rows()
+            with contextlib.redirect_stdout(io.StringIO()):
+                develop(made, photos, stills, base / "work", {}, disabled=("level",))
+                develop(again, photos, stills, base / "again", {"develop": {"1": {"tone": True}}}, disabled=("level",))
+            self.assertEqual([r["development"]["options"]["tone"] for r in made], [False, True, True])
+            self.assertEqual(made[0]["development"]["edited"], dict(own=True, why="its recipe sets its light or colour", recipe="IMG_E0001.AAE",
+                                                                    adjustments=["SmartTone"]))
+            self.assertEqual((made[1]["development"]["edited"]["own"], "edited" in made[2]["development"]), (False, False))
+            light = []
+            for r in made:
+                with Image.open(base / "work" / r["file"]) as im:
+                    light.append(float(np.asarray(im.convert("L"), dtype=float).mean()))
+            # The edit keeps its light, which the automatic tone changes in the others.
+            self.assertLess(abs(light[0] - ramp.mean()), 2, light)
+            self.assertGreater(min(abs(v - ramp.mean()) for v in light[1:]), 10, light)
+            # The story turns the tone back on for the edit.
+            self.assertTrue(again[0]["development"]["options"]["tone"])
 
     def test_an_edit_takes_the_choices_of_its_original_but_those_that_name_a_part_of_the_picture(self):
         story = dict(sources=dict(photos=["a", "b"]), keep=[2], cover=2, lead=[2], times={"2": "2026-06-04T10:00"}, omit={"1": "blurred"},

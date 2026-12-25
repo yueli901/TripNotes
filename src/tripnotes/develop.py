@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from . import framing
+from . import edits,framing
 from .stills import decode
 from . import tone
 def source(row,originals,stills):
@@ -163,6 +163,8 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=No
     the same file, framing boxes, light and options takes its kept print and proof thumbnails."""
     defaults={k:k not in disabled for k in ("tone","level","zoom")}
     overrides=story.get("develop",{})
+    # An edit made in Photos keeps the look given it there, unless its recipe only frames or mends it.
+    looks={r["number"]:edits.look(originals/r["name"]) for r in photos} if originals is not None else {}
     shelf=None
     if store and originals is not None and not reflow:
         from . import stills as reader
@@ -179,6 +181,8 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=No
             opts=defaults.copy() if n not in story.get("clippings",[]) else dict.fromkeys(defaults,False)
             if part(n,story):
                 opts["zoom"]=False
+            if (looks.get(n) or {}).get("own"):
+                opts["tone"]=False
             override=overrides.get(str(n),{})
             if not all(k in opts and type(v)==bool for k,v in override.items()):
                 raise ValueError(f"Invalid develop override for {n}")
@@ -211,6 +215,8 @@ def develop(photos,originals,stills,work,story,disabled=(),reflow=False,store=No
             meta["profile"]=profile
             if box:
                 meta["crop"]=box
+            if looks.get(n):
+                meta["edited"]=looks[n]
             row["development"]=meta
             row["file"]=(scene/f"{n:04}.jpg").as_posix()
             after.save(work/row["file"],quality=91,subsampling=0)
