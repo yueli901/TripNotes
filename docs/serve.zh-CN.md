@@ -53,7 +53,7 @@ tripnotes serve /srv/tripnotes
 | `PUT /v1/trips/旅行/files/SHA256?device=D&name=N` | 把请求体存成设备 D 的原片 N。服务对收到的内容算哈希，对不上就拒绝（422）。同一台设备再发同一个文件什么都不变（返回 200，否则 201），同一台设备用过的文件名换了内容会被拒绝（409）。路径里不带 SHA-256 时，服务只负责算。最大 2 GB |
 | `HEAD /v1/trips/旅行/files/SHA256` | 这趟旅行有没有这个文件，任何设备的都算，加 `?device=D` 只看一台 |
 | `POST /v1/trips/旅行/prepare`、`POST /v1/trips/旅行/make` | 排队整理，或者排队做书 |
-| `POST /v1/trips/旅行/days/日期/build` | 按整趟旅行看到的样子排队做这一天，`off` 写要关掉的规则。不接受 `member`：某位成员自己看的版本由 `tripnotes day --member` 做到单独的目录里（见 [day.zh-CN.md](day.zh-CN.md)） |
+| `POST /v1/trips/旅行/days/日期/build` | 按整趟旅行看到的样子排队做这一天，`off` 写要关掉的规则，`on` 写要打开的默认关着的规则（`essay`）。不接受 `member`：某位成员自己看的版本由 `tripnotes day --member` 做到单独的目录里（见 [day.zh-CN.md](day.zh-CN.md)） |
 | `POST /v1/trips/旅行/posts` | 排队收一条投稿或一组，和 `tripnotes post` 一样存下，任务记录里有回执（见 [posts.zh-CN.md](posts.zh-CN.md)） |
 | `GET /v1/trips/旅行/story`、`POST /v1/trips/旅行/story` | 项目的故事文件，或者换一份新的。这趟旅行正在整理、做某一天或做书时拒绝 |
 | `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg` 或 `posters/模板.jpg` 等 |

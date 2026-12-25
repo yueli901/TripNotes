@@ -40,6 +40,9 @@ MODULES = dict(
     visits="cut each stop into visits named by the places their photographs show, from an OpenStreetMap extract",
     essay="order the carousel as a photo essay: the lead first, the picks that change most from one to the next, a closing view or dusk last",
     route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay")
+# The rules of MODULES that stay off unless a person turns them on with `tripnotes day --enable`: the photo essay,
+# until its order is measured against the order taken.
+ASKED = ("essay",)
 
 
 def likeness(r, others, vectors):
@@ -259,12 +262,12 @@ def counts(rows, found, chosen, notes, halts):
                 moments=len(found), picks=len(chosen), posts=len(notes), stops=len(halts))
 
 
-def make(root, when, out=None, member=None, only=None, off=()):
+def make(root, when, out=None, member=None, only=None, off=(), on=()):
     """Write the outputs of one day of a prepared project into out, or else into the project's days folder.
 
     The day is seen by the whole trip, or by member, who also sees the posts kept for their own eyes. A post
     seen by its author alone never makes a photograph count as shown to the trip. only names the posters
-    to make, all of them by default, and off the rules of MODULES to switch off."""
+    to make, all of them by default, off the rules of MODULES to switch off, and on those of ASKED to switch on."""
     from . import __version__
     from . import posts as sent
     from .book import prepare
@@ -282,6 +285,7 @@ def make(root, when, out=None, member=None, only=None, off=()):
     from .stills import exposure
     from .store import Store
     started = perf_counter()
+    off = sorted((set(ASKED) - set(on)) | set(off))
     root = root.resolve()
     token = json.loads((root / "project.private.json").read_text(encoding="utf8"))["id"]
     work = root / "work"
@@ -406,9 +410,11 @@ def main(argv=None):
     parser.add_argument("--templates", help="the posters to make, such as magazine,frames (default: all)")
     parser.add_argument("--disable", action="append", choices=list(MODULES), default=[],
                         help="switch off one of the day's rules, as docs/day.md describes them. Repeatable")
+    parser.add_argument("--enable", action="append", choices=list(ASKED), default=[],
+                        help="switch on a rule that is off unless asked for: the photo essay. Repeatable")
     args = parser.parse_args(argv)
     only = [t.strip() for t in args.templates.split(",") if t.strip()] if args.templates else None
-    print("Ready", make(args.project, args.date, args.out, args.member, only, args.disable), flush=True)
+    print("Ready", make(args.project, args.date, args.out, args.member, only, args.disable, args.enable), flush=True)
 
 
 if __name__ == "__main__":

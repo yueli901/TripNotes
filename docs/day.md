@@ -16,6 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes, into the folder of `--out`, which must lie outside the project's `days/`, as the household service shows that folder to every device. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
 | `--disable` | Switches off one of the day's own rules, described under Switches below. Repeatable |
+| `--enable` | Switches on the one rule that is off unless asked for, `essay`, described under Switches below |
 
 An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A day takes from the project's store what it measured and developed before, so made again it measures and develops only the photographs it has not seen. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
 
@@ -26,7 +27,7 @@ An unknown template or a name that is not a member stops the command before any 
 | `day.private.json` | The record of the day, described below |
 | `picks/01.jpg` and on | The chosen photographs, developed, in the order they were taken |
 | `posters/TEMPLATE.jpg` | One poster for each template the day can fill, 1440 × 1920 pixels |
-| `carousel/01.jpg` and on | The pictures of a post that holds pictures of one shape, in the order of the photo essay: each chosen photograph as a picture of the posters' shape, the route card after the first picture, and the food page before the essay's ending, or last when the day has no ending |
+| `carousel/01.jpg` and on | The pictures of a post that holds pictures of one shape, in the order taken, or of the photo essay when it is on: each chosen photograph as a picture of the posters' shape, the route card after the first picture, and the food page last, or before the essay's ending |
 | `food/01.jpg` and on | The photographs of the food page, developed, best first |
 
 ## The best photographs
@@ -43,7 +44,7 @@ One pick leads the day, and the first slot of each poster takes it when it fits 
 
 ## The food page
 
-The share of a day ends with its food: the photographs passed over that show food and no traveller, on one picture of the posters' shape, after the picks and before the photo essay's ending. The page belongs to the share alone. The book never reads it and keeps every photograph of food where it was taken. The page takes them best first by the score of the picks and as the picks are taken: each shows no person, neither a face nor a figure that a poster's cut keeps whole, each is unlike those already on it (likeness under 0.85), a moment gives at most three, or one without the vectors of a scan with models, and the page holds at most nine, as many as the picks. `food` in the story file sets a photograph of the day on the page with `true`, ahead of the others, or keeps one off it with `false`, by number as every other choice, so a day without marked faces can have a page too:
+The share of a day ends with its food: the photographs passed over that show food and no traveller, on one picture of the posters' shape, after the picks, and before the photo essay's ending when the essay is on. The page belongs to the share alone. The book never reads it and keeps every photograph of food where it was taken. The page takes them best first by the score of the picks and as the picks are taken: each shows no person, neither a face nor a figure that a poster's cut keeps whole, each is unlike those already on it (likeness under 0.85), a moment gives at most three, or one without the vectors of a scan with models, and the page holds at most nine, as many as the picks. `food` in the story file sets a photograph of the day on the page with `true`, ahead of the others, or keeps one off it with `false`, by number as every other choice, so a day without marked faces can have a page too:
 
 ```json
 "food": {"7": true, "9": false}
@@ -53,7 +54,7 @@ The page prints the date and its place in the carousel on the paper of the day, 
 
 ## The photo essay
 
-The carousel tells the day as a photo essay, after Gordon Cullen's serial vision: a town seen as a sequence of views, each of which changes from the one before. The pick that leads the day comes first, and a closing view or dusk last: the last pick taken, other than the lead, that shows scenery or has the topic `sunset` or `night`. Between them the other picks stand in the order that changes most from one picture to the next. A change adds four terms, each from 0 to 1 and weighed alike: the difference in shot scale (the share of the frame that the largest person fills), a change of kind, a change of topic, and how little the two pictures look alike by the vectors of the scan, when it has them. Every order is tried, as a day holds at most nine picks, and of the orders that change as much the one with the fewest pairs swapped from the order taken is kept. A day with no pick to lead it keeps the order taken, and a day without an ending leaves it out. The essay orders the picks and brings in no other photograph. The route card follows the first picture, and the food page comes before the ending. The story's `lead` sets the pick that opens the essay, and no key of the story file sets the order yet.
+The photo essay is off unless `--enable essay` asks for it, until its order is measured against the order taken, and without it the carousel keeps the order taken. With it, the carousel tells the day as a photo essay, after Gordon Cullen's serial vision: a town seen as a sequence of views, each of which changes from the one before. The pick that leads the day comes first, and a closing view or dusk last: the last pick taken, other than the lead, that shows scenery or has the topic `sunset` or `night`. Between them the other picks stand in the order that changes most from one picture to the next. A change adds four terms, each from 0 to 1 and weighed alike: the difference in shot scale (the share of the frame that the largest person fills), a change of kind, a change of topic, and how little the two pictures look alike by the vectors of the scan, when it has them. Every order is tried, as a day holds at most nine picks, and of the orders that change as much the one with the fewest pairs swapped from the order taken is kept. A day with no pick to lead it keeps the order taken, and a day without an ending leaves it out. The essay orders the picks and brings in no other photograph. The route card follows the first picture, and the food page comes before the ending. The story's `lead` sets the pick that opens the essay, and no key of the story file sets the order yet.
 
 ## Where the travellers sleep
 
@@ -67,7 +68,7 @@ A stop hidden for where the travellers sleep, as above, is left out, so that no 
 
 ## Switches
 
-`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`.
+`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay is off unless `--enable essay` turns it on, and `--disable essay` keeps it off even then.
 
 | Switch | Turns off |
 | --- | --- |
@@ -78,7 +79,7 @@ A stop hidden for where the travellers sleep, as above, is left out, so that no 
 | `lead` | The rule that lets a pick lead the day. Only a photograph under `lead` leads |
 | `food` | Gathering the food page. Only photographs that `food` sets true go on it |
 | `visits` | Cutting each stop into the visits its photographs show, when the model folder holds an OpenStreetMap extract. Each stop stays whole, as without an extract |
-| `essay` | Ordering the carousel as a photo essay. The picks stand in the order taken and the food page comes last |
+| `essay` | Ordering the carousel as a photo essay, which is off unless asked for. The picks stand in the order taken and the food page comes last |
 | `route` | Drawing the route card. The carousel goes without it |
 
 ## The posters
@@ -143,7 +144,7 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `passed` | Every other candidate, with its `score` and the `reason`: `looks like a chosen photograph` (with `like` and `likeness`), `its moment holds enough chosen photographs` (with `held`) or `the day is full`, and with marked faces also `its subject is not a traveller`, `it shows food and no traveller`, `it shows things and no traveller` or `one shot with a chosen photograph` (with `like` and `seconds`), with the same five fields as a pick |
 | `essay` | The order of the carousel: its `rule`, `essay`, or `time` with the `reason`, the numbers of the picks in `order`, the `lead` and the `ending`, the `changes` from one picture to the next, their sum as `change`, and the sum for the order taken as `taken`. `null` with `essay` off |
 | `route` | The route card: its `marks` in order of first visit, each with its place on the card in pixels as `x` and `y`, its `names`, the `times` its stops began and the `stops` it holds by their place in `stops` from 0, the `hops` of the line from mark to mark, and the stops `left` out, each with its `start` and `reason`: those of `hidden` with theirs, `it has no name to print` or `in another town of the day`. A day without a card has a `reason`. `null` with `route` off |
-| `off` | The day's rules switched off with `--disable` |
+| `off` | The day's rules switched off with `--disable`, and `essay` unless `--enable essay` turned it on |
 | `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
 | `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |

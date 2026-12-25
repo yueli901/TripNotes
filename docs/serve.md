@@ -53,7 +53,7 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. At most 2 GB |
 | `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |
 | `POST /v1/trips/TRIP/prepare`, `POST /v1/trips/TRIP/make` | Queues a prepare or the book |
-| `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off. A `member` is refused: a member's own view is made by `tripnotes day --member` into a folder of its own (see [day.md](day.md)) |
+| `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off, and `on`, the rules off unless asked for to switch on (`essay`). A `member` is refused: a member's own view is made by `tripnotes day --member` into a folder of its own (see [day.md](day.md)) |
 | `POST /v1/trips/TRIP/posts` | Queues one post or a list, kept as `tripnotes post` keeps them, and the job's record holds their receipts (see [posts.md](posts.md)) |
 | `GET /v1/trips/TRIP/story`, `POST /v1/trips/TRIP/story` | The project's story, or a new one in its place. Refused while a prepare, a day or the book of the trip runs |
 | `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg` or `posters/TEMPLATE.jpg` and on |

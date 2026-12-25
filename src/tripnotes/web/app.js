@@ -19,9 +19,10 @@ const skip = reason => {
 };
 const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅伴，下面几条都要用到"], held: ["放下路人和物件", "主角是路人、只拍了食物或物件的照片不进精选"],
   shot: ["同一镜头只留一张", "同样的旅伴十秒之内只留一张"], smile: ["看笑容", "旅伴笑得越开心，照片分越高"],
-  lead: ["自动选主图", "挑一张旅伴都笑着的照片或一张空镜做海报主图"], food: ["美食页", "没进精选的食物照片拼成一张，放在收尾那张之前"],
-  essay: ["叙事顺序", "领起的那张在前，一幅景色或黄昏收尾，中间每一张都和前一张不同"],
+  lead: ["自动选主图", "挑一张旅伴都笑着的照片或一张空镜做海报主图"], food: ["美食页", "没进精选的食物照片拼成一张，放在组图最后，排叙事顺序时放在收尾那张之前"],
+  essay: ["叙事顺序", "试验中，默认关：领起的那张在前，一幅景色或黄昏收尾，中间每一张都和前一张不同"],
   route: ["路线卡", "第一张之后画出这一天的停留点，住处和住处附近不画"]};
+const ASKED = ["essay"];
 const WEEK = "日一二三四五六";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const weekday = d => "周" + WEEK[new Date(d + "T12:00:00").getDay()];
@@ -166,9 +167,10 @@ async function trip(name) {
 async function day(name, date) {
   const t = await api("trips/" + name);
   const made = t.days[date];
-  const saved = JSON.parse(localStorage.getItem("off:" + name) || "[]");
+  const saved = JSON.parse(localStorage.getItem("switches:" + name) || "{}");
+  const on = k => made ? !made.off.includes(k) : saved[k] ?? !ASKED.includes(k);
   const settings = `<details><summary>设置</summary>${Object.entries(SWITCHES).map(([k, [label, note]]) =>
-      `<label class="switch"><input type="checkbox" data-rule="${k}"${(made ? made.off : saved).includes(k) ? "" : " checked"}> ${label} <small>${note}</small></label>`).join("")}
+      `<label class="switch"><input type="checkbox" data-rule="${k}"${on(k) ? " checked" : ""}> ${label} <small>${note}</small></label>`).join("")}
     <div class="row"><button id="again">按这些设置${made ? "重做" : "做"}这一天</button></div></details>`;
   if (!made) {
     view.innerHTML = `<h1>${date.slice(5).replace("-", ".")} ${weekday(date)}</h1><p class="quiet">${esc(t.title)}</p>
@@ -199,9 +201,11 @@ async function day(name, date) {
 }
 
 async function build(name, date) {
-  const off = [...document.querySelectorAll("[data-rule]")].filter(b => !b.checked).map(b => b.dataset.rule);
-  localStorage.setItem("off:" + name, JSON.stringify(off));
-  const job = await post(`trips/${name}/days/${date}/build`, {off});
+  const boxes = [...document.querySelectorAll("[data-rule]")];
+  localStorage.setItem("switches:" + name, JSON.stringify(Object.fromEntries(boxes.map(b => [b.dataset.rule, b.checked]))));
+  const off = boxes.filter(b => !b.checked && !ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
+  const on = boxes.filter(b => b.checked && ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
+  const job = await post(`trips/${name}/days/${date}/build`, {off, on});
   await watch(job, () => route());
 }
 

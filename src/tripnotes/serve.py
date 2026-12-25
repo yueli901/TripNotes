@@ -210,6 +210,8 @@ class Jobs:
             command = ["day", str(project), options["date"]]
             for rule in options.get("off", []):
                 command += ["--disable", rule]
+            for rule in options.get("on", []):
+                command += ["--enable", rule]
             return command
         if job["kind"] == "post":
             return ["post", str(project), str(self.folder / f"{job['id']}.input.json")]
@@ -367,14 +369,16 @@ class Handler(BaseHTTPRequestHandler):
         if rest[:1] == ["days"] and len(rest) >= 2 and DATE.fullmatch(rest[1]):
             if rest[2:] == ["build"] and method == "POST":
                 given = self.body()
-                from .day import MODULES
-                off = given.get("off", [])
+                from .day import ASKED, MODULES
+                off, on = given.get("off", []), given.get("on", [])
                 if not isinstance(off, list) or not set(off) <= set(MODULES):
                     raise Refused(400, "off names the day's rules: " + ", ".join(MODULES))
+                if not isinstance(on, list) or not set(on) <= set(ASKED):
+                    raise Refused(400, "on names the rules that are off unless asked for: " + ", ".join(ASKED))
                 if "member" in given:
                     raise Refused(400, "the service makes a day as the whole trip sees it: "
                                        "a member's own view is made by tripnotes day --member into a folder of its own")
-                return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off))))
+                return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), on=sorted(on))))
             if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
                 return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD")
         if rest[:1] == ["book"] and len(rest) == 2 and rest[1] in BOOK and method in ("GET", "HEAD"):

@@ -139,11 +139,12 @@ class Service(unittest.TestCase):
         self.assertIn("2025-12-03", trip["dates"])
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(member="a"))[0], 400)
-        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food"]))[1])
+        self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(on=["food"]))[0], 400)
+        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food"], on=["essay"]))[1])
         self.assertEqual((made["state"], made["exit"]), ("done", 0), made.get("log"))
         project = self.root / "trips" / "example" / "project"
         with contextlib.redirect_stdout(io.StringIO()):
-            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food"])
+            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food", "--enable", "essay"])
         served, cli = project / "days" / "2025-12-03", Path(self.tmp.name) / "cli"
         pictures = sorted(p.relative_to(cli) for p in cli.rglob("*.jpg"))
         self.assertTrue(pictures)
