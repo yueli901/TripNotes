@@ -613,6 +613,10 @@ class Day(unittest.TestCase):
             self.assertEqual({p["sha256"]: p["rule"] for p in mine["picks"]}[sha["last"]], "posted")
             quiet(command, ["day", str(root), "2026-03-12", "--member", "a", "--out", str(base / "a")])
             self.assertNotIn("b-9", {p["id"] for p in record(base / "a")["posts"]})
+            for out in (None, root / "days" / "2026-03-13", root / "days" / "b"):
+                with self.assertRaisesRegex(ValueError, "folder of its own"):
+                    D.make(root, date(2026, 3, 12), out, member="b")
+            self.assertNotIn("b-9", {p["id"] for p in record(root / "days" / "2026-03-12")["posts"]})
 
     def test_a_theme_scans_nothing_again_and_a_choice_outlives_a_late_camera(self):
         with tempfile.TemporaryDirectory() as tmp:

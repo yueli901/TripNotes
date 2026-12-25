@@ -208,7 +208,6 @@ class Jobs:
             return ["make", str(project)]
         if job["kind"] == "day":
             command = ["day", str(project), options["date"]]
-            command += ["--member", options["member"]] if options.get("member") else []
             for rule in options.get("off", []):
                 command += ["--disable", rule]
             return command
@@ -372,10 +371,10 @@ class Handler(BaseHTTPRequestHandler):
                 off = given.get("off", [])
                 if not isinstance(off, list) or not set(off) <= set(MODULES):
                     raise Refused(400, "off names the day's rules: " + ", ".join(MODULES))
-                member = given.get("member")
-                if member is not None and not (isinstance(member, str) and DEVICE.fullmatch(member)):
-                    raise Refused(400, "a member is a name of letters and digits")
-                return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), member=member)))
+                if "member" in given:
+                    raise Refused(400, "the service makes a day as the whole trip sees it: "
+                                       "a member's own view is made by tripnotes day --member into a folder of its own")
+                return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off))))
             if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
                 return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD")
         if rest[:1] == ["book"] and len(rest) == 2 and rest[1] in BOOK and method in ("GET", "HEAD"):

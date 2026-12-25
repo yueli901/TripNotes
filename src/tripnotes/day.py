@@ -290,6 +290,9 @@ def make(root, when, out=None, member=None, only=None, off=()):
     if work.is_symlink() or not marker.is_file() or marker.read_text() != token or not (folder / "photos.private.json").is_file():
         raise ValueError("Run prepare or make first")
     target = (out.resolve() if out else root / "days" / when.isoformat())
+    if member and root / "days" in (target, *target.parents):
+        raise ValueError("A member's own view of a day goes into a folder of its own, given by --out, outside the project's days folder, "
+                         "which the household service shows every device")
     if out and target.exists():
         raise ValueError(f"{out} exists")
     if work in target.parents or target == work or root / "book" in (target, *target.parents):
@@ -398,7 +401,8 @@ def main(argv=None):
     parser.add_argument("project", type=Path, help="project folder, after prepare or make")
     parser.add_argument("date", type=date.fromisoformat, help="the day, such as 2025-12-03")
     parser.add_argument("--out", type=Path, help="new folder for the outputs (default: PROJECT/days/DATE)")
-    parser.add_argument("--member", help="the member who sees the day, with the posts kept for their own eyes (default: the whole trip)")
+    parser.add_argument("--member", help="the member who sees the day, with the posts kept for their own eyes, into the folder of --out "
+                                         "(default: the whole trip)")
     parser.add_argument("--templates", help="the posters to make, such as magazine,frames (default: all)")
     parser.add_argument("--disable", action="append", choices=list(MODULES), default=[],
                         help="switch off one of the day's rules, as docs/day.md describes them. Repeatable")

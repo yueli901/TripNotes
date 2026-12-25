@@ -13,7 +13,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | Option | Use |
 | --- | --- |
 | `--out` | A new folder for the outputs. The default, `days/DATE/` in the project, is replaced in one step when the day is made again |
-| `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes. The default is the whole trip |
+| `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes, into the folder of `--out`, which must lie outside the project's `days/`, as the household service shows that folder to every device. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
 | `--disable` | Switches off one of the day's own rules, described under Switches below. Repeatable |
 

@@ -138,6 +138,7 @@ class Service(unittest.TestCase):
         trip = self.call("GET", "/v1/trips/example")[1]
         self.assertIn("2025-12-03", trip["dates"])
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
+        self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(member="a"))[0], 400)
         made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food"]))[1])
         self.assertEqual((made["state"], made["exit"]), ("done", 0), made.get("log"))
         project = self.root / "trips" / "example" / "project"
