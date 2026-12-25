@@ -186,7 +186,7 @@ class Service(unittest.TestCase):
         prepared = self.wait(self.call("POST", "/v1/trips/walk/prepare")[1])
         self.assertEqual((prepared["state"], prepared["exit"], prepared["frames"]["exit"]), ("done", 0, 0), prepared.get("log"))
         self.assertTrue(10_000 < prepared["frames"]["peak_kb"] < 10_000_000, prepared["frames"]["peak_kb"])
-        trip = self.root / "trips" / "walk"
+        trip = self.server.root / "trips" / "walk"
         self.assertEqual(prepared["frames"]["command"], ["frames", str(trip / "photos"), "--out", str(trip / "photos" / "frames"),
                                                          "--roll", "camcorder", "--roll", "phone-a", "--lite"])
         # The device that sent only a clip is no roll of the scan, which takes the frames of its clip.
