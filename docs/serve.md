@@ -37,7 +37,7 @@ The service's folder holds `settings.private.json`, `devices.private.json`, `job
 | `files.json` | Each original's device, name, SHA-256, size, time of arrival and the device that sent it |
 | `project/` | The engine's project, made by the trip's first prepare. Its days are under `project/days/` and its book under `project/book/` |
 
-A job is the engine run as a command of its own, one at a time in the order asked: a prepare (the project's first build, or a new scan with every device that has sent photographs as one of its rolls), a day, the book, or posts. `jobs/ID.json` records its command, the times it was asked, started and finished, its seconds, its peak memory in kilobytes from `/usr/bin/time -v` and its exit code, beside `jobs/ID.log`. A job still queued or running when the service stops is marked as failed when it starts again.
+A job is the engine run as a command of its own, one at a time in the order asked: a prepare (the project's first build, or a new scan with every device that has sent photographs as one of its rolls), a day, the book, or posts. `jobs/ID.json` records its command, the times it was asked, started and finished, its seconds, its peak memory in kilobytes from the job's own resource usage, and its exit code, beside `jobs/ID.log`. A job still queued or running when the service stops is marked as failed when it starts again.
 
 ## The interface
 

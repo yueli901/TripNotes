@@ -19,6 +19,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import os
 from pathlib import Path
 from queue import Queue
 import re
@@ -116,10 +117,9 @@ def named(name):
     return name
 
 
-def peak(path):
-    """The peak memory of a job in kilobytes, from the report of /usr/bin/time -v."""
-    found = re.search(r"Maximum resident set size \(kbytes\): (\d+)", path.read_text()) if path.is_file() else None
-    return int(found[1]) if found else None
+def peak(usage):
+    """The peak memory of a finished job in kilobytes, from its own resource usage, which macOS counts in bytes."""
+    return usage.ru_maxrss // 1024 if sys.platform == "darwin" else usage.ru_maxrss
 
 
 class Jobs:
@@ -156,21 +156,21 @@ class Jobs:
             self.run(self.queue.get())
 
     def run(self, name):
-        path, log, report = self.folder / f"{name}.json", self.folder / f"{name}.log", self.folder / f"{name}.time"
+        path, log = self.folder / f"{name}.json", self.folder / f"{name}.log"
         job = dict(read(path), state="running", started=now())
         write(path, job)
         try:
             command = self.command(job)
             prefix = (["taskset", "-c", self.settings["cores"]] if self.settings.get("cores") and shutil.which("taskset") else [])
-            if Path("/usr/bin/time").is_file():
-                prefix = ["/usr/bin/time", "-v", "-o", str(report)] + prefix
             job["command"] = command
             write(path, job)
             started = time.monotonic()
             with log.open("w", encoding="utf8") as out:
-                code = subprocess.run(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
-                                      stdout=out, stderr=subprocess.STDOUT, cwd=self.root).returncode
-            job.update(exit=code, seconds=round(time.monotonic() - started, 2), peak_kb=peak(report), state="done" if code == 0 else "failed")
+                child = subprocess.Popen(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
+                                         stdout=out, stderr=subprocess.STDOUT, cwd=self.root)
+                _, status, usage = os.wait4(child.pid, 0)
+                child.returncode = code = os.waitstatus_to_exitcode(status)
+            job.update(exit=code, seconds=round(time.monotonic() - started, 2), peak_kb=peak(usage), state="done" if code == 0 else "failed")
             if job["kind"] == "post" and code == 0:
                 job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
         except Exception as err:

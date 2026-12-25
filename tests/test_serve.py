@@ -133,6 +133,8 @@ class Service(unittest.TestCase):
                 self.assertEqual(self.call("PUT", f"/v1/trips/example/files?device={roll}&name={path.name}", path.read_bytes())[0], 201)
         prepared = self.wait(self.call("POST", "/v1/trips/example/prepare")[1])
         self.assertEqual((prepared["state"], prepared["exit"]), ("done", 0), prepared.get("log"))
+        # A Python with the engine loaded holds more than 10 MB, and a peak in bytes taken for kilobytes would pass 10 GB.
+        self.assertTrue(10_000 < prepared["peak_kb"] < 10_000_000, prepared["peak_kb"])
         trip = self.call("GET", "/v1/trips/example")[1]
         self.assertIn("2025-12-03", trip["dates"])
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
