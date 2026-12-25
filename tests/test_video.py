@@ -379,7 +379,8 @@ def near(picture, point, colour, within=12):
 
 @unittest.skipUnless(av, "needs PyAV (extra: video)")
 class DayVideo(unittest.TestCase):
-    """The day's video at a small size, so that each test makes it in a moment."""
+    """The day's video at a small size, so that each test makes it in a moment. A test of what a movie plays
+    makes it without the motion of the stills and the dissolves, which tests of their own take."""
     def setUp(self):
         patcher = mock.patch.object(poster, "SIZE", (144, 192))
         patcher.start()
@@ -415,7 +416,7 @@ class DayVideo(unittest.TestCase):
         day = dict(posters=[dict(template="quad", skipped="needs four photographs"), dict(template="magazine", file="posters/magazine.jpg")],
                    picks=[dict(number=n, width=400, height=300) for n in (1, 2)],
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", **cut) for n in (1, 2)])
-        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)})
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)}, moving=False)
         self.assertEqual(made, dict(file="video/day.mp4", seconds=8, rate=30, sound=True, beats=[
             dict(picture="posters/magazine.jpg", start=0, seconds=3),
             dict(picture="carousel/01.jpg", number=1, movie=dict(kind="live", file="phone/IMG_1.MOV", start=0, end=2, sound=True), start=3, seconds=2),
@@ -441,7 +442,7 @@ class DayVideo(unittest.TestCase):
             self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rect, (90, 90, 90)))
         day = dict(posters=[dict(template="magazine", skipped="needs a title")], picks=[dict(number=n, width=400, height=300) for n in (1, 2)],
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rect, words=["09:10"]) for n in (1, 2)])
-        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)})
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)}, moving=False)
         self.assertEqual(made["beats"], [
             dict(picture="carousel/01.jpg", number=1, movie=dict(kind="live", file="phone/IMG_1.MOV", start=0, end=1, sound=False), start=0, seconds=1),
             dict(picture="carousel/02.jpg", number=2, still="its movie has another shape than the photograph", start=1, seconds=3)])
@@ -474,7 +475,7 @@ class DayVideo(unittest.TestCase):
         day = dict(posters=[], picks=[dict(number=n, width=printed[n][0], height=printed[n][1], development=developments[n]) for n in rects],
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rects[n]) for n in rects])
         rows = {n: dict(name=f"phone/IMG_{n}.JPG", **(dict(rotation=dict(ccw=90)) if n == 5 else {})) for n in rects}
-        made = video.film(day, self.prints, self.photos, rows)
+        made = video.film(day, self.prints, self.photos, rows, moving=False)
         self.assertEqual([b["movie"]["file"] for b in made["beats"]], [f"phone/IMG_{n}.MOV" for n in rects])
         self.assertEqual([b["movie"].get("turn") for b in made["beats"]], [None, None, None, None, 90])
         cut, framed, lit, turned, scanned = seen(self.prints / "video" / "day.mp4", [.5, 1.5, 2.5, 3.5, 4.5])
@@ -497,7 +498,7 @@ class DayVideo(unittest.TestCase):
         day = dict(posters=[], picks=[dict(number=n, width=96, height=64) for n in (1, 2)],
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rect) for n in (1, 2)])
         rows = {n: dict(number=n, name=f"frames/{name}") for n, name in zip((1, 2), entry["frames"])}
-        made = video.film(day, self.prints, self.photos, rows)
+        made = video.film(day, self.prints, self.photos, rows, moving=False)
         for beat, view in zip(made["beats"], views):
             start, end = max(view["start"], view["chosen"] - 1.5), min(view["end"], view["chosen"] + 1.5)
             self.assertEqual(beat["movie"], dict(kind="clip", file="phone/walk.mp4", start=round(start, 3), end=round(end, 3), sound=False))
@@ -507,6 +508,127 @@ class DayVideo(unittest.TestCase):
             with Image.open(self.photos / "frames" / name) as im:
                 frame = np.asarray(im.convert("RGB").resize(rect[2:], Image.Resampling.LANCZOS)).astype(int)
             self.assertLess(np.abs(picture[48:112, 24:120].astype(int) - frame).mean(), 12)
+
+    def test_a_still_is_pushed_towards_its_travellers_or_pulled_back_from_its_middle(self):
+        cut = dict(box=[.25, 0, .5, 1])
+        pull = video.motion(cut, dict(width=400, height=300))
+        self.assertEqual((pull["kind"], pull["last"], pull["why"]), ("pull", [.25, 0, .5, 1], "it shows no traveller"))
+        x, y, w, h = pull["first"]
+        self.assertEqual([round(v, 3) for v in (w, h, x + w / 2, y + h / 2)], [round(.5 / video.ZOOM, 3), round(1 / video.ZOOM, 3), .5, .5])
+        # A traveller's face near the right of the cut: the push ends as near its middle as keeps it whole, with
+        # the margin of a cut, inside the part shown first.
+        push = video.motion(cut, dict(width=400, height=300, faces=[[.6, .3, .7, .45]], recurring=[0]))
+        self.assertEqual((push["kind"], push["first"], push["last"]), ("push", [.25, 0, .5, 1], [.3, 0, .45, .9]))
+        # A stranger at the edge of the cut does not hold the push back from the traveller, and a stranger
+        # alone is no traveller.
+        passer = [.26, .1, .3, .5, .9]
+        self.assertEqual(video.motion(cut, dict(width=400, height=300, faces=[[.6, .3, .7, .45]], recurring=[0], people=[passer]))["last"],
+                         [.3, 0, .45, .9])
+        self.assertEqual(video.motion(cut, dict(width=400, height=300, faces=[[.6, .3, .7, .45]], people=[passer]))["kind"], "pull")
+        # The figure a traveller's face lies in counts by its head and chest, as a cut keeps them, and a push
+        # stops where they stay whole.
+        wide = video.motion(cut, dict(width=400, height=300, faces=[[.45, .05, .55, .2]], recurring=[0], people=[[.28, .02, .72, 1, .9]]))
+        self.assertEqual((wide["kind"], wide["last"][2]), ("push", .46))
+        self.assertLess(.46, .5 / video.ZOOM + .02)
+        filled = video.motion(cut, dict(width=400, height=300, faces=[[.25, 0, .75, 1]], recurring=[0]))
+        self.assertEqual((filled["kind"], filled["why"]), ("still", "its travellers fill the picture"))
+        # A traveller the cut leaves out is not in the picture.
+        self.assertEqual(video.motion(cut, dict(width=400, height=300, faces=[[.05, .3, .15, .45]], recurring=[0]))["kind"], "pull")
+        self.assertEqual(video.motion(dict(mat=True, rect=[0, 0, 40, 30]), dict(width=400, height=300))["last"], [0, 0, 1, 1])
+        first, last = push["first"], push["last"]
+        self.assertEqual([round(v, 6) for v in video.framed(first, last, 0)], first)
+        self.assertEqual([round(v, 6) for v in video.framed(first, last, 1)], last)
+        self.assertAlmostEqual(video.framed(first, last, .5)[2], (.5 * .45) ** .5)
+        # Rounded, the sides of a part may scale by ratios a little apart, and the move still ends on its last part.
+        odd = video.motion(dict(box=[.21875, 0, .5625, 1]), dict(width=400, height=300))
+        self.assertNotEqual(odd["last"][2] / odd["first"][2], odd["last"][3] / odd["first"][3])
+        self.assertEqual([round(v, 6) for v in video.framed(odd["first"], odd["last"], 1)], odd["last"])
+
+    def test_a_still_moves_through_its_beat_and_each_picture_dissolves_into_the_next(self):
+        cut, size = [.21875, 0, .5625, 1], (400, 300)
+        (self.prints / "picks").mkdir(parents=True)
+        prints = {}
+        for n, tint in zip((1, 2, 3), ((120, 30, 30), (30, 30, 120), (30, 120, 30))):
+            blocks = np.random.default_rng(n).integers(0, 2, (size[1] // 20, size[0] // 20, 1)).repeat(20, 0).repeat(20, 1)
+            prints[n] = Image.fromarray((blocks * 110 + np.array(tint)).astype(np.uint8))
+            prints[n].save(self.prints / "picks" / f"{n:02}.jpg", quality=95)
+            self.still(f"IMG_{n}.JPG")
+            # The picture of the share is not what a moving still or a movie shows.
+            self.page(f"carousel/{n:02}.jpg", (0, 0, 0))
+        movie(self.photos / "phone" / "IMG_2.MOV", flat((160, 120), (200, 40, 200)), 3, tone=440)
+        day = dict(posters=[], picks=[dict(number=n, width=400, height=300, print=f"picks/{n:02}.jpg",
+                                           **(dict(faces=[[.6, .3, .7, .45]], recurring=[0]) if n == 3 else {})) for n in (1, 2, 3)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", box=cut, lost=.4375) for n in (1, 2, 3)])
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2, 3)})
+        one, two, three = made["beats"]
+        self.assertEqual((made["seconds"], made["dissolve"], [b["start"] for b in made["beats"]], [b["seconds"] for b in made["beats"]]),
+                         (8, .5, [0, 2.5, 5], [3, 3, 3]))
+        self.assertEqual((one["motion"]["kind"], "motion" in two, three["motion"]["kind"]), ("pull", False, "push"))
+        out = self.prints / "video" / "day.mp4"
+        with av.open(str(out)) as box:
+            self.assertEqual(box.streams.video[0].frames, 240)
+
+        def expected(n, k):
+            """Photograph n as its beat shows it at frame k of its 90."""
+            motion = made["beats"][n - 1]["motion"]
+            x, y, w, h = video.framed(motion["first"], motion["last"], k / 89)
+            box = (max(0, x * 400), max(0, y * 300), min(400, (x + w) * 400), min(300, (y + h) * 300))
+            return np.asarray(prints[n].resize(poster.SIZE, Image.Resampling.BILINEAR, box=box)).astype(int)
+
+        # Frames seen alone: the first and a later one of the pull, the first after the dissolve and the last of the push.
+        moments = [(0, 1, 0), (60, 1, 60), (165, 3, 15), (239, 3, 89)]
+        frames = [f.astype(int) for f in seen(out, [k / 30 for k, _, _ in moments])]
+        errors = [np.abs(f - expected(n, k)).mean() for f, (_, n, k) in zip(frames, moments)]
+        self.assertLess(max(errors), 8, errors)
+        # The frame each beat ends on is not the frame it starts on.
+        self.assertGreater(min(np.abs(frames[0] - expected(1, 89)).mean(), np.abs(frames[3] - expected(3, 0)).mean()), 24)
+        # Early in the dissolve the pull gives five sixths of what is seen, and halfway the pull and the movie
+        # each give half.
+        early, middle = seen(out, [77 / 30, 82 / 30])
+        self.assertLess(np.abs(early.astype(int) - (5 * expected(1, 77) + np.array([200, 40, 200])) / 6).mean(), 8)
+        self.assertLess(np.abs(middle.astype(int) - (expected(1, 82) + np.array([200, 40, 200])) / 2).mean(), 8)
+        silent, rising, full, falling, after = loudness(out, [(.2, 2.4), (2.5, 2.75), (3.2, 4.8), (5.25, 5.5), (5.6, 7.8)])
+        self.assertLess(max(silent, after), .01)
+        self.assertGreater(full, .1)
+        for edge in (rising, falling):
+            self.assertTrue(.1 * full < edge < .75 * full, (edge, full))
+
+    def test_a_photograph_on_its_paper_moves_inside_its_place_while_the_paper_stands_still(self):
+        (self.prints / "picks").mkdir(parents=True)
+        blocks = np.random.default_rng(4).integers(0, 2, (15, 20, 1)).repeat(20, 0).repeat(20, 1)
+        printed = Image.fromarray((blocks * 110 + np.array((120, 30, 30))).astype(np.uint8))
+        printed.save(self.prints / "picks" / "01.jpg", quality=95)
+        self.still("IMG_1.JPG")
+        rect, paper = [12, 40, 120, 90], (230, 220, 200)
+        self.page("carousel/01.jpg", paper, (rect, (0, 0, 0)))
+        day = dict(posters=[], picks=[dict(number=1, width=400, height=300, print="picks/01.jpg")],
+                   carousel=[dict(number=1, file="carousel/01.jpg", mat=True, rect=rect)])
+        made = video.film(day, self.prints, self.photos, {1: dict(number=1, name="phone/IMG_1.JPG")})
+        motion = made["beats"][0]["motion"]
+        self.assertEqual((motion["kind"], motion["last"]), ("pull", [0, 0, 1, 1]))
+        left, top, width, height = rect
+        for picture, k in zip(seen(self.prints / "video" / "day.mp4", [0, 89 / 30]), (0, 89)):
+            x, y, w, h = video.framed(motion["first"], motion["last"], k / 89)
+            want = printed.resize((width, height), Image.Resampling.BILINEAR, box=(x * 400, y * 300, (x + w) * 400, (y + h) * 300))
+            self.assertLess(np.abs(picture[top:top + height, left:left + width].astype(int) - np.asarray(want)).mean(), 8, k)
+            for point in ((left // 2, top // 2), (left + width // 2, (top + height + poster.SIZE[1]) // 2), (poster.SIZE[0] - 3, poster.SIZE[1] - 3)):
+                self.assertTrue(near(picture, point, paper), (k, point))
+
+    def test_the_sounds_of_two_movies_cross_at_an_even_power(self):
+        # Two pitches stand for two sounds that have nothing to do with each other, whose powers add.
+        for n, (tone, colour) in enumerate(((440, (200, 40, 40)), (620, (40, 40, 200))), 1):
+            self.still(f"IMG_{n}.JPG")
+            self.page(f"carousel/{n:02}.jpg", (0, 0, 0))
+            movie(self.photos / "phone" / f"IMG_{n}.MOV", flat((160, 120), colour), 3, tone=tone)
+        day = dict(posters=[], picks=[dict(number=n, width=400, height=300) for n in (1, 2)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", box=[.21875, 0, .5625, 1]) for n in (1, 2)])
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)})
+        self.assertEqual([b["start"] for b in made["beats"]], [0, 2.5])
+        # Across the middle of the dissolve an even power keeps the loudness of each alone, where one sound written
+        # over the other would leave .71 of it, straight ramps .75 and no ramps 1.41.
+        first, crossing, second = loudness(self.prints / "video" / "day.mp4", [(.5, 2.3), (2.6, 2.9), (3.2, 5)])
+        for alone in (first, second):
+            self.assertTrue(.85 * alone < crossing < 1.15 * alone, (first, crossing, second))
 
     def test_a_movie_that_cannot_be_read_or_gives_no_picture_leaves_its_beat_still_and_says_why(self):
         for n in (1, 2):
@@ -534,7 +656,7 @@ class DayVideo(unittest.TestCase):
             return real(*args)
 
         with mock.patch.object(video, "upright", failing):
-            made = video.film(day, self.prints, self.photos, rows)
+            made = video.film(day, self.prints, self.photos, rows, moving=False)
         one, two, three = made["beats"]
         self.assertTrue(one["still"].startswith("its movie cannot be read: "), one)
         self.assertNotIn(str(self.photos), one["still"])
@@ -579,7 +701,9 @@ class ExampleDayVideo(unittest.TestCase):
                                                                               start=0, end=1, sound=True), 1))
                 else:
                     self.assertFalse({"movie", "still"} & set(beat))
-            self.assertEqual(made["seconds"], sum(b["seconds"] for b in made["beats"]))
+            self.assertEqual((made["seconds"], made["dissolve"]), (round(made["beats"][-1]["start"] + made["beats"][-1]["seconds"], 3), .5))
+            for one, two in zip(made["beats"], made["beats"][1:]):
+                self.assertTrue(0 <= one["start"] + one["seconds"] - two["start"] <= min(.5, one["seconds"] / 3, two["seconds"] / 3) + 1e-6, (one, two))
             with av.open(str(out / made["file"])) as box:
                 stream = box.streams.video[0]
                 self.assertEqual((stream.codec_context.width, stream.codec_context.height, stream.frames), (*poster.SIZE, round(made["seconds"] * 2)))
@@ -596,3 +720,8 @@ class ExampleDayVideo(unittest.TestCase):
                     with Image.open(out / beat["picture"]) as im:
                         page = np.asarray(im.convert("RGB"))
                     self.assertTrue(near(picture, (left // 2, top // 2), page[top // 2, left // 2]), beat)
+            # The switch reaches the video: a day made with --disable motion asks for it without motion.
+            with mock.patch.object(video, "film", return_value=dict(skipped="not made in this test")) as made, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                command(["day", str(root), "2025-12-03", "--disable", "motion"])
+            self.assertFalse(made.call_args.kwargs["moving"])

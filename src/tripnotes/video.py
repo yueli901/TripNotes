@@ -38,6 +38,15 @@ SCREEN = 2.4
 BEAT = 3.
 # Frames a second, the rate at which an iPhone records video by default (Apple, iPhone User Guide).
 RATE = 30
+# A still photograph moves through its beat as far as the widest photograph on a mat of the carousel stands
+# from the posters' edge (poster.MARGIN, 72 of their 1440), from that width to their whole, a zoom of
+# 1440 / 1296. It is a small zoom, like the default Ken Burns effect of Final Cut Pro, whose default start and
+# end settings "result in a small zoom to the center of the image" (Final Cut Pro User Guide, "Pan and zoom
+# clips in Final Cut Pro for Mac").
+ZOOM = 1440 / 1296
+# Each picture dissolves into the next over a sixth of a beat, so that a picture of a whole beat is seen alone
+# for two thirds of it, and a shorter one for a third at least.
+DISSOLVE = BEAT / 6
 
 
 def encode(light):
@@ -392,11 +401,88 @@ def plan(day, photos, rows):
     return beats
 
 
-def film(day, prints, photos, rows):
+def motion(entry, pick):
+    """How a still photograph moves in its beat: a push towards the travellers it shows, the faces that come
+    back across the trip and the head and chest of the figures they lie in, which stay whole with the margin
+    a cut keeps around them, or a pull back from its middle when it shows none. A stranger may leave the
+    picture as it closes in. Gives the part of its print shown first and last, as shares of its left, top,
+    width and height, and why, or why it stays still."""
+    from .poster import guarded
+    # A picture on the paper shows its whole print and has no box.
+    x, y, w, h = entry.get("box", (0., 0., 1., 1.))
+    known = [pick["faces"][i] for i in pick.get("recurring", [])]
+    centres = [((f[0] + f[2]) / 2, (f[1] + f[3]) / 2) for f in known]
+    held = [p for p in pick.get("people", []) if any(p[0] <= u <= p[2] and p[1] <= v <= p[3] for u, v in centres)]
+    boxes = [b for b in guarded(dict(faces=known, people=held)) if b[2] > x and b[0] < x + w and b[3] > y and b[1] < y + h]
+    if not boxes:
+        inner = [x + w * (1 - 1 / ZOOM) / 2, y + h * (1 - 1 / ZOOM) / 2, w / ZOOM, h / ZOOM]
+        return dict(kind="pull", first=[round(v, 4) for v in inner], last=[x, y, w, h], why="it shows no traveller")
+    # The margin poster.window keeps around the people of a cut.
+    left, right = max(x, min(b[0] for b in boxes) - .02 * w), min(x + w, max(b[2] for b in boxes) + .02 * w)
+    top, bottom = max(y, min(b[1] for b in boxes) - .02 * h), min(y + h, max(b[3] for b in boxes) + .02 * h)
+    zoom = min(ZOOM, w / (right - left), h / (bottom - top))
+    if zoom <= 1:
+        return dict(kind="still", why="its travellers fill the picture")
+    weight = [(b[2] - b[0]) * (b[3] - b[1]) for b in boxes]
+    middle = [sum(a * (b[k] + b[k + 2]) / 2 for a, b in zip(weight, boxes)) / sum(weight) for k in (0, 1)]
+    inner = [w / zoom, h / zoom]
+    # As near the middle of the travellers as keeps them inside, and inside the part shown first.
+    corner = [min(max(m - s / 2, start, far - s), near, start + span - s)
+              for m, s, start, span, near, far in zip(middle, inner, (x, y), (w, h), (left, top), (right, bottom))]
+    return dict(kind="push", first=[x, y, w, h], last=[round(v, 4) for v in corner + inner], why="towards the travellers it shows")
+
+
+def framed(first, last, t):
+    """The part of a print shown at t, from 0 to 1, of a move from first to last that scales at a steady
+    rate about the one point the two share, or slides when they are of one size. Each side scales by its
+    own ratio, so that the move ends on last as it was rounded."""
+    edges, sizes = [], []
+    for start, end, size, final in zip(first[:2], last[:2], first[2:], last[2:]):
+        s = final / size
+        if abs(s - 1) < 1e-9:
+            edges.append(start + (end - start) * t)
+            sizes.append(size + (final - size) * t)
+        else:
+            fixed = (end - s * start) / (1 - s)
+            edges.append(fixed + (start - fixed) * s ** t)
+            sizes.append(size * s ** t)
+    return edges + sizes
+
+
+def drifting(page, entry, source, first, last, count):
+    """count pictures of a still photograph moving from the part first of its print at source to last, each
+    cut to where the picture shows the photograph: the whole picture, or its place on the paper. The print
+    is read once, at the size its smallest part needs, so that no picture is enlarged from it."""
+    left, top, width, height = entry["rect"] if entry.get("mat") else (0, 0, page.width, page.height)
+    least = min(first[2], last[2]), min(first[3], last[3])
+    with Image.open(source) as im:
+        im.draft("RGB", (int(width / least[0]) + 1, int(height / least[1]) + 1))
+        im = im.convert("RGB")
+        scale = max(width / (least[0] * im.width), height / (least[1] * im.height))
+        if scale < 1:
+            im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.Resampling.LANCZOS)
+        picture = np.asarray(im)
+    base = np.asarray(page)
+    tall, wide = picture.shape[:2]
+    for i in range(count):
+        x, y, w, h = framed(first, last, i / max(count - 1, 1))
+        sx, sy = width / (w * wide), height / (h * tall)
+        matrix = np.array([[sx, 0, sx * (.5 - x * wide) - .5], [0, sy, sy * (.5 - y * tall) - .5]])
+        part = cv2.warpAffine(picture, matrix, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        if entry.get("mat"):
+            made = base.copy()
+            made[top:top + height, left:left + width] = part
+            yield made
+        else:
+            yield part
+
+
+def film(day, prints, photos, rows, moving=True):
     """Write the day's video into prints as video/day.mp4 and say what it shows: each beat's picture, when
     it starts and how long it lasts, and the movie it plays or why it stays still. H.264 at the posters'
     size, with the sound of the movies, AAC at the highest rate among them and in stereo when one of them
-    is, and silence between them."""
+    is, and silence between them. Moving, a still photograph moves through its beat, as motion says, and
+    each picture dissolves into the next, its sound with it."""
     try:
         import av
         from av.error import FFmpegError
@@ -406,27 +492,84 @@ def film(day, prints, photos, rows):
     beats = plan(day, photos, rows)
     if not beats:
         return dict(skipped="the day has no picture to show")
-    total = sum(b["frames"] for b in beats)
+    picks = {p["number"]: p for p in day["picks"]}
+    shown = {e["file"]: e for e in day["carousel"]}
+    for b in beats if moving else []:
+        if "number" in b and "movie" not in b:
+            pick = picks[b["number"]]
+            found = pick.get("print") and (prints / pick["print"]).is_file()
+            b["motion"] = motion(shown[b["picture"]], pick) if found else dict(kind="still", why="its print is missing")
+    fade = round(DISSOLVE * RATE) if moving else 0
+    overlaps = [min(fade, a["frames"] // 3, c["frames"] // 3) for a, c in zip(beats, beats[1:])]
+    starts = [0]
+    for b, overlap in zip(beats, overlaps):
+        starts.append(starts[-1] + b["frames"] - overlap)
+    total = starts[-1] + beats[-1]["frames"]
     voiced = [b for b in beats if b.get("voice")]
     rate = max((b["voice"][0] for b in voiced), default=0)
     layout = "stereo" if any(b["voice"][1] > 1 for b in voiced) else "mono"
     track = np.zeros((2 if layout == "stereo" else 1, round(total / RATE * rate)), np.float32)
-    at = 0
-    for b in beats:
-        b["start"], b["seconds"] = round(at / RATE, 3), round(b["frames"] / RATE, 3)
+    for k, b in enumerate(beats):
+        b["start"], b["seconds"] = round(starts[k] / RATE, 3), round(b["frames"] / RATE, 3)
         if b.get("voice"):
             movie = b["movie"]
-            samples = heard(photos / movie["file"], movie["start"], movie["end"], rate, layout)[:, :round(b["frames"] / RATE * rate)]
-            begin = round(at / RATE * rate)
-            track[:, begin:begin + samples.shape[1]] = samples[:, :track.shape[1] - begin]
+            length = round(b["frames"] / RATE * rate)
+            samples = heard(photos / movie["file"], movie["start"], movie["end"], rate, layout)[:, :length]
+            # The sound rises and falls with its picture, at an even power through a dissolve.
+            gain = np.ones(length, np.float32)
+            rise = round(overlaps[k - 1] / RATE * rate) if k else 0
+            fall = round(overlaps[k] / RATE * rate) if k < len(overlaps) else 0
+            gain[:rise] = np.sin(np.pi / 2 * (np.arange(rise) + .5) / max(rise, 1))
+            gain[length - fall:] = np.cos(np.pi / 2 * (np.arange(fall) + .5) / max(fall, 1))
+            begin = round(starts[k] / RATE * rate)
+            part = (samples * gain[:samples.shape[1]])[:, :track.shape[1] - begin]
+            track[:, begin:begin + part.shape[1]] += part
             movie["sound"] = bool(samples.size)
         elif "movie" in b:
             b["movie"]["sound"] = False
-        at += b["frames"]
-    picks = {p["number"]: p for p in day["picks"]}
-    shown = {e["file"]: e for e in day["carousel"]}
     target = prints / "video" / "day.mp4"
     target.parent.mkdir(exist_ok=True)
+
+    def pictures(b):
+        """The pictures of a beat, one for each of its frames."""
+        with Image.open(prints / b["picture"]) as im:
+            page = im.convert("RGB")
+        if b.get("motion", {}).get("kind") in ("push", "pull"):
+            yield from drifting(page, shown[b["picture"]], prints / picks[b["number"]]["print"], b["motion"]["first"], b["motion"]["last"], b["frames"])
+            return
+        done = 0
+        if "movie" in b:
+            movie, entry = b["movie"], shown[b["picture"]]
+            development = picks[b["number"]].get("development", {})
+            try:
+                with av.open(str(photos / movie["file"])) as clip:
+                    stream, depth, tags, _, first = reading(clip)
+                    current, cached = None, None
+                    for frame in clip.decode(stream):
+                        t = float(frame.time or 0) - first
+                        if t < movie["start"] - 1e-6:
+                            continue
+                        while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
+                            if cached is None:
+                                cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
+                            yield cached
+                            done += 1
+                        if done >= b["frames"]:
+                            break
+                        current, cached = frame, None
+                    while current is not None and done < b["frames"]:
+                        if cached is None:
+                            cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
+                        yield cached
+                        done += 1
+            except (ValueError, OSError, FFmpegError) as error:
+                b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
+            if done < b["frames"] and "broken" not in b:
+                b["broken"] = f"its movie gave {done} of {b['frames']} frames"
+        still = np.asarray(page)
+        for _ in range(done, b["frames"]):
+            yield still
+
     with av.open(str(target), "w", options={"movflags": "+faststart"}) as box:
         out = box.add_stream("libx264", rate=RATE)
         ctx = out.codec_context
@@ -441,7 +584,7 @@ def film(day, prints, photos, rows):
 
         def put(picture):
             nonlocal sent, written
-            frame = av.VideoFrame.from_ndarray(np.asarray(picture), format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
+            frame = av.VideoFrame.from_ndarray(picture, format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
             frame.pts = sent
             box.mux(out.encode(frame))
             sent += 1
@@ -452,47 +595,30 @@ def film(day, prints, photos, rows):
                 box.mux(audio.encode(part))
                 written += part.samples
 
-        for b in beats:
-            with Image.open(prints / b["picture"]) as im:
-                page = im.convert("RGB")
-            done = 0
-            if "movie" in b:
-                movie, entry = b["movie"], shown[b["picture"]]
-                development = picks[b["number"]].get("development", {})
-                try:
-                    with av.open(str(photos / movie["file"])) as clip:
-                        stream, depth, tags, _, first = reading(clip)
-                        current, cached = None, None
-                        for frame in clip.decode(stream):
-                            t = float(frame.time or 0) - first
-                            if t < movie["start"] - 1e-6:
-                                continue
-                            while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
-                                if cached is None:
-                                    cached = placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page)
-                                put(cached)
-                                done += 1
-                            if done >= b["frames"]:
-                                break
-                            current, cached = frame, None
-                        while current is not None and done < b["frames"]:
-                            if cached is None:
-                                cached = placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page)
-                            put(cached)
-                            done += 1
-                except (ValueError, OSError, FFmpegError) as error:
-                    b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
-                if done < b["frames"] and "broken" not in b:
-                    b["broken"] = f"its movie gave {done} of {b['frames']} frames"
-            for _ in range(done, b["frames"]):
-                put(page)
+        streams = {}
+        for n in range(total):
+            live = [k for k, s in enumerate(starts) if s <= n < s + beats[k]["frames"]]
+            for k in [k for k in streams if k not in live]:
+                streams.pop(k).close()
+            for k in live:
+                if k not in streams:
+                    streams[k] = pictures(beats[k])
+            now = [next(streams[k]) for k in live]
+            if len(now) == 1:
+                put(now[0])
+            else:
+                share = (n - starts[live[1]] + .5) / overlaps[live[1] - 1]
+                put(cv2.addWeighted(now[0], 1 - share, now[1], share, 0))
+        for stream in streams.values():
+            stream.close()
         box.mux(out.encode())
         if audio:
             box.mux(audio.encode())
     for b in beats:
         b.pop("frames")
         b.pop("voice", None)
-    return dict(file="video/day.mp4", seconds=round(total / RATE, 3), rate=RATE, sound=bool(voiced), beats=beats)
+    return dict(file="video/day.mp4", seconds=round(total / RATE, 3), rate=RATE, sound=bool(voiced), beats=beats,
+                **(dict(dissolve=round(fade / RATE, 3)) if moving else {}))
 
 
 def main(argv=None):
