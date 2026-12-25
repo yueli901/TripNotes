@@ -11,6 +11,9 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
+
+import numpy as np
 
 from tripnotes import serve as S
 from tripnotes.cli import main as command
@@ -18,6 +21,28 @@ from tripnotes.example import ROLLS
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
 LOCAL = ipaddress.ip_network("127.0.0.0/8")
+
+try:
+    import av
+except ImportError:
+    av = None
+
+
+def clip(path, seeds, stamp):
+    """Write a clip taken at stamp, of one still view for a second and a half for each seed."""
+    with av.open(str(path), "w") as box:
+        box.metadata["creation_time"] = stamp
+        stream = box.add_stream("mpeg4", rate=20)
+        ctx = stream.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt, ctx.bit_rate = 96, 64, "yuv420p", 2_000_000
+        for seed in seeds:
+            picture = np.random.default_rng(seed).integers(0, 2, (8, 12, 1)).repeat(8, 0).repeat(8, 1)
+            picture = (picture * np.array([200, 150 + 10 * seed, 60]) + 30).astype(np.uint8)
+            for _ in range(30):
+                for packet in stream.encode(av.VideoFrame.from_ndarray(picture, format="rgb24")):
+                    box.mux(packet)
+        for packet in stream.encode():
+            box.mux(packet)
 
 
 def test_a_day_counts_what_came_after_it_began_to_be_made():
@@ -147,6 +172,41 @@ class Service(unittest.TestCase):
         self.assertEqual(json.loads(stopped.read_text())["state"], "failed")
         self.assertEqual(self.wait(self.call("POST", "/v1/trips/coast/make")[1])["error"], "Prepare the trip first")
 
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_frames_of_the_clips_a_trip_was_sent_are_prepared_as_one_more_roll(self):
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="walk", title="走", city="Coast", zone="Europe/Lisbon"))[0], 201)
+        sent = Path(self.tmp.name) / "sent"
+        sent.mkdir()
+        clip(sent / "walk.mp4", [1, 3], "2025-12-03T14:00:00.000000Z")
+        clip(sent / "pier.mov", [5], "2025-12-05T17:18:00.000000Z")
+        given = [("phone-a", p) for p in sorted((EXAMPLE / "photos" / "phone-a").glob("*.jpg"))]
+        for device, path in given + [("phone-a", sent / "walk.mp4"), ("camcorder", sent / "pier.mov")]:
+            self.assertEqual(self.call("PUT", f"/v1/trips/walk/files?device={device}&name={path.name}", path.read_bytes())[0], 201)
+        self.assertEqual(self.call("PUT", "/v1/trips/walk/files?device=frames&name=a.jpg", b"a frame")[0], 400)
+        prepared = self.wait(self.call("POST", "/v1/trips/walk/prepare")[1])
+        self.assertEqual((prepared["state"], prepared["exit"], prepared["frames"]["exit"]), ("done", 0, 0), prepared.get("log"))
+        self.assertTrue(10_000 < prepared["frames"]["peak_kb"] < 10_000_000, prepared["frames"]["peak_kb"])
+        trip = self.root / "trips" / "walk"
+        self.assertEqual(prepared["frames"]["command"], ["frames", str(trip / "photos"), "--out", str(trip / "photos" / "frames"),
+                                                         "--roll", "camcorder", "--roll", "phone-a", "--lite"])
+        # The device that sent only a clip is no roll of the scan, which takes the frames of its clip.
+        self.assertEqual([c for i, c in enumerate(prepared["command"]) if prepared["command"][i - 1] == "--roll"], ["phone-a", "frames"])
+        report = json.loads((trip / "photos" / "frames" / "frames.private.json").read_text(encoding="utf8"))
+        frames = sorted("frames/" + f for e in report for f in e["frames"])
+        self.assertEqual(len(frames), 3)
+        rows = json.loads((trip / "project" / "work" / "stills" / "photos.private.json").read_text(encoding="utf8"))
+        self.assertEqual(sorted(r["name"] for r in rows if r["roll"] == "frames"), frames)
+        made = {f: (trip / "photos" / f).stat().st_mtime_ns for f in frames}
+        again = self.wait(self.call("POST", "/v1/trips/walk/prepare")[1])
+        self.assertEqual((again["state"], again["frames"]["exit"], again["command"][0]), ("done", 0, "prepare"), again.get("log"))
+        self.assertEqual({f: (trip / "photos" / f).stat().st_mtime_ns for f in frames}, made)
+        # Frames that cannot be saved leave the trip with those saved before.
+        with mock.patch.object(S.Jobs, "frames", return_value=["frames", str(trip / "photos"), "--roll", "nowhere"]):
+            failed = self.wait(self.call("POST", "/v1/trips/walk/prepare")[1])
+        self.assertEqual((failed["state"], failed["exit"]), ("done", 0), failed.get("log"))
+        self.assertNotEqual(failed["frames"]["exit"], 0)
+        self.assertEqual(json.loads((trip / "project" / "project.private.json").read_text(encoding="utf8"))["settings"]["roll"], ["phone-a", "frames"])
+
     def test_a_day_made_through_the_service_is_the_day_of_the_command_line(self):
         story = json.loads((EXAMPLE / "story.json").read_text(encoding="utf8"))
         given = dict(trip="example", title="海边", city="Coast", zone="Europe/Lisbon", story=story)
@@ -156,6 +216,7 @@ class Service(unittest.TestCase):
                 self.assertEqual(self.call("PUT", f"/v1/trips/example/files?device={roll}&name={path.name}", path.read_bytes())[0], 201)
         prepared = self.wait(self.call("POST", "/v1/trips/example/prepare")[1])
         self.assertEqual((prepared["state"], prepared["exit"]), ("done", 0), prepared.get("log"))
+        self.assertNotIn("frames", prepared)
         # A Python with the engine loaded holds more than 10 MB, and a peak in bytes taken for kilobytes would pass 10 GB.
         self.assertTrue(10_000 < prepared["peak_kb"] < 10_000_000, prepared["peak_kb"])
         trip = self.call("GET", "/v1/trips/example")[1]

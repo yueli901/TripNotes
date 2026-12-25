@@ -38,6 +38,8 @@ TRIP = re.compile(r"[a-z0-9-]{1,40}")
 SHA = re.compile(r"[0-9a-f]{64}")
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+# The folder beside the devices' folders that holds the frames of a trip's clips, which no device takes as its name.
+FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
 OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
@@ -160,30 +162,64 @@ class Jobs:
         job = dict(read(path), state="running", started=now())
         write(path, job)
         try:
-            command = self.command(job)
-            prefix = (["taskset", "-c", self.settings["cores"]] if self.settings.get("cores") and shutil.which("taskset") else [])
-            job["command"] = command
-            write(path, job)
-            started = time.monotonic()
             with log.open("w", encoding="utf8") as out:
-                child = subprocess.Popen(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
-                                         stdout=out, stderr=subprocess.STDOUT, cwd=self.root)
-                _, status, usage = os.wait4(child.pid, 0)
-                child.returncode = code = os.waitstatus_to_exitcode(status)
-            job.update(exit=code, seconds=round(time.monotonic() - started, 2), peak_kb=peak(usage), state="done" if code == 0 else "failed")
-            if job["kind"] == "post" and code == 0:
+                # The frames of the clips go before the prepare, which takes them as one more roll. When they
+                # cannot be saved, the prepare takes those saved before, if any.
+                clips = self.frames(job) if job["kind"] == "prepare" else None
+                if clips:
+                    job["frames"] = dict(command=clips)
+                    write(path, job)
+                    job["frames"].update(self.step(clips, out))
+                command = self.command(job)
+                job["command"] = command
+                write(path, job)
+                job.update(self.step(command, out))
+            job["state"] = "done" if job["exit"] == 0 else "failed"
+            if job["kind"] == "post" and job["exit"] == 0:
                 job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
         except Exception as err:
             job.update(state="failed", error=str(err))
         job["finished"] = now()
         write(path, job)
 
+    def step(self, command, out):
+        """Run one command of the engine with its output into out, and say how it went: its exit code, its
+        seconds and its peak memory."""
+        prefix = (["taskset", "-c", self.settings["cores"]] if self.settings.get("cores") and shutil.which("taskset") else [])
+        started = time.monotonic()
+        child = subprocess.Popen(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
+                                 stdout=out, stderr=subprocess.STDOUT, cwd=self.root)
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = code = os.waitstatus_to_exitcode(status)
+        return dict(exit=code, seconds=round(time.monotonic() - started, 2), peak_kb=peak(usage))
+
+    def devices(self, trip):
+        """The folders of the devices that have sent a trip originals."""
+        photos = self.root / "trips" / trip / "photos"
+        return sorted(d.name for d in photos.iterdir() if d.is_dir() and DEVICE.fullmatch(d.name) and d.name != FRAMES) if photos.is_dir() else []
+
+    def frames(self, job):
+        """The command that saves the frames of the clips the trip's devices sent, or None when they sent none."""
+        from .video import MOVIES
+        photos, devices = self.root / "trips" / job["trip"] / "photos", self.devices(job["trip"])
+        if not any(p.suffix.lower() in MOVIES for d in devices for p in (photos / d).iterdir()):
+            return None
+        command = ["frames", str(photos), "--out", str(photos / FRAMES)]
+        for d in devices:
+            command += ["--roll", d]
+        return command + (["--lite"] if self.settings.get("lite") else ["--models", self.settings["models"]] if self.settings.get("models") else [])
+
     def command(self, job):
-        """The engine's command for a job, with the trip's devices as its rolls."""
+        """The engine's command for a job, with the trip's devices that sent photographs as its rolls, and the
+        frames of its clips as one more."""
         folder = self.root / "trips" / job["trip"]
         project, options = folder / "project", job["options"]
         if job["kind"] == "prepare":
-            devices = sorted(d.name for d in (folder / "photos").iterdir() if d.is_dir() and DEVICE.fullmatch(d.name)) if (folder / "photos").is_dir() else []
+            from .stills import FORMATS
+            photos = folder / "photos"
+            devices = [d for d in self.devices(job["trip"]) if any(p.suffix.lower() in FORMATS for p in (photos / d).iterdir())]
+            if any(e.get("frames") for e in read(photos / FRAMES / "frames.private.json", [])):
+                devices.append(FRAMES)
             if not devices:
                 raise ValueError("The trip has no photographs yet")
             if (project / "project.private.json").is_file():
@@ -395,6 +431,8 @@ class Handler(BaseHTTPRequestHandler):
         given = query.get("device", "")
         if not DEVICE.fullmatch(given):
             raise Refused(400, "a device is a letter or digit, then letters, digits, dots, dashes or underscores")
+        if given == FRAMES:
+            raise Refused(400, f"{FRAMES} holds the frames of the trip's clips and names no device")
         name = named(query.get("name", ""))
         if self.headers.get("Content-Length") is None:
             raise Refused(411, "the length is needed")

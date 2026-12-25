@@ -2,6 +2,7 @@ import contextlib
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -231,6 +232,61 @@ class Clips(unittest.TestCase):
                              ("live", phone / "IMG_E0008~20261225T101500.mov", 0., None))
             # An edit that leaves the Live Photo with no moving half of its own stays still.
             self.assertIsNone(video.moving(root, dict(name="phone/IMG_E0009.jpg")))
+
+    def test_a_later_run_reads_only_the_clips_changed_since_and_removes_the_frames_of_those_gone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out, phone = root / "frames", root / "phone"
+            for roll in ("phone", "camera"):
+                (root / roll).mkdir()
+            clip(phone / "walk.mp4", [(1.5, 1), (1.5, 3)])
+            clip(phone / "gone.mp4", [(1.5, 2)])
+            clip(phone / "live.mp4", [(1.5, 4)])
+            Image.new("RGB", (8, 8)).save(phone / "live.jpg")
+            clip(root / "camera" / "pier.mp4", [(1.5, 5)])
+            pier = video.extract(root, ["camera"], out)[0]["frames"]
+            first = {e["name"]: e for e in video.extract(root, ["phone"], out)}
+            self.assertEqual(len(first["gone.mp4"]["frames"]), 1)
+            # A frame named in the record outside the folder, or a file that is no frame, is never removed.
+            listed = json.loads((out / "frames.private.json").read_text(encoding="utf8"))
+            listed.append(dict(roll="phone", name="old.mp4", frames=["../keep.jpg", "notes.txt"]))
+            (out / "frames.private.json").write_text(json.dumps(listed), encoding="utf8")
+            (root / "keep.jpg").write_bytes(b"a photograph")
+            (out / "notes.txt").write_text("notes", encoding="utf8")
+            (phone / "gone.mp4").unlink()
+            (phone / "live.jpg").unlink()
+
+            def run(models=None):
+                with mock.patch.object(video, "sample", wraps=video.sample) as sampled, \
+                        mock.patch("tripnotes.vision.weights", return_value=root / "scene.onnx"), \
+                        mock.patch("tripnotes.vision.session", return_value=Net()) as loaded:
+                    report = video.extract(root, ["phone"], out, models)
+                return sorted(c.args[0].name for c in sampled.call_args_list), loaded.call_count, {e["name"]: e for e in report}
+
+            # The clip that is a Live Photo no more is read, and the one that has not changed keeps its frames.
+            read, _, again = run()
+            self.assertEqual((read, again["walk.mp4"]), (["live.mp4"], first["walk.mp4"]))
+            self.assertEqual((sorted(again), len(again["live.mp4"]["frames"])), (["live.mp4", "walk.mp4"], 1))
+            self.assertEqual([(e["roll"], e["name"]) for e in json.loads((out / "frames.private.json").read_text(encoding="utf8"))],
+                             [("camera", "pier.mp4"), ("phone", "live.mp4"), ("phone", "walk.mp4")])
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             sorted(pier + again["walk.mp4"]["frames"] + again["live.mp4"]["frames"] + ["frames.private.json", "notes.txt"]))
+            self.assertTrue((root / "keep.jpg").is_file())
+            walk = phone / "walk.mp4"
+            stamp = walk.stat().st_mtime_ns
+            os.utime(walk, ns=(stamp, stamp + 10 ** 9))
+            self.assertEqual(run()[0], ["walk.mp4"])
+            stamp = walk.stat().st_mtime_ns
+            clip(walk, [(1.5, 6)])
+            os.utime(walk, ns=(stamp, stamp))
+            read, _, again = run()
+            self.assertEqual((read, len(again["walk.mp4"]["frames"])), (["walk.mp4"], 1))
+            self.assertEqual(sorted(p.name for p in out.glob("phone-walk-*.jpg")), again["walk.mp4"]["frames"])
+            (out / again["live.mp4"]["frames"][0]).unlink()
+            self.assertEqual(run()[0], ["live.mp4"])
+            # The likeness model groups the views of every clip read without it, and is loaded only for a clip to read.
+            self.assertEqual(run(root)[:2], (["live.mp4", "walk.mp4"], 1))
+            self.assertEqual(run(root)[:2], ([], 0))
 
     def test_the_command_writes_beside_the_rolls(self):
         with tempfile.TemporaryDirectory() as tmp:

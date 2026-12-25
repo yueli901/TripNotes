@@ -34,10 +34,11 @@ The service's folder holds `settings.private.json`, `devices.private.json`, `job
 | `trip.json` | The trip's name, title, city, time zone and country |
 | `story.json` | The story its project starts from, with the members |
 | `photos/DEVICE/NAME` | The originals, as each device sent them |
+| `photos/frames/` | The frames of the clips the devices sent, which `tripnotes frames` saves before each prepare, with `frames.private.json`. No device may take the name `frames` |
 | `files.json` | Each original's device, name, SHA-256, size, time of arrival and the device that sent it |
 | `project/` | The engine's project, made by the trip's first prepare. Its days are under `project/days/` and its book under `project/book/` |
 
-A job is the engine run as a command of its own, one at a time in the order asked: a prepare (the project's first build, or a new scan with every device that has sent photographs as one of its rolls), a day, the book, or posts. `jobs/ID.json` records its command, the times it was asked, started and finished, its seconds, its peak memory in kilobytes from the job's own resource usage, and its exit code, beside `jobs/ID.log`. A job still queued or running when the service stops is marked as failed when it starts again.
+A job is the engine run as a command of its own, one at a time in the order asked: a prepare (the project's first build, or a new scan with every device that has sent photographs as one of its rolls, and the frames of the clips as one more), a day, the book, or posts. `jobs/ID.json` records its command, the times it was asked, started and finished, its seconds, its peak memory in kilobytes from the job's own resource usage, and its exit code, beside `jobs/ID.log`. A prepare of a trip whose devices sent clips first saves their frames, and records that command under `frames` with its own seconds, peak memory and exit code. A clip that has not changed keeps its frames. When the frames cannot be saved, the prepare takes those saved before, if any. A job still queued or running when the service stops is marked as failed when it starts again.
 
 ## The interface
 
@@ -50,7 +51,7 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `GET /v1/trips`, `POST /v1/trips` | The trips, or a new one from `trip` (a to z, 0 to 9 and dashes, at most 40), `title`, `city`, `zone`, `country`, `members` and the `story` it starts from |
 | `GET /v1/trips/TRIP` | The trip with its photographs by device, the dates of its scan, its days, its book and its last jobs. Each day gives the switches it was made with under `off` and `on`, counts under `photos_since` the originals received since it began to be made, and says under `story_since` whether the story was saved since, as either may change what the day hides and shows |
 | `GET /v1/trips/TRIP/files` | The originals it holds |
-| `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. At most 2 GB |
+| `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. The device `frames` is refused (400). At most 2 GB |
 | `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |
 | `POST /v1/trips/TRIP/prepare`, `POST /v1/trips/TRIP/make` | Queues a prepare or the book |
 | `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off, and `on`, the rules off unless asked for to switch on (`essay`). A `member` is refused: a member's own view is made by `tripnotes day --member` into a folder of its own (see [day.md](day.md)) |

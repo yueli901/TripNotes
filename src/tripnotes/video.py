@@ -213,24 +213,27 @@ def save(picture, target, when, where, source, maker=("", "")):
 
 def extract(root, rolls, out, models=None):
     """Write the frames of every clip in the rolls to `out`, and say what was done with each clip. An edit
-    made in Photos is read in place of the clip it edits."""
+    made in Photos is read in place of the clip it edits. A clip that has not changed since an earlier run
+    into out keeps its frames, and the frames of a clip gone from the rolls, or read no more, are removed.
+    The clips of other rolls keep theirs."""
     from av.error import FFmpegError
 
     from .edits import replaced
     from .stills import FORMATS
     net = None
-    if models:
-        from .vision import session, weights
-        net = session(str(weights(models, "scene")))
     out.mkdir(parents=True, exist_ok=True)
-    report = []
+    known = out / "frames.private.json"
+    before = json.loads(known.read_text(encoding="utf8")) if known.is_file() else []
+    report = [e for e in before if e["roll"] not in rolls]
+    earlier = {(e["roll"], e["name"]): e for e in before if e["roll"] in rolls and "skipped" not in e}
     for roll in rolls:
         folder = root / roll
         stills = {p.stem.lower() for p in folder.iterdir() if p.suffix.lower() in FORMATS}
         movies = sorted(p for p in folder.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in MOVIES)
         edited = replaced([p.name for p in movies])
         for path in movies:
-            entry = dict(roll=roll, name=path.name, frames=[])
+            found = path.stat()
+            entry = dict(roll=roll, name=path.name, size=found.st_size, changed=found.st_mtime_ns, grouped=bool(models), frames=[])
             report.append(entry)
             if path.stem.lower() in stills:
                 entry["skipped"] = "the moving half of a live photograph"
@@ -238,6 +241,13 @@ def extract(root, rolls, out, models=None):
             if path.name in edited:
                 entry["skipped"] = f"its edit {edited[path.name]} is read in its place"
                 continue
+            old = earlier.get((roll, path.name), {})
+            if all(old.get(k) == entry[k] for k in ("size", "changed", "grouped")) and all((out / f).is_file() for f in old["frames"]):
+                entry.update(old)
+                continue
+            if models and net is None:
+                from .vision import session, weights
+                net = session(str(weights(models, "scene")))
             try:
                 frames, meta, evidence = sample(path, net=net)
             except (ValueError, OSError, IndexError, FFmpegError) as error:
@@ -254,8 +264,13 @@ def extract(root, rolls, out, models=None):
                 target = out / f"{roll}-{path.stem}-{round(seconds * 10):05d}.jpg"
                 save(picture, target, when + timedelta(seconds=seconds), where, f"{path.name} at {seconds:.1f} s", maker)
                 entry["frames"].append(target.name)
-    (out / "frames.private.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf8")
-    return report
+    kept = {f for e in report for f in e["frames"]}
+    for e in before:
+        for f in e["frames"]:
+            if f not in kept and Path(f).name == f and f.endswith(".jpg") and (out / f).is_file():
+                (out / f).unlink()
+    known.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf8")
+    return [e for e in report if e["roll"] in rolls]
 
 
 def said(error):
