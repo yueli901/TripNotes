@@ -18,7 +18,7 @@ import pypdfium2 as pdfium
 from tripnotes import project
 from tripnotes.book import main
 from tripnotes.cli import main as command
-from tripnotes.posts import accept, place, read, state
+from tripnotes.posts import accept, place, read, shown, state
 from tripnotes.record import carriers
 from tripnotes.scores import card
 
@@ -113,6 +113,17 @@ class Intake(unittest.TestCase):
         self.assertEqual((outcome["b-1"], outcome["a-2"], outcome["b-4"]), ("memo", "memo", "photographs only"))
         self.assertEqual(next(f for f in fates if f["id"] == "a-5")["photos"], [dict(sha256="c" * 64, held=False)])
         self.assertEqual(place(state(posts), MEMBERS, photos, "Europe/London", recap=False)[0][2]["by"], "time")
+
+
+    def test_a_post_that_shows_an_original_shows_the_edit_made_in_photos_in_its_place(self):
+        original, edit = "a" * 64, "e" * 64
+        photos = [dict(sha256=edit, time="2026-03-12T14:10:00", replaces=[dict(name="IMG_0001.jpg", sha256=original)])]
+        posts = [dict(seq=1, id="a-1", author="a", at="2026-03-12T18:00:00+00:00", text="风好大", photos=[{"sha256": original}]),
+                 dict(seq=2, id="a-2", author="a", at="2026-03-13T08:00:00+00:00", text="补记", about={"photo": original})]
+        notes, fates = place(state(posts), MEMBERS, photos, "Europe/London")
+        self.assertEqual([(n["id"], n["day"], n["at"][11:16], n["by"]) for n in notes],
+                         [("a-1", "2026-03-12", "14:10", "photos"), ("a-2", "2026-03-12", "14:10", "photo")])
+        self.assertEqual((fates[0]["photos"], shown(fates)), ([dict(sha256=original, held=True, edit=edit)], {edit: ["a-1"]}))
 
 
 class Trip(unittest.TestCase):

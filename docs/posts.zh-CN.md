@@ -50,7 +50,7 @@
 | `written` | 写下的时间，按旅行的时间 |
 | `visible` | 同投稿 |
 | `corrected` | 被更正过几次 |
-| `photos` | 它展示的每张照片，`held` 表示这次制作有没有这张照片 |
+| `photos` | 它展示的每张照片，`held` 表示这次制作有没有这张照片，有在“照片”里做的编辑代替它时，`edit` 是这个编辑的 SHA-256 |
 | `outcome` | `diary`、`memo`、`withdrawn` 或 `photographs only` |
 | `day`、`at` | 进了日记的投稿排在哪一天、哪个时刻 |
 | `by` | 这个时刻怎样确定：`moment`、`photo`、`post`、`photos`、`day`、`recap` 或 `time` |

@@ -31,10 +31,10 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 
 ## The rules of identity
 
-- The identifier of a photograph or a recording is the SHA-256 of its original file. It never changes.
+- The identifier of a photograph or a recording is the SHA-256 of the file read: its original file, or the edit of a photograph made in Photos, which is read in its place. It changes only when such an edit arrives.
 - Taking the same file in twice changes nothing. A file found again adds a source to the entry it already has.
 - Only files with the same bytes are the same file. Likeness never makes two files one.
-- A choice is tied to an identifier. When the file is gone the choice moves to `lost`, and no other file takes it.
+- A choice is tied to an identifier. When the file is gone the choice moves to `lost`, and no other file takes it. Only an edit made in Photos takes the choices tied to the files it stands in for, with the times given them and the posts that show them, but a turn, a crop and the marks on faces name a part of the picture the edit may have changed, so they move to `lost` with that reason under `why`.
 
 ## `trip`
 
@@ -69,7 +69,7 @@ One entry for each distinct file. Photographs come first, in the order of the bo
 | `id` | The SHA-256 of the original file |
 | `kind` | `photograph` or `recording` |
 | `sources` | Every place the file was found, with its `name` and, for a photograph, its `device`. The first source is the file that is read |
-| `variants` | Reserved, and empty today. Other files of the same photograph or recording with bytes of their own: a small copy sent ahead, an edited copy, a forwarded copy. Each will hold a `role` and the SHA-256 of its file. Only a device or a person can say that two files are variants |
+| `variants` | Other files of the same photograph or recording with bytes of their own, each with its `role`, the SHA-256 of its file as `id`, its `device` and its `name`. A photograph edited in Photos is read from the edit and holds the `original` it edits, a copy of it found elsewhere, and each `earlier edit`. Only a device or a person can say that two files are variants: the phone says so by the name it gives an edit. A small copy sent ahead and a forwarded copy will be variants too |
 | `time.used` | The time the book uses, in the trip's zone, or null |
 | `time.found` | How that time was found, from the list below |
 | `time.device` | The time as the device wrote it |

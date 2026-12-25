@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageOps, ImageStat
 from pi_heif import register_heif_opener
 
+from .edits import ordered, replaced, standing
 from .record import merge
 from .voice import digest
 
@@ -151,11 +152,15 @@ def decode(src,edge):
 
 
 def listing(folder, hashes=digest):
-    """The photographs of a folder in name order, one row for each distinct file. hashes gives a file's
-    SHA-256."""
-    rows = merge([dict(name=p.name, sha256=hashes(p)) for p in sorted(folder.iterdir(), key=ordered_name)
-                  if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS])
-    return [dict(r, number=n) for n, r in enumerate(rows, 1)]
+    """The photographs of a folder in name order, one row for each distinct file, and an edit made in Photos
+    in the place of the files it stands in for, which it lists under replaces. hashes gives a file's SHA-256."""
+    files = [p for p in sorted(folder.iterdir(), key=ordered_name) if p.is_file() and not p.is_symlink() and p.suffix.lower() in FORMATS]
+    edited = replaced([p.name for p in files])
+    rows = []
+    for p in ordered(files, edited):
+        gone = [dict(name=q.name, sha256=hashes(q)) for q in files if edited.get(q.name) == p.name]
+        rows.append(dict(name=p.name, sha256=hashes(p), **(dict(replaces=gone) if gone else {})))
+    return [dict(r, number=n) for n, r in enumerate(merge(standing(rows)), 1)]
 
 
 FOUND = ("pixels", "gps", "render_edge", "rotation", "people")

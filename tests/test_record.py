@@ -92,6 +92,68 @@ class Record(unittest.TestCase):
         pause = rows("a", "p", "q", "b", times=["2026-06-04T" + t + ":00" for t in ("10:00", "10:05", "11:20", "11:30")])
         self.assertEqual([c["from"] for c in carry(two, pause)["chapters"]], [1, 3])
 
+    def test_an_edit_made_in_photos_is_read_in_place_of_what_it_stands_in_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for roll in ("phone", "camera"):
+                (base / roll).mkdir()
+            for n, name in enumerate(("IMG_0001.jpg", "IMG_E0001~20261225T090000.jpg", "IMG_E0001~20261225T101500.jpg")):
+                photo(base / "phone" / name, 1, n)
+            photo(base / "phone" / "IMG_0002.jpg", 3, 3)
+            photo(base / "phone" / "mmexport9.jpg", 5, 4)
+            photo(base / "phone" / "mmexport9_E.jpg", 5, 5)
+            (base / "camera" / "shared.jpg").write_bytes((base / "phone" / "IMG_0001.jpg").read_bytes())
+            sha = {p.name: digest(p) for p in (base / "phone").iterdir()}
+            last = "IMG_E0001~20261225T101500.jpg"
+            for rolls in (["phone", "camera"], ["camera", "phone"]):
+                found = inventory(base, rolls, said={sha["IMG_0001.jpg"]: "2026-03-12T14:02:00"})
+                self.assertEqual([r["name"] for r in found], ["phone/" + last, "phone/IMG_0002.jpg", "phone/mmexport9_E.jpg"])
+                self.assertEqual(found[0]["replaces"], [dict(roll="phone", name="phone/IMG_0001.jpg", sha256=sha["IMG_0001.jpg"]),
+                                                        dict(roll="phone", name="phone/IMG_E0001~20261225T090000.jpg",
+                                                             sha256=sha["IMG_E0001~20261225T090000.jpg"]),
+                                                        dict(roll="camera", name="camera/shared.jpg", sha256=sha["IMG_0001.jpg"])])
+                self.assertEqual((found[0]["sha256"], found[0]["time"], found[0]["clock"]), (sha[last], "2026-03-12T14:02:00", "said"))
+                self.assertEqual(found[2]["replaces"], [dict(roll="phone", name="phone/mmexport9.jpg", sha256=sha["mmexport9.jpg"])])
+                self.assertNotIn("replaces", found[1])
+            # In one folder the edit takes the place of its original in the order of names.
+            flat = listing(base / "phone")
+            self.assertEqual([(r["number"], r["name"]) for r in flat], [(1, last), (2, "IMG_0002.jpg"), (3, "mmexport9_E.jpg")])
+            self.assertEqual([s["name"] for s in flat[0]["replaces"]], ["IMG_0001.jpg", "IMG_E0001~20261225T090000.jpg"])
+            record = trip.survey([dict(r, clock="original") for r in found], [])
+            self.assertEqual(record["assets"][0]["variants"], [
+                dict(role="original", id=sha["IMG_0001.jpg"], device="phone", name="phone/IMG_0001.jpg"),
+                dict(role="earlier edit", id=sha["IMG_E0001~20261225T090000.jpg"], device="phone", name="phone/IMG_E0001~20261225T090000.jpg"),
+                dict(role="original", id=sha["IMG_0001.jpg"], device="camera", name="camera/shared.jpg")])
+            self.assertEqual([(d["id"], d["files"], d["photographs"]) for d in record["devices"]], [("phone", 6, 3), ("camera", 1, 0)])
+            # One edit sent from two devices replaces the original on each.
+            twice = merge([dict(roll=roll, name=f"{roll}/{last}", sha256=sha[last], replaces=[dict(roll=roll, name=f"{roll}/IMG_0001.jpg")])
+                           for roll in ("phone", "pad")])
+            self.assertEqual(twice[0]["replaces"], [dict(roll="phone", name="phone/IMG_0001.jpg"), dict(roll="pad", name="pad/IMG_0001.jpg")])
+            # A folder the trip was prepared from is the same when only the files an edit stands in for are beside it.
+            flat = argparse.Namespace(photos=base / "phone", models=None, stills=None, edge=400)
+            with contextlib.redirect_stdout(io.StringIO()):
+                photos, story = prepare(flat, base / "made", {}, Watch())
+                self.assertEqual([r["name"] for r in prepare(flat, base / "made", story, Watch(), cached=True)[0]], [r["name"] for r in photos])
+                photo(base / "phone" / "IMG_E0002.jpg", 3, 6)
+                with self.assertRaisesRegex(ValueError, "Source files changed"):
+                    prepare(flat, base / "made", story, Watch(), cached=True)
+
+    def test_an_edit_takes_the_choices_of_its_original_but_those_that_name_a_part_of_the_picture(self):
+        story = dict(sources=dict(photos=["a", "b"]), keep=[2], cover=2, lead=[2], times={"2": "2026-06-04T10:00"}, omit={"1": "blurred"},
+                     rotate={"2": 90}, crop={"2": [0, 0, .5, 1]}, faces={"2": [["a", [0, 0, .1, .1]]]}, chapters=[{"from": 1}, {"from": 2}])
+        new = carry(story, [dict(number=1, sha256="a"), dict(number=2, sha256="e", replaces=[dict(name="IMG_0002.jpg", sha256="b")])])
+        self.assertEqual((new["keep"], new["cover"], new["lead"], new["times"], new["omit"], [c["from"] for c in new["chapters"]]),
+                         ([2], 2, [2], {"2": "2026-06-04T10:00"}, {"1": "blurred"}, [1, 2]))
+        self.assertEqual((new["rotate"], new["crop"], new["faces"], new["sources"]["photos"]), ({}, {}, {}, ["a", "e"]))
+        why = "the photograph was edited in Photos since"
+        self.assertEqual(new["lost"], [dict(choice="rotate", photograph=2, sha256="b", value=90, why=why),
+                                       dict(choice="crop", photograph=2, sha256="b", value=[0, 0, .5, 1], why=why),
+                                       dict(choice="faces", photograph=2, sha256="b", value=[["a", [0, 0, .1, .1]]], why=why)])
+        # A choice made on the edit stays with it.
+        later = carry(dict(new, crop={"2": [0, 0, .5, 1]}), [dict(number=1, sha256="x"), dict(number=2, sha256="a"),
+                                                            dict(number=3, sha256="e", replaces=[dict(name="IMG_0002.jpg", sha256="b")])])
+        self.assertEqual((later["crop"], later["keep"], later["lost"]), ({"3": [0, 0, .5, 1]}, [3], new["lost"]))
+
     def test_a_choice_never_moves_to_another_photograph(self):
         story = dict(sources=dict(photos=["a", "b", "c"]), keep=[2, 3], cover=2, omit={"2": "blurred"}, rotate={"2": 90},
                      repeats={"3": 2, "1": 3}, times={"2": "2026-06-04T10:00"}, crop={"2": [0, 0, .5, 1]}, beside={"1": 2, "3": 1},

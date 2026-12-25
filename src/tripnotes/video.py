@@ -212,9 +212,11 @@ def save(picture, target, when, where, source, maker=("", "")):
 
 
 def extract(root, rolls, out, models=None):
-    """Write the frames of every clip in the rolls to `out`, and say what was done with each clip."""
+    """Write the frames of every clip in the rolls to `out`, and say what was done with each clip. An edit
+    made in Photos is read in place of the clip it edits."""
     from av.error import FFmpegError
 
+    from .edits import replaced
     from .stills import FORMATS
     net = None
     if models:
@@ -225,11 +227,16 @@ def extract(root, rolls, out, models=None):
     for roll in rolls:
         folder = root / roll
         stills = {p.stem.lower() for p in folder.iterdir() if p.suffix.lower() in FORMATS}
-        for path in sorted(p for p in folder.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in MOVIES):
+        movies = sorted(p for p in folder.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in MOVIES)
+        edited = replaced([p.name for p in movies])
+        for path in movies:
             entry = dict(roll=roll, name=path.name, frames=[])
             report.append(entry)
             if path.stem.lower() in stills:
                 entry["skipped"] = "the moving half of a live photograph"
+                continue
+            if path.name in edited:
+                entry["skipped"] = f"its edit {edited[path.name]} is read in its place"
                 continue
             try:
                 frames, meta, evidence = sample(path, net=net)

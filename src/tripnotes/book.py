@@ -9,6 +9,7 @@ from .press import Press, faces, spreads
 from .curate import choose
 from .contact import board,explain
 from .develop import develop, intact
+from .edits import given
 from .retime import apply_alignment
 from .review import pdf_review, contact_sheet, reject_sheet, check_spreads
 from . import record
@@ -65,7 +66,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             if not index:
                 from .stills import FORMATS
                 names={p.name for p in args.photos.iterdir() if p.suffix.lower() in FORMATS and p.is_file() and not p.is_symlink()}
-                if names!={s["name"] for r in photos for s in r.get("sources",[r])}:
+                if names!={s["name"] for r in photos for s in [*r.get("sources",[r]),*r.get("replaces",[])]}:
                     raise ValueError("Source files changed. Run make.")
         watch.lap("scan")
         story=carry(story,photos,tracks)
@@ -76,7 +77,7 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
             index=listing(args.photos,hashes)
             hashes.save()
             said=record.times(story,index)
-            index=[dict(r,time=said[r["sha256"]],clock="said") if r["sha256"] in said else r for r in index]
+            index=[dict(r,time=given(said,r),clock="said") if given(said,r) else r for r in index]
             watch.lap("inventory",rows=index)
         photos=scan(args.photos,folder,story.get("pin",[]),args.edge,args.models,turns(story,index),index,store)
         watch.lap("scan",rows=photos)

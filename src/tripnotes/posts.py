@@ -193,7 +193,10 @@ def place(current, known, photos, zone=None, recap=True):
     """
     zone = ZoneInfo(zone) if zone else None
     by_id = {p["id"]: p for p in current}
+    # A post that shows a file an edit made in Photos stands in for shows the edit.
+    edited = {s["sha256"]: r["sha256"] for r in photos for s in r.get("replaces", [])}
     taken = {r["sha256"]: datetime.fromisoformat(r["time"]) for r in photos if r.get("time")}
+    taken.update({h: taken[e] for h, e in edited.items() if e in taken})
     held = {r["sha256"] for r in photos}
 
     def written(p):
@@ -229,7 +232,9 @@ def place(current, known, photos, zone=None, recap=True):
     notes, fates = [], []
     for p in current:
         fate = dict(id=p["id"], seq=p["seq"], author=p["author"], written=written(p).isoformat(), visible=p.get("visible", "trip"),
-                    corrected=p.get("corrected", 0), photos=[dict(sha256=x["sha256"], held=x["sha256"] in held) for x in p.get("photos", [])])
+                    corrected=p.get("corrected", 0), photos=[dict(sha256=x["sha256"], held=edited.get(x["sha256"], x["sha256"]) in held,
+                                                                  **({"edit": edited[x["sha256"]]} if x["sha256"] in edited else {}))
+                                                             for x in p.get("photos", [])])
         if "withdrawn" in p:
             fate["outcome"] = "withdrawn"
         elif not kept(p):
@@ -246,12 +251,13 @@ def place(current, known, photos, zone=None, recap=True):
 
 
 def shown(fates):
-    """The posts that show each photograph, by its identifier."""
+    """The posts that show each photograph, by its identifier, that of the edit made in Photos for a file it
+    stands in for."""
     found = {}
     for f in fates:
         if f["outcome"] != "withdrawn":
             for x in f["photos"]:
-                found.setdefault(x["sha256"], []).append(f["id"])
+                found.setdefault(x.get("edit", x["sha256"]), []).append(f["id"])
     return found
 
 

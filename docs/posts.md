@@ -50,7 +50,7 @@ Times are in the trip's zone when the build has `--zone`, and else in the time w
 | `written` | When it was written, in the time of the trip |
 | `visible` | As in the post |
 | `corrected` | How many corrections it has had |
-| `photos` | Each photograph it shows, with `held`, whether this build has it |
+| `photos` | Each photograph it shows, with `held`, whether this build has it, and `edit`, the SHA-256 of the edit made in Photos that is read in its place, when there is one |
 | `outcome` | `diary`, `memo`, `withdrawn` or `photographs only` |
 | `day`, `at` | For a post in the diary: the day and the moment it goes to |
 | `by` | How that moment was found: `moment`, `photo`, `post`, `photos`, `day`, `recap` or `time` |

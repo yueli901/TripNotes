@@ -22,14 +22,18 @@ import re
 from collections import Counter
 from copy import deepcopy
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from .days import day, inside, opening
+from .edits import edit
 
 LAYOUT = 1
 LISTS = ("keep", "feature", "clippings", "reserve", "split", "join", "apart", "lead")
 TABLES = ("omit", "rotate", "develop", "repeats", "times", "crop", "beside", "faces", "food")
 # The tables whose values name a photograph as well, so the values move to the new numbering too.
 NAMED = ("repeats", "beside")
+# The choices that name a part of the picture or a turn of it, which an edit made in Photos may have changed.
+DRAWN = ("rotate", "crop", "faces")
 RANGE = re.compile(r"(\d+)\.(\d+-\d+)")
 CLOCK = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?")
 
@@ -39,12 +43,15 @@ def source(row):
 
 
 def merge(rows):
-    """One row for each distinct file, in the order given. A file found again adds a source to the first."""
+    """One row for each distinct file, in the order given. A file found again adds a source to the first,
+    and the files it stands in for as an edit made in Photos."""
     first = {}
     for row in rows:
         seen = first.setdefault(row["sha256"], row)
         if seen is not row:
             seen.setdefault("sources", [source(seen)]).append(source(row))
+            if row.get("replaces"):
+                seen.setdefault("replaces", []).extend(row["replaces"])
     return list(first.values())
 
 
@@ -133,14 +140,19 @@ def carry(story, rows, tracks=None):
     story = deepcopy(story)
     lost = []
     now = {r["sha256"]: r["number"] for r in rows}
-    mapping = {n: now[h] for n, h in enumerate(old, 1) if h in now}
+    # An edit made in Photos takes the choices tied to the files it stands in for.
+    edited = {s["sha256"]: r["number"] for r in rows for s in r.get("replaces", []) if s["sha256"] not in now}
+    mapping = {n: now.get(h, edited.get(h)) for n, h in enumerate(old, 1) if h in now or h in edited}
     track = {n: t for n, h in enumerate(heard or [], 1) for t in tracks or [] if t["sha"] == h}
 
     def move(key, n, value=None):
         n = place(key, n, old)
-        if n not in mapping:
-            lost.append(dict(choice=key, photograph=n, sha256=old[n - 1], **({} if value is None else dict(value=value))))
-        return mapping.get(n)
+        redrawn = key in DRAWN and old[n - 1] in edited
+        if n not in mapping or redrawn:
+            lost.append(dict(choice=key, photograph=n, sha256=old[n - 1], **({} if value is None else dict(value=value)),
+                             **(dict(why="the photograph was edited in Photos since") if redrawn else {})))
+            return None
+        return mapping[n]
 
     def spoken(key, value, text=None):
         if tracks is None:
@@ -259,7 +271,7 @@ def survey(photos, tracks, window=None, zone=None, said=None, revision=None, mem
     """
     devices = {}
     for r in photos:
-        for s in r.get("sources", [r]):
+        for s in [*r.get("sources", [r]), *r.get("replaces", [])]:
             d = devices.setdefault(device(s), dict(id=device(s), carrier=None, models={}, files=0, photographs=0, times={}, clock_errors=[]))
             d["files"] += 1
         d = devices[device(r)]
@@ -278,7 +290,8 @@ def survey(photos, tracks, window=None, zone=None, said=None, revision=None, mem
         d["clock_errors"] = [dict(seconds=s, photographs=n, found="photographs that match those of another device")
                              for s, n in errors.items()]
     assets = [dict(id=r["sha256"], kind="photograph", sources=[dict(device=device(s), name=s["name"]) for s in r.get("sources", [r])],
-                   variants=[], time=dict(used=r.get("time"), found=r.get("clock"), device=r.get("local_time", r.get("time")),
+                   variants=[dict(role="earlier edit" if edit(Path(s["name"]).stem) else "original", id=s["sha256"], device=device(s),
+                                  name=s["name"]) for s in r.get("replaces", [])], time=dict(used=r.get("time"), found=r.get("clock"), device=r.get("local_time", r.get("time")),
                                           offset=r.get("offset") or None, range=r.get("span")),
                    position=r.get("gps"), pixels=r.get("pixels")) for r in photos]
     assets += [dict(id=t["sha"], kind="recording", sources=[dict(name=p.name) for p in [t["path"], *t.get("copies", [])]],

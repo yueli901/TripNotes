@@ -211,6 +211,27 @@ class Clips(unittest.TestCase):
                     self.assertEqual(im.getexif().get_ifd(34665)[36881], "+00:00")
                     self.assertIsNone(position(im))
 
+    def test_an_edit_made_in_photos_gives_the_frames_of_a_clip_and_plays_its_own_moving_half(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            phone = root / "phone"
+            phone.mkdir()
+            clip(phone / "IMG_0007.MOV", [(1.5, 1), (1.5, 3)])
+            clip(phone / "IMG_E0007~20261225T101500.mov", [(1.5, 2)])
+            for stem in ("IMG_0008", "IMG_E0008~20261225T101500", "IMG_0009"):
+                Image.new("RGB", (96, 64)).save(phone / f"{stem}.jpg")
+                clip(phone / f"{stem}.mov", [(1.5, 4)])
+            Image.new("RGB", (96, 64), (9, 9, 9)).save(phone / "IMG_E0009.jpg")
+            by = {e["name"]: e for e in video.extract(root, ["phone"], root / "frames")}
+            self.assertEqual(by["IMG_0007.MOV"]["skipped"], "its edit IMG_E0007~20261225T101500.mov is read in its place")
+            self.assertEqual([n.startswith("phone-IMG_E0007~20261225T101500-") for n in by["IMG_E0007~20261225T101500.mov"]["frames"]], [True])
+            self.assertEqual({by[f"{stem}.mov"]["skipped"] for stem in ("IMG_0008", "IMG_E0008~20261225T101500", "IMG_0009")},
+                             {"the moving half of a live photograph"})
+            self.assertEqual(video.moving(root, dict(name="phone/IMG_E0008~20261225T101500.jpg")),
+                             ("live", phone / "IMG_E0008~20261225T101500.mov", 0., None))
+            # An edit that leaves the Live Photo with no moving half of its own stays still.
+            self.assertIsNone(video.moving(root, dict(name="phone/IMG_E0009.jpg")))
+
     def test_the_command_writes_beside_the_rolls(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
