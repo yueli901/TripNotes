@@ -29,6 +29,7 @@ An unknown template or a name that is not a member stops the command before any 
 | `posters/TEMPLATE.jpg` | One poster for each template the day can fill, 1440 × 1920 pixels |
 | `carousel/01.jpg` and on | The pictures of a post that holds pictures of one shape, in the order taken, or of the photo essay when it is on: each chosen photograph as a picture of the posters' shape, the route card after the first picture, and the food page last, or before the essay's ending |
 | `food/01.jpg` and on | The photographs of the food page, developed, best first |
+| `video/day.mp4` | The day's video, when `--enable video` asks for it, described below |
 
 ## The best photographs
 
@@ -66,9 +67,17 @@ The route card draws the day's route between its named stops, on the picture aft
 
 A stop hidden for where the travellers sleep, as above, is left out, so that no line leads there, and so is a stop without a name a public picture may print. The line goes on from the stop before it to the stop after it. Consecutive stops of one name are one mark, and stops too close to tell apart share one, as in the book. Only the busiest region of the day is drawn, and a day with fewer than two marks gets no card. No key of the story file moves a stop on or off the card yet.
 
+## The day's video
+
+The day's video is off unless `--enable video` asks for it, as it is an output a person chooses. It plays the share in motion: the first poster made, which the share opens with, then the pictures of the carousel in their order. Each picture holds the screen for a beat of three seconds, as long as a Live Photo, whose camera records 1.5 seconds before and 1.5 seconds after the moment taken ([Apple Support](https://support.apple.com/en-us/104966)). The video is 1440 × 1920 pixels, the posters' size, at 30 frames a second, the rate at which an iPhone records video by default ([iPhone User Guide](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)), in H.264 with AAC sound.
+
+A chosen photograph plays its movie in its place when it has one. The moving half of a Live Photo lies beside its still under the same name, as the phone sends it, and plays whole. A frame of a clip, which `tripnotes frames` saves as a photograph, plays the part of its view around its moment, a beat at most. The movie is developed as its photograph was, cut to the part a person kept and framed and lit by the photograph's own development, and stands where the picture shows the photograph. A picture cut to the posters' shape cuts it by its box, and a picture on the paper of the day sets it in the photograph's place, with the time and stop still printed below. Its sound plays with it, at the highest sample rate among the movies and in stereo when one of them is, and the rest of the video is silent. The route card, the food page and a photograph without a movie stay still for their beat. A photograph whose movie has another shape, or cannot be read, stays still too, and the record says why.
+
+Making the video needs the optional PyAV package (`pip install "tripnotes[video]"`). Without it the record says the video was skipped, and the rest of the day is made. No key of the story file keeps a photograph still or chooses the part of a movie it plays yet.
+
 ## Switches
 
-`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay is off unless `--enable essay` turns it on, and `--disable essay` keeps it off even then.
+`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay and the day's video are off unless `--enable essay` or `--enable video` turns them on, and `--disable` keeps them off even then.
 
 | Switch | Turns off |
 | --- | --- |
@@ -81,6 +90,7 @@ A stop hidden for where the travellers sleep, as above, is left out, so that no 
 | `visits` | Cutting each stop into the visits its photographs show, when the model folder holds an OpenStreetMap extract. Each stop stays whole, as without an extract |
 | `essay` | Ordering the carousel as a photo essay, which is off unless asked for. The picks stand in the order taken and the food page comes last |
 | `route` | Drawing the route card. The carousel goes without it |
+| `video` | Making the day's video, which is off unless asked for. The day goes without it |
 
 ## The posters
 
@@ -144,9 +154,10 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `passed` | Every other candidate, with its `score` and the `reason`: `looks like a chosen photograph` (with `like` and `likeness`), `its moment holds enough chosen photographs` (with `held`) or `the day is full`, and with marked faces also `its subject is not a traveller`, `it shows food and no traveller`, `it shows things and no traveller` or `one shot with a chosen photograph` (with `like` and `seconds`), with the same five fields as a pick |
 | `essay` | The order of the carousel: its `rule`, `essay`, or `time` with the `reason`, the numbers of the picks in `order`, the `lead` and the `ending`, the `changes` from one picture to the next, their sum as `change`, and the sum for the order taken as `taken`. `null` with `essay` off |
 | `route` | The route card: its `marks` in order of first visit, each with its place on the card in pixels as `x` and `y`, its `names`, the `times` its stops began and the `stops` it holds by their place in `stops` from 0, the `hops` of the line from mark to mark, and the stops `left` out, each with its `start` and `reason`: those of `hidden` with theirs, `it has no name to print` or `in another town of the day`. A day without a card has a `reason`. `null` with `route` off |
-| `off` | The day's rules switched off with `--disable`, and `essay` unless `--enable essay` turned it on |
+| `off` | The day's rules switched off with `--disable`, and `essay` and `video` unless `--enable` turned them on |
 | `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
 | `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |
-| `carousel` | The pictures in order. A chosen photograph is cut to the shape when that loses at most 18 % and nobody and no person cropped it, with its `box` and `lost`, else set on the paper of the day with its time and stop, as `mat`, with the `words` printed under it. The route card lists the names of its marks in `route`. The food page has its `columns`, its `rows` and its photographs in `food`, each with its cut as `box` and `lost`, or `whole` |
+| `carousel` | The pictures in order. A chosen photograph is cut to the shape when that loses at most 18 % and nobody and no person cropped it, with its `box` and `lost`, else set on the paper of the day with its time and stop, as `mat`, with its place on the picture as `rect`, its left, top, width and height in pixels, and the `words` printed under it. The route card lists the names of its marks in `route`. The food page has its `columns`, its `rows` and its photographs in `food`, each with its cut as `box` and `lost`, or `whole` |
+| `video` | The day's video: its `file`, its length in `seconds`, its `rate` in frames a second, whether it has `sound`, and its `beats` in order. Each beat has its `picture`, its `start` and its `seconds`, and a chosen photograph's beat its `number` and either the `movie` it plays or the reason it stays `still`. A movie has its `kind` (`live` or `clip`), its `file` among the photographs, the `start` and `end` it plays from and to in seconds, and whether it has `sound`. A photograph stays still because `it has no movie`, because `its movie has another shape than the photograph`, or because `its movie cannot be read`, with what went wrong. A movie that gave fewer frames than its beat is `broken`, with how many it gave, and its picture fills the rest of the beat. Without PyAV the reason it was `skipped`. Absent with `video` off |
 | `made` | The version, the time it `started` to the microsecond, the time it `finished`, the `seconds` it took, its `peak_memory` in bytes and the `cores` it could use |

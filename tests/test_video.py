@@ -1,14 +1,23 @@
+import contextlib
 from datetime import datetime, timedelta, timezone
+import io
 import json
 from pathlib import Path
+import shutil
+import struct
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
-from tripnotes import video
+from tripnotes import poster, video
+from tripnotes.book import main as book
 from tripnotes.cli import COMMANDS
+from tripnotes.cli import main as command
+from tripnotes.example import ROLLS
+from tripnotes.stills import FORMATS
 from tripnotes.stills import photograph_time, position
 
 try:
@@ -133,8 +142,9 @@ def clip(path, parts, size=(96, 64), rate=20, stamp="2031-05-06T07:08:09.000000Z
     with av.open(str(path), "w") as box:
         box.metadata["creation_time"] = stamp
         stream = box.add_stream("mpeg4", rate=rate)
-        stream.width, stream.height, stream.pix_fmt = size[0], size[1], "yuv420p"
-        stream.bit_rate = 2_000_000
+        ctx = stream.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt = size[0], size[1], "yuv420p"
+        ctx.bit_rate = 2_000_000
         for seconds, seed in parts:
             picture = np.random.default_rng(seed).integers(0, 2, (size[1] // 8, size[0] // 8, 1)).repeat(8, 0).repeat(8, 1)
             picture = (picture * np.array([200, 150 + 10 * seed, 60]) + 30).astype(np.uint8)
@@ -214,3 +224,292 @@ class Clips(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
+
+
+def movie(path, picture, seconds, tone=None, rate=30, turned=False):
+    """Write a movie of a picture, or of the picture a function gives for each moment in seconds, with a
+    tone of the pitch given as its sound. A turned movie lies on its side with the flag in its track's
+    matrix that stands it up, as a phone keeps a clip taken upright."""
+    shot = picture if callable(picture) else (lambda t: picture)
+    height, width = shot(0).shape[:2]
+    with av.open(str(path), "w") as box:
+        stream = box.add_stream("libx264", rate=rate)
+        ctx = stream.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt = width, height, "yuv420p"
+        ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
+        sound = None
+        if tone:
+            sound = box.add_stream("aac", rate=44100)
+            sound.codec_context.layout = "mono"
+            sound.codec_context.open()
+        for k in range(round(seconds * rate)):
+            frame = av.VideoFrame.from_ndarray(shot(k / rate), format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
+            frame.pts = k
+            box.mux(stream.encode(frame))
+        box.mux(stream.encode())
+        if sound:
+            wave = (np.sin(2 * np.pi * tone * np.arange(round(seconds * 44100)) / 44100) * .3).astype(np.float32)[None]
+            step = sound.codec_context.frame_size
+            for k in range(0, wave.shape[1], step):
+                part = av.AudioFrame.from_ndarray(np.ascontiguousarray(wave[:, k:k + step]), format="fltp", layout="mono")
+                part.sample_rate, part.pts = 44100, k
+                box.mux(sound.encode(part))
+            box.mux(sound.encode())
+    if turned:
+        data = bytearray(path.read_bytes())
+        at = data.index(b"tkhd") + 4
+        matrix = at + 4 + (32 if data[at] == 1 else 20) + 16
+        data[matrix:matrix + 36] = struct.pack(">9i", 0, 1 << 16, 0, -(1 << 16), 0, 0, height << 16, 0, 1 << 30)
+        path.write_bytes(bytes(data))
+
+
+def flat(size, colour, inside=None, part=(0, 0, 1, 1)):
+    """A picture of one colour, with the part given, as fractions of left, top, right and bottom, in another."""
+    picture = np.full((size[1], size[0], 3), colour, np.uint8)
+    if inside:
+        picture[round(part[1] * size[1]):round(part[3] * size[1]), round(part[0] * size[0]):round(part[2] * size[0])] = inside
+    return picture
+
+
+def seen(path, moments):
+    """The upright sRGB pictures of a video at the moments given, in seconds."""
+    found = {}
+    with av.open(str(path)) as box:
+        stream, depth, tags, _, first = video.reading(box)
+        for frame in box.decode(stream):
+            t = float(frame.time) - first
+            for m in moments:
+                if m not in found and t >= m - 1e-6:
+                    found[m] = video.upright(frame, depth, tags)
+    return [found[m] for m in moments]
+
+
+def loudness(path, spans):
+    """How loud a video's sound is over each span of seconds, as the root mean square of its samples."""
+    with av.open(str(path)) as box:
+        sound = box.streams.audio[0]
+        samples = np.concatenate([f.to_ndarray() for f in box.decode(sound)], axis=1)
+        rate = sound.codec_context.rate
+    return [float(np.sqrt((samples[:, round(a * rate):round(b * rate)] ** 2).mean())) for a, b in spans]
+
+
+def near(picture, point, colour, within=12):
+    return np.abs(picture[point[1], point[0]].astype(int) - colour).max() < within
+
+
+@unittest.skipUnless(av, "needs PyAV (extra: video)")
+class DayVideo(unittest.TestCase):
+    """The day's video at a small size, so that each test makes it in a moment."""
+    def setUp(self):
+        patcher = mock.patch.object(poster, "SIZE", (144, 192))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.prints, self.photos = Path(tmp.name) / "day", Path(tmp.name) / "photos"
+        (self.photos / "phone").mkdir(parents=True)
+
+    def page(self, name, colour, photo=None):
+        """A picture of the share of one colour, with the place of its photograph in another when photo gives it."""
+        path = self.prints / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        picture = Image.new("RGB", poster.SIZE, colour)
+        if photo:
+            rect, shade = photo
+            picture.paste(Image.new("RGB", rect[2:], shade), rect[:2])
+        picture.save(path, quality=95)
+
+    def still(self, name, size=(400, 300)):
+        Image.new("RGB", size, (90, 90, 90)).save(self.photos / "phone" / name)
+
+    def test_a_live_photo_plays_its_movie_in_its_place_with_its_sound(self):
+        for n in (1, 2):
+            self.still(f"IMG_{n}.JPG")
+        # The middle, which the picture's box keeps, turns from red to green after a second.
+        movie(self.photos / "phone" / "IMG_1.MOV", lambda t: flat((160, 120), (120, 60, 160), (230, 40, 40) if t < 1 else (40, 200, 40), (.2, 0, .8, 1)),
+              2, tone=440)
+        self.page("posters/magazine.jpg", (20, 20, 20))
+        self.page("carousel/01.jpg", (200, 200, 40))
+        self.page("carousel/02.jpg", (40, 40, 200))
+        cut = dict(box=[.21875, 0, .5625, 1], lost=.4375)
+        day = dict(posters=[dict(template="quad", skipped="needs four photographs"), dict(template="magazine", file="posters/magazine.jpg")],
+                   picks=[dict(number=n, width=400, height=300) for n in (1, 2)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", **cut) for n in (1, 2)])
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)})
+        self.assertEqual(made, dict(file="video/day.mp4", seconds=8, rate=30, sound=True, beats=[
+            dict(picture="posters/magazine.jpg", start=0, seconds=3),
+            dict(picture="carousel/01.jpg", number=1, movie=dict(kind="live", file="phone/IMG_1.MOV", start=0, end=2, sound=True), start=3, seconds=2),
+            dict(picture="carousel/02.jpg", number=2, still="it has no movie", start=5, seconds=3)]))
+        out = self.prints / "video" / "day.mp4"
+        with av.open(str(out)) as box:
+            pictures, sound = box.streams.video[0], box.streams.audio[0]
+            self.assertEqual((pictures.codec_context.width, pictures.codec_context.height, pictures.frames, sound.codec_context.channels), (144, 192, 240, 1))
+        for picture, colour in zip(seen(out, [1, 3.5, 4.5, 6.5]), [(20, 20, 20), (230, 40, 40), (40, 200, 40), (40, 40, 200)]):
+            for point in ((72, 96), (4, 96), (139, 96)):
+                self.assertTrue(near(picture, point, colour), (point, picture[point[1], point[0]]))
+        before, during, after = loudness(out, [(.2, 2.8), (3.2, 4.8), (5.2, 7.8)])
+        self.assertLess(max(before, after), .01)
+        self.assertGreater(during, .1)
+
+    def test_a_matted_photograph_plays_on_its_paper_and_a_movie_of_another_shape_stays_still(self):
+        for n in (1, 2):
+            self.still(f"IMG_{n}.JPG")
+        movie(self.photos / "phone" / "IMG_1.MOV", flat((160, 120), (230, 40, 40)), 1)
+        movie(self.photos / "phone" / "IMG_2.MOV", flat((160, 90), (230, 40, 40)), 1)
+        rect = [24, 30, 96, 72]
+        for n in (1, 2):
+            self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rect, (90, 90, 90)))
+        day = dict(posters=[dict(template="magazine", skipped="needs a title")], picks=[dict(number=n, width=400, height=300) for n in (1, 2)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rect, words=["09:10"]) for n in (1, 2)])
+        made = video.film(day, self.prints, self.photos, {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2)})
+        self.assertEqual(made["beats"], [
+            dict(picture="carousel/01.jpg", number=1, movie=dict(kind="live", file="phone/IMG_1.MOV", start=0, end=1, sound=False), start=0, seconds=1),
+            dict(picture="carousel/02.jpg", number=2, still="its movie has another shape than the photograph", start=1, seconds=3)])
+        self.assertFalse(made["sound"])
+        out = self.prints / "video" / "day.mp4"
+        with av.open(str(out)) as box:
+            self.assertEqual((len(box.streams.audio), box.streams.video[0].frames), (0, 120))
+        playing, still = seen(out, [.5, 2.5])
+        self.assertTrue(near(playing, (72, 66), (230, 40, 40)), playing[66, 72])
+        self.assertTrue(near(still, (72, 66), (90, 90, 90)), still[66, 72])
+        for picture in (playing, still):
+            self.assertTrue(near(picture, (10, 10), (250, 240, 230)), picture[10, 10])
+            self.assertTrue(near(picture, (72, 150), (250, 240, 230)), picture[150, 72])
+
+    def test_a_movie_is_cut_framed_lit_and_stood_up_as_its_photograph_was(self):
+        rects = {1: [24, 30, 64, 96], 2: [24, 30, 96, 72], 3: [24, 30, 96, 72], 4: [24, 30, 72, 96]}
+        sizes = {1: (400, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400)}
+        for n in rects:
+            self.still(f"IMG_{n}.JPG", sizes[n])
+            self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rects[n], (90, 90, 90)))
+        movie(self.photos / "phone" / "IMG_1.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (0, 0, .5, 1)), 1)
+        movie(self.photos / "phone" / "IMG_2.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (.25, .25, .75, .75)), 1)
+        movie(self.photos / "phone" / "IMG_3.MOV", flat((160, 120), (90, 90, 90)), 1)
+        movie(self.photos / "phone" / "IMG_4.MOV", flat((160, 120), (40, 40, 200), (230, 40, 40), (0, 0, .5, 1)), 1, turned=True)
+        developments = {1: dict(crop=[0, 0, .5, 1]), 2: dict(framing=dict(scale=2, matrix=[[2, 0, -.5], [0, 2, -.5], [0, 0, 1]])),
+                        3: dict(curve=[255] * 18, detail=0, vibrance=0), 4: {}}
+        printed = {1: (200, 300), 2: (400, 300), 3: (400, 300), 4: (300, 400)}
+        day = dict(posters=[], picks=[dict(number=n, width=printed[n][0], height=printed[n][1], development=developments[n]) for n in rects],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rects[n]) for n in rects])
+        made = video.film(day, self.prints, self.photos, {n: dict(name=f"phone/IMG_{n}.JPG") for n in rects})
+        self.assertEqual([b["movie"]["file"] for b in made["beats"]], [f"phone/IMG_{n}.MOV" for n in rects])
+        cut, framed, lit, turned = seen(self.prints / "video" / "day.mp4", [.5, 1.5, 2.5, 3.5])
+        self.assertTrue(near(cut, (84, 78), (230, 40, 40)), cut[78, 84])
+        self.assertTrue(near(framed, (28, 34), (230, 40, 40)), framed[34, 28])
+        self.assertTrue(near(lit, (72, 66), (255, 255, 255)), lit[66, 72])
+        self.assertTrue(near(turned, (60, 40), (230, 40, 40)), turned[40, 60])
+        self.assertTrue(near(turned, (60, 116), (40, 40, 200)), turned[116, 60])
+
+    def test_a_frame_of_a_clip_plays_a_beat_around_its_moment_inside_its_view(self):
+        clip(self.photos / "phone" / "walk.mp4", [(3, 1), (3, 2)])
+        entry, = video.extract(self.photos, ["phone"], self.photos / "frames")
+        views = [v for v in entry["views"] if v["kept"]]
+        self.assertEqual(len(entry["frames"]), 2)
+        rect = [24, 48, 96, 64]
+        for n in (1, 2):
+            self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rect, (90, 90, 90)))
+        day = dict(posters=[], picks=[dict(number=n, width=96, height=64) for n in (1, 2)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rect) for n in (1, 2)])
+        rows = {n: dict(number=n, name=f"frames/{name}") for n, name in zip((1, 2), entry["frames"])}
+        made = video.film(day, self.prints, self.photos, rows)
+        for beat, view in zip(made["beats"], views):
+            start, end = max(view["start"], view["chosen"] - 1.5), min(view["end"], view["chosen"] + 1.5)
+            self.assertEqual(beat["movie"], dict(kind="clip", file="phone/walk.mp4", start=round(start, 3), end=round(end, 3), sound=False))
+            self.assertEqual(beat["seconds"], round(round((end - start) * 30) / 30, 3))
+        moments = [b["start"] + v["chosen"] - b["movie"]["start"] for b, v in zip(made["beats"], views)]
+        for picture, name in zip(seen(self.prints / "video" / "day.mp4", moments), entry["frames"]):
+            with Image.open(self.photos / "frames" / name) as im:
+                frame = np.asarray(im.convert("RGB").resize(rect[2:], Image.Resampling.LANCZOS)).astype(int)
+            self.assertLess(np.abs(picture[48:112, 24:120].astype(int) - frame).mean(), 12)
+
+    def test_a_movie_that_cannot_be_read_or_gives_no_picture_leaves_its_beat_still_and_says_why(self):
+        for n in (1, 2):
+            self.still(f"IMG_{n}.JPG", (96, 64))
+        (self.photos / "phone" / "IMG_1.MOV").write_bytes(b"not a movie")
+        movie(self.photos / "phone" / "IMG_2.MOV", flat((96, 64), (230, 40, 40)), 1)
+        clip(self.photos / "phone" / "walk.mp4", [(1.5, 1)])
+        frames = self.photos / "frames"
+        frames.mkdir()
+        Image.new("RGB", (96, 64), (90, 90, 90)).save(frames / "phone-walk-00050.jpg")
+        report = [dict(roll="phone", name="walk.mp4", frames=["phone-walk-00050.jpg"], views=[dict(start=4.5, end=5.5, chosen=5., kept=True)])]
+        (frames / "frames.private.json").write_text(json.dumps(report), encoding="utf8")
+        rect = [24, 48, 96, 64]
+        for n in (1, 2, 3):
+            self.page(f"carousel/{n:02}.jpg", (250, 240, 230), (rect, (90, 90, 90)))
+        day = dict(posters=[], picks=[dict(number=n, width=96, height=64) for n in (1, 2, 3)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", mat=True, rect=rect) for n in (1, 2, 3)])
+        rows = {1: dict(name="phone/IMG_1.JPG"), 2: dict(name="phone/IMG_2.JPG"), 3: dict(name="frames/phone-walk-00050.jpg")}
+        calls, real = [], video.upright
+
+        def failing(*args):
+            calls.append(args)
+            if len(calls) == 2:
+                raise ValueError("a broken frame")
+            return real(*args)
+
+        with mock.patch.object(video, "upright", failing):
+            made = video.film(day, self.prints, self.photos, rows)
+        one, two, three = made["beats"]
+        self.assertTrue(one["still"].startswith("its movie cannot be read: "), one)
+        self.assertNotIn(str(self.photos), one["still"])
+        self.assertEqual((two["broken"], two["seconds"]), ("its movie stopped after 1 of 30 frames: a broken frame", 1))
+        self.assertEqual((three["broken"], three["seconds"]), ("its movie gave 0 of 30 frames", 1))
+        first, later, none = seen(self.prints / "video" / "day.mp4", [3, 3.5, 4.5])
+        self.assertTrue(near(first, (72, 80), (230, 40, 40)), first[80, 72])
+        for picture in (later, none):
+            self.assertTrue(near(picture, (72, 80), (90, 90, 90)), picture[80, 72])
+
+
+@unittest.skipUnless(av, "needs PyAV (extra: video)")
+class ExampleDayVideo(unittest.TestCase):
+    def test_the_example_day_plays_the_movies_beside_its_photographs_developed_as_they_were(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            photos = Path(tmp) / "photos"
+            shutil.copytree(EXAMPLE / "photos", photos)
+            for roll in ROLLS:
+                for path in sorted(p for p in (photos / roll).iterdir() if p.suffix.lower() in FORMATS):
+                    with Image.open(path) as im:
+                        width, height = ImageOps.exif_transpose(im).size
+                    movie(path.with_suffix(".MOV"), flat((192, round(192 * height / width / 2) * 2), (255, 0, 255)), 1, tone=440)
+            root = Path(tmp) / "project"
+            args = ["--photos", str(photos), "--story", str(EXAMPLE / "story.json"), "--zone", "Europe/Lisbon", "--lite",
+                    "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"]
+            for roll in ROLLS:
+                args += ["--roll", roll]
+            with contextlib.redirect_stdout(io.StringIO()):
+                book(args)
+                # Two frames a second keep the pictures of the posters' size few enough for a test.
+                with mock.patch.object(video, "RATE", 2):
+                    command(["day", str(root), "2025-12-03", "--enable", "video"])
+            out = root / "days" / "2025-12-03"
+            day = json.loads((out / "day.private.json").read_text(encoding="utf8"))
+            names = {r["number"]: r["name"] for r in json.loads((root / "work" / "stills" / "photos.private.json").read_text(encoding="utf8"))}
+            made, cover = day["video"], next(p["file"] for p in day["posters"] if "file" in p)
+            self.assertEqual([b["picture"] for b in made["beats"]], [cover] + [c["file"] for c in day["carousel"]])
+            self.assertEqual((made["file"], made["rate"], made["sound"]), ("video/day.mp4", 2, True))
+            for beat in made["beats"][1:]:
+                if "number" in beat:
+                    self.assertEqual((beat["movie"], beat["seconds"]), (dict(kind="live", file=str(Path(names[beat["number"]]).with_suffix(".MOV")),
+                                                                              start=0, end=1, sound=True), 1))
+                else:
+                    self.assertFalse({"movie", "still"} & set(beat))
+            self.assertEqual(made["seconds"], sum(b["seconds"] for b in made["beats"]))
+            with av.open(str(out / made["file"])) as box:
+                stream = box.streams.video[0]
+                self.assertEqual((stream.codec_context.width, stream.codec_context.height, stream.frames), (*poster.SIZE, round(made["seconds"] * 2)))
+            shown = {c["file"]: c for c in day["carousel"]}
+            beats = [b for b in made["beats"] if "movie" in b]
+            self.assertTrue(beats)
+            for beat, picture in zip(beats, seen(out / made["file"], [b["start"] + .5 for b in beats])):
+                entry = shown[beat["picture"]]
+                left, top, width, height = entry["rect"] if entry.get("mat") else (0, 0, *poster.SIZE)
+                red, green, blue = picture[top + height // 2, left + width // 2].astype(int)
+                self.assertTrue(red > 150 and blue > 150 and green < 110, (beat, red, green, blue))
+                if entry.get("mat"):
+                    self.assertTrue(0 <= left and 0 <= top and left + width <= poster.SIZE[0] and top + height <= poster.SIZE[1])
+                    with Image.open(out / beat["picture"]) as im:
+                        page = np.asarray(im.convert("RGB"))
+                    self.assertTrue(near(picture, (left // 2, top // 2), page[top // 2, left // 2]), beat)

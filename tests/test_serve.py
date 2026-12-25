@@ -175,7 +175,22 @@ class Service(unittest.TestCase):
         one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((day["picks"], day["off"], day["photos_since"], day["story_since"]), (len(one["picks"]), ["food"], 0, False))
+        self.assertEqual((day["picks"], day["off"], day["photos_since"], day["story_since"]), (len(one["picks"]), ["food", "video"], 0, False))
+        days = "/v1/trips/example/days/2025-12-03/"
+        self.assertEqual(self.call("GET", days + "video/day.mp4")[:2], (404, dict(error="not made yet")))
+        (served / "video").mkdir()
+        (served / "video" / "day.mp4").write_bytes(bytes(range(10)))
+        status, whole, response = self.call("GET", days + "video/day.mp4")
+        self.assertEqual((status, whole, response.getheader("Content-Type"), response.getheader("Accept-Ranges")), (200, bytes(range(10)), "video/mp4", "bytes"))
+        for asked, part, where in (("bytes=2-5", bytes(range(2, 6)), "bytes 2-5/10"), ("bytes=7-", bytes(range(7, 10)), "bytes 7-9/10"),
+                                   ("bytes=-3", bytes(range(7, 10)), "bytes 7-9/10"), ("bytes=8-20", bytes([8, 9]), "bytes 8-9/10"),
+                                   ("bytes=-20", bytes(range(10)), "bytes 0-9/10")):
+            status, body, response = self.call("GET", days + "video/day.mp4", headers={"Range": asked})
+            self.assertEqual((status, body, response.getheader("Content-Range")), (206, part, where), asked)
+        self.assertEqual(self.call("GET", days + "video/day.mp4", headers={"Range": "bytes=10-"})[0], 416)
+        self.assertEqual(self.call("GET", days + "video/day.mp4", headers={"Range": "bytes=0-1,4-5"})[:2], (200, bytes(range(10))))
+        status, body, response = self.call("HEAD", days + "video/day.mp4", headers={"Range": "bytes=2-5"})
+        self.assertEqual((status, body, response.getheader("Content-Length")), (206, b"", "4"))
         status, poster, _ = self.call("GET", f"/v1/trips/example/days/2025-12-03/{day['posters'][0]}")
         self.assertEqual((status, poster), (200, (served / day["posters"][0]).read_bytes()))
         self.assertEqual(self.call("GET", "/v1/trips/example/book/review.html")[0], 404)

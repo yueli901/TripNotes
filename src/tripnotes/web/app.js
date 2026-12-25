@@ -21,8 +21,9 @@ const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅�
   shot: ["同一镜头只留一张", "同样的旅伴十秒之内只留一张"], smile: ["看笑容", "旅伴笑得越开心，照片分越高"],
   lead: ["自动选主图", "挑一张旅伴都笑着的照片或一张空镜做海报主图"], food: ["美食页", "没进精选的食物照片拼成一张，放在组图最后，排叙事顺序时放在收尾那张之前"],
   essay: ["叙事顺序", "试验中，默认关：领起的那张在前，一幅景色或黄昏收尾，中间每一张都和前一张不同"],
-  route: ["路线卡", "第一张之后画出这一天的停留点，住处和住处附近不画"]};
-const ASKED = ["essay"];
+  route: ["路线卡", "第一张之后画出这一天的停留点，住处和住处附近不画"],
+  video: ["视频", "默认关：封面和组图按分享的顺序连成一段视频，实况照片和视频片段在自己的位置动起来，带原声"]};
+const ASKED = ["essay", "video"];
 const WEEK = "日一二三四五六";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const weekday = d => "周" + WEEK[new Date(d + "T12:00:00").getDay()];
@@ -198,6 +199,9 @@ async function day(name, date) {
     <div class="covers">${posters.map((p, i) => `<figure>${picture(p.file, i > 1)}<figcaption>${esc(p.name)} · ${i + 1} / ${posters.length}</figcaption></figure>`).join("")}</div>` : ""}
     <h2>组图 <small>按分享的顺序，共 ${record.carousel.length} 张</small></h2>
     <div class="gallery">${record.carousel.map(c => picture(c.file, true)).join("")}</div>
+    ${record.video && record.video.file ? `<h2>视频 <small>${Math.round(record.video.seconds)} 秒${record.video.sound ? "，带原声" : ""} · <a href="${base}${record.video.file}${v}" download>下载</a></small></h2>
+    <video class="film" controls playsinline preload="metadata" src="${base}${record.video.file}${v}"></video>` : ""}
+    ${record.video && record.video.skipped ? `<p class="quiet">视频没做：${esc(record.video.skipped)}</p>` : ""}
     ${settings}
     <details><summary>为什么这样选</summary><table><tr><th>精选</th><th>时间</th><th>为什么</th></tr>
       ${record.picks.map(p => `<tr><td>#${p.number}</td><td>${esc((p.time || "").slice(11, 16))}</td><td>${esc(RULES[p.rule] || p.rule)}${p.lead ? " · 主图" : ""}</td></tr>`).join("")}</table>

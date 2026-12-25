@@ -46,3 +46,4 @@ th { color: var(--soft); font-weight: 500; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
 form.box { background: var(--card); border-radius: 16px; padding: 16px; max-width: 520px; }
 @media (max-width: 560px) { .gallery { grid-template-columns: 1fr 1fr; gap: 10px; } h1 { font-size: 22px; } }
+.film { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 4; border-radius: 6px; box-shadow: 0 6px 24px rgba(40, 30, 20, .12); background: var(--line); margin-bottom: 16px; }

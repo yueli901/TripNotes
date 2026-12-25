@@ -39,10 +39,11 @@ MODULES = dict(
     food="gather the photographs of food that show no traveller on the day's food page",
     visits="cut each stop into visits named by the places their photographs show, from an OpenStreetMap extract",
     essay="order the carousel as a photo essay: the lead first, the picks that change most from one to the next, a closing view or dusk last",
-    route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay")
+    route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay",
+    video="make the day's video: the cover and the carousel, a Live Photo or a frame of a clip playing its movie with its sound")
 # The rules of MODULES that stay off unless a person turns them on with `tripnotes day --enable`: the photo essay,
-# until its order is measured against the order taken.
-ASKED = ("essay",)
+# until its order is measured against the order taken, and the day's video, an output a person asks for.
+ASKED = ("essay", "video")
 
 
 def likeness(r, others, vectors):
@@ -382,6 +383,9 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
             day["posters"], day["carousel"] = render(public(day, hide), temp, design, folder, {r["number"]: r for r in rows}, only)
+            if "video" not in off:
+                from .video import film
+                day["video"] = film(day, temp, Path(args.photos), {r["number"]: r for r in rows})
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
             day["made"] = dict(version=__version__, started=begun.isoformat(), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                seconds=round(perf_counter() - started, 1), peak_memory=peak,

@@ -39,10 +39,10 @@ SHA = re.compile(r"[0-9a-f]{64}")
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 JOB = re.compile(r"[0-9a-f]{12}")
-OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg")
+OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
 TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".html": "text/html; charset=utf-8",
-         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".mp4": "video/mp4"}
 # The largest original a device may send, and the largest story or post.
 LIMIT, WORDS = 2 << 30, 64 << 20
 COOKIE = "tripnotes"
@@ -433,18 +433,31 @@ class Handler(BaseHTTPRequestHandler):
                 temp.unlink()
 
     def send(self, path, head=False):
+        """A file, or the one range of its bytes a request asks for, which a browser needs to play a video."""
         if not path.is_file():
             raise Refused(404, "not made yet")
-        data = b"" if head else path.read_bytes()
-        self.reply(200, data, kind=TYPES.get(path.suffix, "application/octet-stream"), length=path.stat().st_size)
+        size, kind = path.stat().st_size, TYPES.get(path.suffix, "application/octet-stream")
+        asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+        if not asked or asked.groups() == ("", ""):
+            return self.reply(200, b"" if head else path.read_bytes(), kind=kind, length=size, more={"Accept-Ranges": "bytes"})
+        first, last = asked.groups()
+        start, end = (max(0, size - int(last)), size - 1) if not first else (int(first), min(size - 1, int(last)) if last else size - 1)
+        if start > end:
+            raise Refused(416, "the range asked for lies outside the file")
+        with path.open("rb") as f:
+            f.seek(start)
+            data = b"" if head else f.read(end - start + 1)
+        self.reply(206, data, kind=kind, length=end - start + 1, more={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"})
 
-    def reply(self, status, value, kind="application/json", cookie=None, length=None):
+    def reply(self, status, value, kind="application/json", cookie=None, length=None, more=None):
         data = value if isinstance(value, bytes) else b"" if value is None else json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(length if length is not None else len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (more or {}).items():
+            self.send_header(key, value)
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()

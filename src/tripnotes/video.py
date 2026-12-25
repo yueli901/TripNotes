@@ -1,4 +1,4 @@
-"""Still frames from video clips, saved as photographs in a roll of their own.
+"""Still frames from video clips, saved as photographs in a roll of their own, and the day's video.
 
 A clip is cut into views: a new view begins when the picture has changed enough from the frame that
 opened the view. Each view that lasts gives its sharpest frame. A hand-held close-up changes with
@@ -11,6 +11,10 @@ Phone clips are often HDR (HLG signal, BT.2020 colours). A decoder's ready-made 
 differs from build to build, so the frames are converted to sRGB here, from the decoder's own planes.
 An HLG signal is read the way a standard screen shows it, which is the picture HLG promises such a
 screen. Decoding needs the optional PyAV package.
+
+The day's video is the share in motion: the cover, then the carousel in its order, each picture one beat.
+A chosen photograph that is a Live Photo plays its moving half in its place, developed and cut as the
+photograph was, and a frame of a clip plays the part of its view around its moment, each with its sound.
 """
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -29,6 +33,11 @@ MATRIX = {1: (.2126, .0722), 5: (.299, .114), 6: (.299, .114), 9: (.2627, .0593)
 WIDE = np.array([[1.6605, -.5876, -.0728], [-.1246, 1.1329, -.0083], [-.0182, -.1006, 1.1187]])
 LUMA = np.array([.2126, .7152, .0722])
 SCREEN = 2.4
+# A picture of the day's video holds the screen as long as a Live Photo lasts: the camera records 1.5 s
+# before and 1.5 s after the moment taken (Apple Support, "Take and edit Live Photos").
+BEAT = 3.
+# Frames a second, the rate at which an iPhone records video by default (Apple, iPhone User Guide).
+RATE = 30
 
 
 def encode(light):
@@ -121,22 +130,34 @@ def scenes(vectors, alike=ALIKE):
     return found
 
 
+def reading(box):
+    """The video stream of an open clip, the bit depth of its pictures, the numbers that describe them, and
+    the clip's length and first moment in seconds."""
+    import av
+    stream = box.streams.video[0]
+    ctx = stream.codec_context
+    ctx.thread_type = "AUTO"
+    if not re.fullmatch(r"yuvj?4[124][0124]p(1[0246]le)?", ctx.pix_fmt or ""):
+        raise ValueError("Unsupported pixel format " + str(ctx.pix_fmt))
+    if int(ctx.color_trc) == 16:
+        raise ValueError("Unsupported HDR signal (PQ)")
+    depth = av.VideoFormat(ctx.pix_fmt).components[0].bits
+    tags = dict(depth=depth, limited=int(ctx.color_range) != 2 and not ctx.pix_fmt.startswith("yuvj"),
+                matrix=int(ctx.colorspace), transfer=int(ctx.color_trc), primaries=int(ctx.color_primaries))
+    length = float(stream.duration * stream.time_base) if stream.duration else float(box.duration or 0) / 1e6
+    return stream, depth, tags, length, float((stream.start_time or 0) * stream.time_base)
+
+
+def upright(frame, depth, tags):
+    """A decoded frame as an upright sRGB picture."""
+    return np.rot90(still(*planes(frame, depth), **tags), int(frame.rotation or 0) // 90 % 4)
+
+
 def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST, net=None):
     """The chosen frames of one clip as (seconds, sRGB picture), the file's own notes, and what was decided."""
     import av
     with av.open(str(path)) as box:
-        stream = box.streams.video[0]
-        stream.thread_type = "AUTO"
-        ctx = stream.codec_context
-        if not re.fullmatch(r"yuvj?4[124][0124]p(1[0246]le)?", ctx.pix_fmt or ""):
-            raise ValueError("Unsupported pixel format " + str(ctx.pix_fmt))
-        if int(ctx.color_trc) == 16:
-            raise ValueError("Unsupported HDR signal (PQ)")
-        depth = av.VideoFormat(ctx.pix_fmt).components[0].bits
-        tags = dict(depth=depth, limited=int(ctx.color_range) != 2 and not ctx.pix_fmt.startswith("yuvj"),
-                    matrix=int(ctx.colorspace), transfer=int(ctx.color_trc), primaries=int(ctx.color_primaries))
-        length = float(stream.duration * stream.time_base) if stream.duration else float(box.duration or 0) / 1e6
-        first = float((stream.start_time or 0) * stream.time_base)
+        stream, depth, tags, length, first = reading(box)
 
         def moments():
             for frame in box.decode(stream):
@@ -153,8 +174,7 @@ def sample(path, step=STEP, change=CHANGE, least=LEAST, most=MOST, net=None):
         frames = []
         for t, frame in moments():
             if t in wanted:
-                turn = int(frame.rotation or 0) // 90 % 4
-                frames.append((t, np.rot90(still(*planes(frame, depth), **tags), turn)))
+                frames.append((t, upright(frame, depth, tags)))
                 if len(frames) == len(wanted):
                     break
         meta = dict(box.metadata)
@@ -228,6 +248,226 @@ def extract(root, rolls, out, models=None):
                 entry["frames"].append(target.name)
     (out / "frames.private.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf8")
     return report
+
+
+def said(error):
+    """What went wrong, in the error's own words, without the path an FFmpeg error adds."""
+    return getattr(error, "strerror", None) or str(error) or type(error).__name__
+
+
+def moving(photos, row):
+    """The movie a chosen photograph plays in the day's video, as its kind, its path and the seconds it
+    plays from and to, None for its end, or None when it has none. The moving half of a Live Photo lies
+    beside its still under the same name and plays whole. A frame of a clip is named in the report of its
+    folder and plays a beat around its moment, inside its view."""
+    still = photos / row["name"]
+    report = still.parent / "frames.private.json"
+    if report.is_file():
+        for entry in json.loads(report.read_text(encoding="utf8")):
+            if still.name in entry.get("frames", []):
+                view = [v for v in entry["views"] if v.get("kept", True)][entry["frames"].index(still.name)]
+                return ("clip", photos / entry["roll"] / entry["name"],
+                        max(view["start"], view["chosen"] - BEAT / 2), min(view["end"], view["chosen"] + BEAT / 2))
+    for path in sorted(still.parent.iterdir()):
+        if path.suffix.lower() in MOVIES and path.stem.lower() == still.stem.lower() and path.is_file() and not path.is_symlink():
+            return "live", path, 0., None
+    return None
+
+
+def developed(picture, development):
+    """A movie's picture developed as its photograph was: the part a person kept, the framing and the light
+    of the photograph's own development."""
+    from . import framing, tone
+    if development.get("crop"):
+        x0, y0, x1, y1 = development["crop"]
+        h, w = picture.shape[:2]
+        picture = picture[round(y0 * h):round(y1 * h), round(x0 * w):round(x1 * w)]
+    picture = np.ascontiguousarray(picture)
+    if development.get("framing"):
+        picture = framing.apply(picture, development["framing"])
+    if development.get("curve"):
+        # The development keeps every fifteenth step of its tone curve, the steps between lie on the line.
+        curve = np.interp(np.arange(256), np.arange(0, 256, 15), development["curve"])
+        picture = tone.render(picture, dict(development, curve=curve))
+    return picture
+
+
+def placed(picture, entry, page):
+    """A developed picture where the carousel's picture entry shows its photograph: cut to the posters'
+    shape by the entry's box, or set on the paper of page in place of the photograph."""
+    from .poster import SIZE
+    image = Image.fromarray(np.ascontiguousarray(picture))
+    if entry.get("mat"):
+        left, top, width, height = entry["rect"]
+        made = page.copy()
+        made.paste(image.resize((width, height), Image.Resampling.LANCZOS), (left, top))
+        return made
+    x, y, w, h = entry["box"]
+    part = image.crop((round(x * image.width), round(y * image.height), round((x + w) * image.width), round((y + h) * image.height)))
+    return part.resize(SIZE, Image.Resampling.LANCZOS)
+
+
+def heard(path, start, end, rate, layout):
+    """The sound of a movie from start seconds to end, or to its end, at rate in layout, as channels by
+    samples whose first is the movie's first moment."""
+    import av
+    with av.open(str(path)) as box:
+        sound, pictures = box.streams.audio[0], box.streams.video[0]
+        offset = float((sound.start_time or 0) * sound.time_base) - float((pictures.start_time or 0) * pictures.time_base)
+        resampler = av.AudioResampler(format="fltp", layout=layout, rate=rate)
+        parts = [part.to_ndarray() for frame in box.decode(sound) for part in resampler.resample(frame)]
+        parts += [part.to_ndarray() for part in resampler.resample(None)]
+    samples = np.concatenate(parts, axis=1) if parts else np.zeros((1 if layout == "mono" else 2, 0), np.float32)
+    shift = round(offset * rate)
+    samples = np.pad(samples, ((0, 0), (shift, 0))) if shift > 0 else samples[:, -shift:]
+    return samples[:, round(start * rate):None if end is None else round(end * rate)]
+
+
+def plan(day, photos, rows):
+    """The beats of the day's video: the cover the share opens with, then the carousel in its order, each
+    with the movie it plays or the reason it stays still."""
+    import av
+    from av.error import FFmpegError
+    cover = next((p for p in day["posters"] if "file" in p), None)
+    picks = {p["number"]: p for p in day["picks"]}
+    beats = []
+    for entry in ([dict(file=cover["file"])] if cover else []) + day["carousel"]:
+        beat = dict(picture=entry["file"], frames=round(BEAT * RATE))
+        beats.append(beat)
+        if "number" not in entry:
+            continue
+        beat["number"] = entry["number"]
+        found = moving(photos, rows[entry["number"]])
+        if not found:
+            beat["still"] = "it has no movie"
+            continue
+        kind, path, start, end = found
+        p = picks[entry["number"]]
+        crop = p.get("development", {}).get("crop") or [0, 0, 1, 1]
+        shape = p["width"] / p["height"] * (crop[3] - crop[1]) / (crop[2] - crop[0])
+        try:
+            with av.open(str(path)) as box:
+                stream, depth, tags, length, first = reading(box)
+                frame = next(box.decode(stream))
+                turned = int(frame.rotation or 0) // 90 % 2
+                sound = box.streams.audio[0] if box.streams.audio else None
+                voice = (sound.codec_context.rate, sound.codec_context.channels) if sound else None
+        except (ValueError, OSError, StopIteration, FFmpegError) as error:
+            beat["still"] = f"its movie cannot be read: {said(error)}"
+            continue
+        width, height = (frame.height, frame.width) if turned else (frame.width, frame.height)
+        # As close as develop asks the decoded original to come to the shape it measured.
+        if abs(width / height - shape) >= .005:
+            beat["still"] = "its movie has another shape than the photograph"
+            continue
+        end = length if end is None else end
+        beat.update(frames=max(1, round((end - start) * RATE)),
+                    movie=dict(kind=kind, file=path.relative_to(photos).as_posix(), start=round(start, 3), end=round(end, 3)),
+                    voice=voice)
+    return beats
+
+
+def film(day, prints, photos, rows):
+    """Write the day's video into prints as video/day.mp4 and say what it shows: each beat's picture, when
+    it starts and how long it lasts, and the movie it plays or why it stays still. H.264 at the posters'
+    size, with the sound of the movies, AAC at the highest rate among them and in stereo when one of them
+    is, and silence between them."""
+    try:
+        import av
+        from av.error import FFmpegError
+    except ImportError:
+        return dict(skipped="needs the optional PyAV package (extra: video)")
+    from .poster import SIZE
+    beats = plan(day, photos, rows)
+    if not beats:
+        return dict(skipped="the day has no picture to show")
+    total = sum(b["frames"] for b in beats)
+    voiced = [b for b in beats if b.get("voice")]
+    rate = max((b["voice"][0] for b in voiced), default=0)
+    layout = "stereo" if any(b["voice"][1] > 1 for b in voiced) else "mono"
+    track = np.zeros((2 if layout == "stereo" else 1, round(total / RATE * rate)), np.float32)
+    at = 0
+    for b in beats:
+        b["start"], b["seconds"] = round(at / RATE, 3), round(b["frames"] / RATE, 3)
+        if b.get("voice"):
+            movie = b["movie"]
+            samples = heard(photos / movie["file"], movie["start"], movie["end"], rate, layout)[:, :round(b["frames"] / RATE * rate)]
+            begin = round(at / RATE * rate)
+            track[:, begin:begin + samples.shape[1]] = samples[:, :track.shape[1] - begin]
+            movie["sound"] = bool(samples.size)
+        elif "movie" in b:
+            b["movie"]["sound"] = False
+        at += b["frames"]
+    picks = {p["number"]: p for p in day["picks"]}
+    shown = {e["file"]: e for e in day["carousel"]}
+    target = prints / "video" / "day.mp4"
+    target.parent.mkdir(exist_ok=True)
+    with av.open(str(target), "w", options={"movflags": "+faststart"}) as box:
+        out = box.add_stream("libx264", rate=RATE)
+        ctx = out.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt = SIZE[0], SIZE[1], "yuv420p"
+        ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
+        audio = None
+        if voiced:
+            audio = box.add_stream("aac", rate=rate)
+            audio.codec_context.layout = layout
+            audio.codec_context.open()
+        sent, written = 0, 0
+
+        def put(picture):
+            nonlocal sent, written
+            frame = av.VideoFrame.from_ndarray(np.asarray(picture), format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
+            frame.pts = sent
+            box.mux(out.encode(frame))
+            sent += 1
+            while audio and written < min(track.shape[1], round(sent / RATE * rate)):
+                part = av.AudioFrame.from_ndarray(np.ascontiguousarray(track[:, written:written + audio.codec_context.frame_size]),
+                                                  format="fltp", layout=layout)
+                part.sample_rate, part.pts = rate, written
+                box.mux(audio.encode(part))
+                written += part.samples
+
+        for b in beats:
+            with Image.open(prints / b["picture"]) as im:
+                page = im.convert("RGB")
+            done = 0
+            if "movie" in b:
+                movie, entry = b["movie"], shown[b["picture"]]
+                development = picks[b["number"]].get("development", {})
+                try:
+                    with av.open(str(photos / movie["file"])) as clip:
+                        stream, depth, tags, _, first = reading(clip)
+                        current, cached = None, None
+                        for frame in clip.decode(stream):
+                            t = float(frame.time or 0) - first
+                            if t < movie["start"] - 1e-6:
+                                continue
+                            while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
+                                if cached is None:
+                                    cached = placed(developed(upright(current, depth, tags), development), entry, page)
+                                put(cached)
+                                done += 1
+                            if done >= b["frames"]:
+                                break
+                            current, cached = frame, None
+                        while current is not None and done < b["frames"]:
+                            if cached is None:
+                                cached = placed(developed(upright(current, depth, tags), development), entry, page)
+                            put(cached)
+                            done += 1
+                except (ValueError, OSError, FFmpegError) as error:
+                    b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
+                if done < b["frames"] and "broken" not in b:
+                    b["broken"] = f"its movie gave {done} of {b['frames']} frames"
+            for _ in range(done, b["frames"]):
+                put(page)
+        box.mux(out.encode())
+        if audio:
+            box.mux(audio.encode())
+    for b in beats:
+        b.pop("frames")
+        b.pop("voice", None)
+    return dict(file="video/day.mp4", seconds=round(total / RATE, 3), rate=RATE, sound=bool(voiced), beats=beats)
 
 
 def main(argv=None):
