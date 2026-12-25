@@ -57,7 +57,7 @@ tripnotes serve /srv/tripnotes
 | `POST /v1/trips/旅行/days/日期/build` | 按整趟旅行看到的样子排队做这一天，`off` 写要关掉的规则，`on` 写要打开的默认关着的规则（`essay`）。不接受 `member`：某位成员自己看的版本由 `tripnotes day --member` 做到单独的目录里（见 [day.zh-CN.md](day.zh-CN.md)） |
 | `POST /v1/trips/旅行/posts` | 排队收一条投稿或一组，和 `tripnotes post` 一样存下，任务记录里有回执（见 [posts.zh-CN.md](posts.zh-CN.md)） |
 | `GET /v1/trips/旅行/story`、`POST /v1/trips/旅行/story` | 项目的故事文件，或者换一份新的。这趟旅行正在整理、做某一天或做书时拒绝 |
-| `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg` 或 `posters/模板.jpg` 等，或者 `video/day.mp4`。请求可以只要一段字节，浏览器播放视频时就这样要，服务回 206 和这一段，这一段超出文件时回 416 |
+| `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg` 或 `posters/模板.jpg` 等、`video/day.mp4`，或者分享里一张实况照片的动态部分 `live/01.mov` 起。请求可以只要一段字节，浏览器播放视频时就这样要，服务回 206 和这一段，这一段超出文件时回 416 |
 | `GET /v1/trips/旅行/book/文件` | `album.pdf`、`spreads.pdf`、`adjustments.html` 或 `review.html`。经服务打开的选片页，按钮把故事文件保存到服务，不再下载 |
 | `GET /v1/jobs`、`GET /v1/jobs/编号` | 最近的任务，或者一个任务和它日志的末尾 |
 

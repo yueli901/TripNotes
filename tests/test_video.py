@@ -229,7 +229,7 @@ class Clips(unittest.TestCase):
             self.assertEqual({by[f"{stem}.mov"]["skipped"] for stem in ("IMG_0008", "IMG_E0008~20261225T101500", "IMG_0009")},
                              {"the moving half of a live photograph"})
             self.assertEqual(video.moving(root, dict(name="phone/IMG_E0008~20261225T101500.jpg")),
-                             ("live", phone / "IMG_E0008~20261225T101500.mov", 0., None))
+                             ("live", phone / "IMG_E0008~20261225T101500.mov", 0., None, None))
             # An edit that leaves the Live Photo with no moving half of its own stays still.
             self.assertIsNone(video.moving(root, dict(name="phone/IMG_E0009.jpg")))
 
@@ -501,13 +501,25 @@ class DayVideo(unittest.TestCase):
         made = video.film(day, self.prints, self.photos, rows, moving=False)
         for beat, view in zip(made["beats"], views):
             start, end = max(view["start"], view["chosen"] - 1.5), min(view["end"], view["chosen"] + 1.5)
-            self.assertEqual(beat["movie"], dict(kind="clip", file="phone/walk.mp4", start=round(start, 3), end=round(end, 3), sound=False))
+            self.assertEqual(beat["movie"], dict(kind="clip", file="phone/walk.mp4", start=round(start, 3), end=round(end, 3),
+                                                 moment=round(view["chosen"], 3), sound=False))
             self.assertEqual(beat["seconds"], round(round((end - start) * 30) / 30, 3))
         moments = [b["start"] + v["chosen"] - b["movie"]["start"] for b, v in zip(made["beats"], views)]
-        for picture, name in zip(seen(self.prints / "video" / "day.mp4", moments), entry["frames"]):
+        # The Live Photo of each picture holds its photograph's moment as its key photo.
+        lives = video.lives(day, self.prints, self.photos, rows, moving=False)
+        keys = [seen(self.prints / lives[b["picture"]]["file"], [lives[b["picture"]]["key"]])[0] for b in made["beats"]]
+        self.assertEqual([lives[b["picture"]]["key"] for b in made["beats"]], [round(v["chosen"] - b["movie"]["start"], 3) for b, v in zip(made["beats"], views)])
+        for picture, name in zip(seen(self.prints / "video" / "day.mp4", moments) + keys, entry["frames"] * 2):
             with Image.open(self.photos / "frames" / name) as im:
                 frame = np.asarray(im.convert("RGB").resize(rect[2:], Image.Resampling.LANCZOS)).astype(int)
             self.assertLess(np.abs(picture[48:112, 24:120].astype(int) - frame).mean(), 12)
+        # A photograph taken at the very end of its view holds the last frame of its Live Photo as its key photo.
+        report = json.loads((self.photos / "frames" / "frames.private.json").read_text(encoding="utf8"))
+        view = [v for v in report[0]["views"] if v["kept"]][0]
+        view["chosen"] = view["end"]
+        (self.photos / "frames" / "frames.private.json").write_text(json.dumps(report), encoding="utf8")
+        last = video.lives(day, self.prints, self.photos, rows, moving=False)["carousel/01.jpg"]
+        self.assertEqual(last["key"], round((round(last["seconds"] * 30) - 1) / 30, 3))
 
     def test_a_still_is_pushed_towards_its_travellers_or_pulled_back_from_its_middle(self):
         cut = dict(box=[.25, 0, .5, 1])
@@ -630,6 +642,57 @@ class DayVideo(unittest.TestCase):
         for alone in (first, second):
             self.assertTrue(.85 * alone < crossing < 1.15 * alone, (first, crossing, second))
 
+    def test_each_photograph_of_the_carousel_is_a_live_photo_that_plays_as_its_beat_does(self):
+        cut, size = [.21875, 0, .5625, 1], (400, 300)
+        (self.prints / "picks").mkdir(parents=True)
+        for n in (1, 2, 3, 4):
+            self.still(f"IMG_{n}.JPG")
+            blocks = np.random.default_rng(n).integers(0, 2, (size[1] // 20, size[0] // 20, 1)).repeat(20, 0).repeat(20, 1)
+            printed = Image.fromarray((blocks * 110 + np.array((120, 30, 30))).astype(np.uint8))
+            printed.save(self.prints / "picks" / f"{n:02}.jpg", quality=95)
+            # The picture of the share shows its print cut by its box, as the key photo of its Live Photo.
+            box = (cut[0] * size[0], 0, (cut[0] + cut[2]) * size[0], size[1])
+            path = self.prints / "carousel" / f"{n:02}.jpg"
+            path.parent.mkdir(exist_ok=True)
+            printed.resize(poster.SIZE, Image.Resampling.BILINEAR, box=box).save(path, quality=95)
+        # The middle, which the picture's box keeps, turns from red to green after a second.
+        movie(self.photos / "phone" / "IMG_1.MOV", lambda t: flat((160, 120), (120, 60, 160), (230, 40, 40) if t < 1 else (40, 200, 40), (.2, 0, .8, 1)),
+              2, tone=440)
+        self.page("posters/magazine.jpg", (20, 20, 20))
+        self.page("carousel/05.jpg", (200, 200, 40))
+        travellers = {3: [.6, .3, .7, .45], 4: [.21875, 0, .78125, 1]}
+        day = dict(posters=[dict(template="magazine", file="posters/magazine.jpg")],
+                   picks=[dict(number=n, width=400, height=300, print=f"picks/{n:02}.jpg",
+                               **(dict(faces=[travellers[n]], recurring=[0]) if n in travellers else {})) for n in (1, 2, 3, 4)],
+                   carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", box=cut, lost=.4375) for n in (1, 2, 3, 4)] + [dict(file="carousel/05.jpg")])
+        rows = {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2, 3, 4)}
+        made = video.lives(day, self.prints, self.photos, rows)
+        self.assertEqual(made, {"carousel/01.jpg": dict(file="live/01.mov", seconds=2, key=1, sound=True),
+                                "carousel/02.jpg": dict(file="live/02.mov", seconds=3, key=round(89 / 30, 3), sound=False),
+                                "carousel/03.jpg": dict(file="live/03.mov", seconds=3, key=0, sound=False),
+                                "carousel/04.jpg": dict(skipped="its travellers fill the picture")})
+        self.assertEqual(sorted(p.name for p in (self.prints / "live").iterdir()), ["01.mov", "02.mov", "03.mov"])
+        with av.open(str(self.prints / "live" / "01.mov")) as box:
+            pictures, sound = box.streams.video[0], box.streams.audio[0]
+            self.assertEqual((pictures.codec_context.width, pictures.codec_context.height, pictures.frames, sound.codec_context.channels), (144, 192, 60, 1))
+        for picture, colour in zip(seen(self.prints / "live" / "01.mov", [.5, 1.5]), [(230, 40, 40), (40, 200, 40)]):
+            self.assertTrue(near(picture, (72, 96), colour), picture[96, 72])
+        self.assertGreater(loudness(self.prints / "live" / "01.mov", [(.2, 1.8)])[0], .1)
+        # A pull ends on the picture of the share and a push starts on it, so that its key photo is that picture,
+        # and the far end of each move is not.
+        for n, key, far in ((2, 89 / 30, 0), (3, 0, 89 / 30)):
+            with av.open(str(self.prints / "live" / f"{n:02}.mov")) as box:
+                self.assertEqual((box.streams.video[0].frames, len(box.streams.audio)), (90, 0))
+            with Image.open(self.prints / "carousel" / f"{n:02}.jpg") as im:
+                shown = np.asarray(im.convert("RGB")).astype(int)
+            at, away = (f.astype(int) for f in seen(self.prints / "live" / f"{n:02}.mov", [key, far]))
+            self.assertLess(np.abs(at - shown).mean(), 8, n)
+            self.assertGreater(np.abs(away - shown).mean(), 24, n)
+        # Without motion a still photograph stands still and makes no Live Photo, and a movie still makes one.
+        still = video.lives(day, self.prints, self.photos, rows, moving=False)
+        self.assertEqual({k: v.get("skipped", v.get("file")) for k, v in still.items()},
+                         {"carousel/01.jpg": "live/01.mov", **{f"carousel/{n:02}.jpg": "its photograph stands still with motion off" for n in (2, 3, 4)}})
+
     def test_a_movie_that_cannot_be_read_or_gives_no_picture_leaves_its_beat_still_and_says_why(self):
         for n in (1, 2):
             self.still(f"IMG_{n}.JPG", (96, 64))
@@ -720,8 +783,24 @@ class ExampleDayVideo(unittest.TestCase):
                     with Image.open(out / beat["picture"]) as im:
                         page = np.asarray(im.convert("RGB"))
                     self.assertTrue(near(picture, (left // 2, top // 2), page[top // 2, left // 2]), beat)
-            # The switch reaches the video: a day made with --disable motion asks for it without motion.
+            # Each photograph of the carousel is a Live Photo of the share, which plays its movie with its sound.
+            for entry in day["carousel"]:
+                if "number" not in entry:
+                    self.assertNotIn("live", entry)
+                    continue
+                live = entry["live"]
+                self.assertEqual((live["file"], live["seconds"], live["key"], live["sound"]), (f"live/{Path(entry['file']).stem}.mov", 1, .5, True))
+                with av.open(str(out / live["file"])) as box:
+                    stream = box.streams.video[0]
+                    self.assertEqual((stream.codec_context.width, stream.codec_context.height, stream.frames, len(box.streams.audio)), (*poster.SIZE, 2, 1))
+            # The switches reach the video and the Live Photos: a day made with --disable motion asks for both without
+            # motion, and one made with --disable live makes none.
             with mock.patch.object(video, "film", return_value=dict(skipped="not made in this test")) as made, \
-                    contextlib.redirect_stdout(io.StringIO()):
+                    mock.patch.object(video, "lives", return_value={}) as lived, contextlib.redirect_stdout(io.StringIO()):
                 command(["day", str(root), "2025-12-03", "--disable", "motion"])
-            self.assertFalse(made.call_args.kwargs["moving"])
+                self.assertFalse(made.call_args.kwargs["moving"] or lived.call_args.kwargs["moving"])
+                command(["day", str(root), "2025-12-03", "--disable", "live"])
+            self.assertEqual(lived.call_count, 1)
+            day = json.loads((out / "day.private.json").read_text(encoding="utf8"))
+            self.assertFalse([e for e in day["carousel"] if "live" in e])
+            self.assertFalse((out / "live").exists())

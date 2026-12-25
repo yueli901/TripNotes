@@ -224,11 +224,12 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(member="a"))[0], 400)
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(on=["food"]))[0], 400)
-        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food", "video"], on=["essay"]))[1])
+        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food", "video", "live"], on=["essay"]))[1])
         self.assertEqual((made["state"], made["exit"]), ("done", 0), made.get("log"))
         project = self.root / "trips" / "example" / "project"
         with contextlib.redirect_stdout(io.StringIO()):
-            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food", "--disable", "video", "--enable", "essay"])
+            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food", "--disable", "video",
+                     "--disable", "live", "--enable", "essay"])
         served, cli = project / "days" / "2025-12-03", Path(self.tmp.name) / "cli"
         pictures = sorted(p.relative_to(cli) for p in cli.rglob("*.jpg"))
         self.assertTrue(pictures)
@@ -237,7 +238,7 @@ class Service(unittest.TestCase):
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
         self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["story_since"]),
-                         (len(one["picks"]), ["food", "video"], ["essay"], 0, False))
+                         (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False))
         record = served / "day.private.json"
         kept = record.read_text(encoding="utf8")
         for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []), (dict(off=["food"], on=["essay", "video"]), ["essay"])):
@@ -259,6 +260,12 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("GET", days + "video/day.mp4", headers={"Range": "bytes=0-1,4-5"})[:2], (200, bytes(range(10))))
         status, body, response = self.call("HEAD", days + "video/day.mp4", headers={"Range": "bytes=2-5"})
         self.assertEqual((status, body, response.getheader("Content-Length")), (206, b"", "4"))
+        # The movie of a Live Photo is served the same way, as QuickTime.
+        self.assertEqual(self.call("GET", days + "live/01.mov")[:2], (404, dict(error="not made yet")))
+        (served / "live").mkdir()
+        (served / "live" / "01.mov").write_bytes(bytes(range(10)))
+        status, body, response = self.call("GET", days + "live/01.mov", headers={"Range": "bytes=2-5"})
+        self.assertEqual((status, body, response.getheader("Content-Type")), (206, bytes(range(2, 6)), "video/quicktime"))
         status, poster, _ = self.call("GET", f"/v1/trips/example/days/2025-12-03/{day['posters'][0]}")
         self.assertEqual((status, poster), (200, (served / day["posters"][0]).read_bytes()))
         self.assertEqual(self.call("GET", "/v1/trips/example/book/review.html")[0], 404)

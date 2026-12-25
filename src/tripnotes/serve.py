@@ -41,10 +41,11 @@ DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 # The folder beside the devices' folders that holds the frames of a trip's clips, which no device takes as its name.
 FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
-OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4")
+OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|live/\d{2}\.mov")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
 TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".html": "text/html; charset=utf-8",
-         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".mp4": "video/mp4"}
+         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".mp4": "video/mp4",
+         ".mov": "video/quicktime"}
 # The largest original a device may send, and the largest story or post.
 LIMIT, WORDS = 2 << 30, 64 << 20
 COOKIE = "tripnotes"

@@ -30,6 +30,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `carousel/01.jpg` 起 | 一组同样比例的图，按拍摄顺序排，打开叙事顺序时按叙事顺序排：每张选中的照片做成与海报同样比例的图，第一张之后是路线卡，美食页放在最后，排叙事顺序时放在收尾那张之前 |
 | `food/01.jpg` 起 | 美食页上的照片，已显影，按好坏排列 |
 | `video/day.mp4` | 这一天的视频，除非用 `--disable video` 关掉，见下文 |
+| `live/01.mov` 起 | 分享里实况照片的动态部分，组图里每张有照片的图一个，编号和图相同，除非用 `--disable live` 关掉，见下文 |
 
 ## 精选照片
 
@@ -79,6 +80,12 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 做视频需要可选的 PyAV 包（`pip install "tripnotes[video]"`）。没有它时，记录里写明视频没做，这一天的其余部分照样做。目前还没有哪个键能让某张照片不动、选它怎样移动，或者选它播放动态部分的哪一段。
 
+## 分享里的实况照片
+
+组图里每张有照片的图同时也是分享里的一张实况照片，除非用 `--disable live` 关掉。这张图是它的主照片，它的动态部分（`carousel/01.jpg` 的是 `live/01.mov`）和这张图在视频里那一拍播放的一样，只是没有交叠，尺寸、帧率和编码也和视频相同。有自己动态部分的照片带原声播放这一段，静态照片播放它的缓缓移动。主照片是这张图显示的那一帧，推近时是第一帧，拉远时是最后一帧，动态部分里是拍下这张照片的那一刻。视频片段里截出的一帧知道自己那一刻，实况照片的那一刻取动态部分的正中，因为相机在按下快门前后记录得一样长。不动的照片没有实况，用 `--disable motion` 时没有自己动态部分的照片也没有，记录里写明原因。封面、路线卡和美食页没有实况。这些文件不会自己配对，图和它的动态部分用同一个标识一起存进“照片”，才成为一张实况照片。
+
+做实况和做视频一样需要 PyAV，没有它时每张图的记录里写明。目前还没有哪个键能让某一张图不做成实况。
+
 ## 开关
 
 `--disable` 关掉这一天自己的某条规则、和书共用的把停留点切成到访，或者组图的某一部分，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。叙事顺序默认关着，用 `--enable essay` 打开，同时写了 `--disable essay` 时仍然关着。
@@ -96,6 +103,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `route` | 画路线卡。关掉以后组图里没有路线卡 |
 | `video` | 做这一天的视频。关掉以后这一天没有视频 |
 | `motion` | 让视频里的静态照片移动，前后两张图交叠着淡入淡出。关掉以后照片不动，每张图直接切到下一张 |
+| `live` | 把组图里有照片的图做成分享用的实况照片。关掉以后分享里没有实况 |
 
 ## 海报
 
@@ -164,6 +172,6 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
-| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole` |
-| `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，没关 `motion` 时还有每次交叠的秒数 `dissolve`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或不播放的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不播放的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。没关 `motion` 时，这样的照片还带它的移动 `motion`：类别 `kind`（`push`、`pull` 或 `still`），推拉时先后显示的部分 `first` 和 `last`，写成占成片左、上、宽、高的比例，以及原因 `why`（`towards the travellers it shows`、`it shows no traveller`、`its travellers fill the picture` 或 `its print is missing`）。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
+| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole`。有照片的图在没关 `live` 时还带它的实况 `live`，包括动态部分的文件 `file`、长度 `seconds`、主照片所在的秒数 `key`、有没有声音 `sound`，以及和视频里那一拍一样的 `broken`，或者没有实况的原因 `skipped`（`its photograph stands still with motion off`、`its travellers fill the picture` 或 `its print is missing`，没有 PyAV 时写明需要它） |
+| `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，没关 `motion` 时还有每次交叠的秒数 `dissolve`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或不播放的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、截自视频片段时拍下照片的那一秒 `moment`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不播放的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。没关 `motion` 时，这样的照片还带它的移动 `motion`：类别 `kind`（`push`、`pull` 或 `still`），推拉时先后显示的部分 `first` 和 `last`，写成占成片左、上、宽、高的比例，以及原因 `why`（`towards the travellers it shows`、`it shows no traveller`、`its travellers fill the picture` 或 `its print is missing`）。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

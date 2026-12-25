@@ -57,7 +57,7 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off, and `on`, the rules off unless asked for to switch on (`essay`). A `member` is refused: a member's own view is made by `tripnotes day --member` into a folder of its own (see [day.md](day.md)) |
 | `POST /v1/trips/TRIP/posts` | Queues one post or a list, kept as `tripnotes post` keeps them, and the job's record holds their receipts (see [posts.md](posts.md)) |
 | `GET /v1/trips/TRIP/story`, `POST /v1/trips/TRIP/story` | The project's story, or a new one in its place. Refused while a prepare, a day or the book of the trip runs |
-| `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg` or `posters/TEMPLATE.jpg` and on, or `video/day.mp4`. A request may ask for one range of bytes, as a browser does to play the video, and gets 206 with it, or 416 when the range lies outside the file |
+| `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg` or `posters/TEMPLATE.jpg` and on, `video/day.mp4`, or the movie of a Live Photo of the share, `live/01.mov` and on. A request may ask for one range of bytes, as a browser does to play a video, and gets 206 with it, or 416 when the range lies outside the file |
 | `GET /v1/trips/TRIP/book/FILE` | `album.pdf`, `spreads.pdf`, `adjustments.html` or `review.html`, whose button saves the story to the service instead of downloading it |
 | `GET /v1/jobs`, `GET /v1/jobs/ID` | The last jobs, or one with the end of its log |
 

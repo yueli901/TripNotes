@@ -288,10 +288,11 @@ def said(error):
 
 
 def moving(photos, row):
-    """The movie a chosen photograph plays in the day's video, as its kind, its path and the seconds it
-    plays from and to, None for its end, or None when it has none. The moving half of a Live Photo lies
-    beside its still under the same name and plays whole. A frame of a clip is named in the report of its
-    folder and plays a beat around its moment, inside its view."""
+    """The movie a chosen photograph plays in the day's video, as its kind, its path, the seconds it plays
+    from and to, None for its end, and the second the photograph was taken at, None when the movie does not
+    say, or None when it has none. The moving half of a Live Photo lies beside its still under the same name
+    and plays whole. A frame of a clip is named in the report of its folder and plays a beat around its
+    moment, inside its view."""
     still = photos / row["name"]
     report = still.parent / "frames.private.json"
     if report.is_file():
@@ -299,10 +300,10 @@ def moving(photos, row):
             if still.name in entry.get("frames", []):
                 view = [v for v in entry["views"] if v.get("kept", True)][entry["frames"].index(still.name)]
                 return ("clip", photos / entry["roll"] / entry["name"],
-                        max(view["start"], view["chosen"] - BEAT / 2), min(view["end"], view["chosen"] + BEAT / 2))
+                        max(view["start"], view["chosen"] - BEAT / 2), min(view["end"], view["chosen"] + BEAT / 2), view["chosen"])
     for path in sorted(still.parent.iterdir()):
         if path.suffix.lower() in MOVIES and path.stem.lower() == still.stem.lower() and path.is_file() and not path.is_symlink():
-            return "live", path, 0., None
+            return "live", path, 0., None, None
     return None
 
 
@@ -373,7 +374,7 @@ def plan(day, photos, rows):
         if not found:
             beat["still"] = "it has no movie"
             continue
-        kind, path, start, end = found
+        kind, path, start, end, moment = found
         p = picks[entry["number"]]
         turn = rows[entry["number"]].get("rotation", {}).get("ccw", 0)
         crop = p.get("development", {}).get("crop") or [0, 0, 1, 1]
@@ -396,7 +397,7 @@ def plan(day, photos, rows):
         end = length if end is None else end
         beat.update(frames=max(1, round((end - start) * RATE)),
                     movie=dict(kind=kind, file=path.relative_to(photos).as_posix(), start=round(start, 3), end=round(end, 3),
-                               **(dict(turn=turn) if turn else {})),
+                               **(dict(moment=round(moment, 3)) if moment is not None else {}), **(dict(turn=turn) if turn else {})),
                     voice=voice)
     return beats
 
@@ -477,21 +478,10 @@ def drifting(page, entry, source, first, last, count):
             yield part
 
 
-def film(day, prints, photos, rows, moving=True):
-    """Write the day's video into prints as video/day.mp4 and say what it shows: each beat's picture, when
-    it starts and how long it lasts, and the movie it plays or why it stays still. H.264 at the posters'
-    size, with the sound of the movies, AAC at the highest rate among them and in stereo when one of them
-    is, and silence between them. Moving, a still photograph moves through its beat, as motion says, and
-    each picture dissolves into the next, its sound with it."""
-    try:
-        import av
-        from av.error import FFmpegError
-    except ImportError:
-        return dict(skipped="needs the optional PyAV package (extra: video)")
-    from .poster import SIZE
+def staged(day, prints, photos, rows, moving):
+    """The beats of the day's video as plan gives them, and when moving how each still photograph moves, as
+    motion says."""
     beats = plan(day, photos, rows)
-    if not beats:
-        return dict(skipped="the day has no picture to show")
     picks = {p["number"]: p for p in day["picks"]}
     shown = {e["file"]: e for e in day["carousel"]}
     for b in beats if moving else []:
@@ -499,6 +489,114 @@ def film(day, prints, photos, rows, moving=True):
             pick = picks[b["number"]]
             found = pick.get("print") and (prints / pick["print"]).is_file()
             b["motion"] = motion(shown[b["picture"]], pick) if found else dict(kind="still", why="its print is missing")
+    return beats
+
+
+def pictures(b, day, prints, photos):
+    """The pictures of a beat, one for each of its frames: its still photograph as it moves, its movie where
+    the picture shows the photograph, or the picture itself. A movie that stops early leaves the picture for
+    the rest of the beat, and the beat says why."""
+    import av
+    from av.error import FFmpegError
+    picks = {p["number"]: p for p in day["picks"]}
+    shown = {e["file"]: e for e in day["carousel"]}
+    with Image.open(prints / b["picture"]) as im:
+        page = im.convert("RGB")
+    if b.get("motion", {}).get("kind") in ("push", "pull"):
+        yield from drifting(page, shown[b["picture"]], prints / picks[b["number"]]["print"], b["motion"]["first"], b["motion"]["last"], b["frames"])
+        return
+    done = 0
+    if "movie" in b:
+        movie, entry = b["movie"], shown[b["picture"]]
+        development = picks[b["number"]].get("development", {})
+        try:
+            with av.open(str(photos / movie["file"])) as clip:
+                stream, depth, tags, _, first = reading(clip)
+                current, cached = None, None
+                for frame in clip.decode(stream):
+                    t = float(frame.time or 0) - first
+                    if t < movie["start"] - 1e-6:
+                        continue
+                    while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
+                        if cached is None:
+                            cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
+                        yield cached
+                        done += 1
+                    if done >= b["frames"]:
+                        break
+                    current, cached = frame, None
+                while current is not None and done < b["frames"]:
+                    if cached is None:
+                        cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
+                    yield cached
+                    done += 1
+        except (ValueError, OSError, FFmpegError) as error:
+            b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
+        if done < b["frames"] and "broken" not in b:
+            b["broken"] = f"its movie gave {done} of {b['frames']} frames"
+    still = np.asarray(page)
+    for _ in range(done, b["frames"]):
+        yield still
+
+
+class Writer:
+    """A movie at the posters' size, RATE frames a second in H.264, with the sound of track, AAC at rate in
+    layout, when it has one, laid down as far as the pictures put so far."""
+
+    def __init__(self, target, track=None, rate=0, layout="mono"):
+        import av
+        from .poster import SIZE
+        self.av, self.track, self.rate, self.layout = av, track, rate, layout
+        self.box = av.open(str(target), "w", options={"movflags": "+faststart"})
+        self.video = self.box.add_stream("libx264", rate=RATE)
+        ctx = self.video.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt = SIZE[0], SIZE[1], "yuv420p"
+        ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
+        self.audio = None
+        if track is not None:
+            self.audio = self.box.add_stream("aac", rate=rate)
+            self.audio.codec_context.layout = layout
+            self.audio.codec_context.open()
+        self.sent = self.written = 0
+
+    def __enter__(self):
+        return self
+
+    def put(self, picture):
+        frame = self.av.VideoFrame.from_ndarray(picture, format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
+        frame.pts = self.sent
+        self.box.mux(self.video.encode(frame))
+        self.sent += 1
+        while self.audio and self.written < min(self.track.shape[1], round(self.sent / RATE * self.rate)):
+            part = self.av.AudioFrame.from_ndarray(np.ascontiguousarray(self.track[:, self.written:self.written + self.audio.codec_context.frame_size]),
+                                                   format="fltp", layout=self.layout)
+            part.sample_rate, part.pts = self.rate, self.written
+            self.box.mux(self.audio.encode(part))
+            self.written += part.samples
+
+    def __exit__(self, kind, error, trace):
+        try:
+            if kind is None:
+                self.box.mux(self.video.encode())
+                if self.audio:
+                    self.box.mux(self.audio.encode())
+        finally:
+            self.box.close()
+
+
+def film(day, prints, photos, rows, moving=True):
+    """Write the day's video into prints as video/day.mp4 and say what it shows: each beat's picture, when
+    it starts and how long it lasts, and the movie it plays or why it stays still. H.264 at the posters'
+    size, with the sound of the movies, AAC at the highest rate among them and in stereo when one of them
+    is, and silence between them. Moving, a still photograph moves through its beat, as motion says, and
+    each picture dissolves into the next, its sound with it."""
+    try:
+        import av  # noqa: F401
+    except ImportError:
+        return dict(skipped="needs the optional PyAV package (extra: video)")
+    beats = staged(day, prints, photos, rows, moving)
+    if not beats:
+        return dict(skipped="the day has no picture to show")
     fade = round(DISSOLVE * RATE) if moving else 0
     overlaps = [min(fade, a["frames"] // 3, c["frames"] // 3) for a, c in zip(beats, beats[1:])]
     starts = [0]
@@ -529,96 +627,68 @@ def film(day, prints, photos, rows, moving=True):
             b["movie"]["sound"] = False
     target = prints / "video" / "day.mp4"
     target.parent.mkdir(exist_ok=True)
-
-    def pictures(b):
-        """The pictures of a beat, one for each of its frames."""
-        with Image.open(prints / b["picture"]) as im:
-            page = im.convert("RGB")
-        if b.get("motion", {}).get("kind") in ("push", "pull"):
-            yield from drifting(page, shown[b["picture"]], prints / picks[b["number"]]["print"], b["motion"]["first"], b["motion"]["last"], b["frames"])
-            return
-        done = 0
-        if "movie" in b:
-            movie, entry = b["movie"], shown[b["picture"]]
-            development = picks[b["number"]].get("development", {})
-            try:
-                with av.open(str(photos / movie["file"])) as clip:
-                    stream, depth, tags, _, first = reading(clip)
-                    current, cached = None, None
-                    for frame in clip.decode(stream):
-                        t = float(frame.time or 0) - first
-                        if t < movie["start"] - 1e-6:
-                            continue
-                        while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
-                            if cached is None:
-                                cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
-                            yield cached
-                            done += 1
-                        if done >= b["frames"]:
-                            break
-                        current, cached = frame, None
-                    while current is not None and done < b["frames"]:
-                        if cached is None:
-                            cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
-                        yield cached
-                        done += 1
-            except (ValueError, OSError, FFmpegError) as error:
-                b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
-            if done < b["frames"] and "broken" not in b:
-                b["broken"] = f"its movie gave {done} of {b['frames']} frames"
-        still = np.asarray(page)
-        for _ in range(done, b["frames"]):
-            yield still
-
-    with av.open(str(target), "w", options={"movflags": "+faststart"}) as box:
-        out = box.add_stream("libx264", rate=RATE)
-        ctx = out.codec_context
-        ctx.width, ctx.height, ctx.pix_fmt = SIZE[0], SIZE[1], "yuv420p"
-        ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
-        audio = None
-        if voiced:
-            audio = box.add_stream("aac", rate=rate)
-            audio.codec_context.layout = layout
-            audio.codec_context.open()
-        sent, written = 0, 0
-
-        def put(picture):
-            nonlocal sent, written
-            frame = av.VideoFrame.from_ndarray(picture, format="rgb24").reformat(format="yuv420p", dst_colorspace="itu709")
-            frame.pts = sent
-            box.mux(out.encode(frame))
-            sent += 1
-            while audio and written < min(track.shape[1], round(sent / RATE * rate)):
-                part = av.AudioFrame.from_ndarray(np.ascontiguousarray(track[:, written:written + audio.codec_context.frame_size]),
-                                                  format="fltp", layout=layout)
-                part.sample_rate, part.pts = rate, written
-                box.mux(audio.encode(part))
-                written += part.samples
-
-        streams = {}
-        for n in range(total):
-            live = [k for k, s in enumerate(starts) if s <= n < s + beats[k]["frames"]]
-            for k in [k for k in streams if k not in live]:
-                streams.pop(k).close()
-            for k in live:
-                if k not in streams:
-                    streams[k] = pictures(beats[k])
-            now = [next(streams[k]) for k in live]
-            if len(now) == 1:
-                put(now[0])
-            else:
-                share = (n - starts[live[1]] + .5) / overlaps[live[1] - 1]
-                put(cv2.addWeighted(now[0], 1 - share, now[1], share, 0))
+    streams = {}
+    try:
+        with Writer(target, track if voiced else None, rate, layout) as out:
+            for n in range(total):
+                playing = [k for k, s in enumerate(starts) if s <= n < s + beats[k]["frames"]]
+                for k in [k for k in streams if k not in playing]:
+                    streams.pop(k).close()
+                for k in playing:
+                    if k not in streams:
+                        streams[k] = pictures(beats[k], day, prints, photos)
+                now = [next(streams[k]) for k in playing]
+                if len(now) == 1:
+                    out.put(now[0])
+                else:
+                    share = (n - starts[playing[1]] + .5) / overlaps[playing[1] - 1]
+                    out.put(cv2.addWeighted(now[0], 1 - share, now[1], share, 0))
+    finally:
         for stream in streams.values():
             stream.close()
-        box.mux(out.encode())
-        if audio:
-            box.mux(audio.encode())
     for b in beats:
         b.pop("frames")
         b.pop("voice", None)
     return dict(file="video/day.mp4", seconds=round(total / RATE, 3), rate=RATE, sound=bool(voiced), beats=beats,
                 **(dict(dissolve=round(fade / RATE, 3)) if moving else {}))
+
+
+def lives(day, prints, photos, rows, moving=True):
+    """Write the movie of a Live Photo for each picture of the carousel that shows a photograph, into prints
+    as live/ under the picture's own number, and say for each such picture what was made: the movie's file,
+    its length in seconds, the time of its key photo, which is the frame the picture shows, and whether it
+    has sound, or why there is none. The movie plays as the picture's beat of the day's video does, without
+    the dissolves: the photograph's own movie with its sound, or its slow move."""
+    try:
+        import av  # noqa: F401
+    except ImportError:
+        return {e["file"]: dict(skipped="needs the optional PyAV package (extra: video)") for e in day["carousel"] if "number" in e}
+    made = {}
+    for b in staged(day, prints, photos, rows, moving):
+        if "number" not in b:
+            continue
+        kind, movie = b.get("motion", {}).get("kind"), b.get("movie", {})
+        if not movie and kind not in ("push", "pull"):
+            made[b["picture"]] = dict(skipped=b["motion"]["why"] if "motion" in b else "its photograph stands still with motion off")
+            continue
+        track, rate, layout = None, 0, "mono"
+        if b.get("voice"):
+            rate, layout = b["voice"][0], "stereo" if b["voice"][1] > 1 else "mono"
+            track = heard(photos / movie["file"], movie["start"], movie["end"], rate, layout)[:, :round(b["frames"] / RATE * rate)]
+        target = prints / "live" / (Path(b["picture"]).stem + ".mov")
+        target.parent.mkdir(exist_ok=True)
+        with Writer(target, track if track is not None and track.size else None, rate, layout) as out:
+            for picture in pictures(b, day, prints, photos):
+                out.put(picture)
+        # The picture shows the first frame of a push, the last of a pull, and of a movie the moment its photograph
+        # was taken. A Live Photo's moment is taken as the middle of its movie, as its camera records as long before
+        # the moment as after it (Apple Support, "Take and edit Live Photos").
+        key = {"push": 0, "pull": (b["frames"] - 1) / RATE}.get(kind, movie["moment"] - movie["start"] if "moment" in movie else b["frames"] / 2 / RATE)
+        # A photograph taken at the very end of its view keeps the last frame.
+        key = min(key, (b["frames"] - 1) / RATE)
+        made[b["picture"]] = dict(file=target.relative_to(prints).as_posix(), seconds=round(b["frames"] / RATE, 3), key=round(key, 3),
+                                  sound=out.audio is not None, **({"broken": b["broken"]} if "broken" in b else {}))
+    return made
 
 
 def main(argv=None):

@@ -41,7 +41,8 @@ MODULES = dict(
     essay="order the carousel as a photo essay: the lead first, the picks that change most from one to the next, a closing view or dusk last",
     route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay",
     video="make the day's video: the cover and the carousel, a Live Photo or a frame of a clip playing its movie with its sound",
-    motion="in the video, move each still photograph slowly towards the faces in it that come back across the trip, or back from its middle when it has none, and dissolve each picture into the next")
+    motion="in the video, move each still photograph slowly towards the faces in it that come back across the trip, or back from its middle when it has none, and dissolve each picture into the next",
+    live="make each picture of the carousel that shows a photograph a Live Photo of the share, which plays its movie as the video does, or its slow move")
 # The rules of MODULES that stay off unless a person turns them on with `tripnotes day --enable`: the photo essay,
 # until its order is measured against the order taken.
 ASKED = ("essay",)
@@ -387,6 +388,12 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
             if "video" not in off:
                 from .video import film
                 day["video"] = film(day, temp, Path(args.photos), {r["number"]: r for r in rows}, moving="motion" not in off)
+            if "live" not in off:
+                from .video import lives
+                made = lives(day, temp, Path(args.photos), {r["number"]: r for r in rows}, moving="motion" not in off)
+                for entry in day["carousel"]:
+                    if entry["file"] in made:
+                        entry["live"] = made[entry["file"]]
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
             day["made"] = dict(version=__version__, started=begun.isoformat(), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                seconds=round(perf_counter() - started, 1), peak_memory=peak,
