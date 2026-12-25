@@ -163,11 +163,11 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(member="a"))[0], 400)
         self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(on=["food"]))[0], 400)
-        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food"], on=["essay"]))[1])
+        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food", "video"], on=["essay"]))[1])
         self.assertEqual((made["state"], made["exit"]), ("done", 0), made.get("log"))
         project = self.root / "trips" / "example" / "project"
         with contextlib.redirect_stdout(io.StringIO()):
-            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food", "--enable", "essay"])
+            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food", "--disable", "video", "--enable", "essay"])
         served, cli = project / "days" / "2025-12-03", Path(self.tmp.name) / "cli"
         pictures = sorted(p.relative_to(cli) for p in cli.rglob("*.jpg"))
         self.assertTrue(pictures)
@@ -179,9 +179,8 @@ class Service(unittest.TestCase):
                          (len(one["picks"]), ["food", "video"], ["essay"], 0, False))
         record = served / "day.private.json"
         kept = record.read_text(encoding="utf8")
-        for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []),
-                          (dict(off=["essay", "food"], video=dict(skipped="x")), ["video"]), (dict(off=["food"], on=["essay", "video"]), ["essay", "video"])):
-            record.write_text(json.dumps(dict({k: v for k, v in one.items() if k not in ("on", "video")}, **given)), encoding="utf8")
+        for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []), (dict(off=["food"], on=["essay", "video"]), ["essay"])):
+            record.write_text(json.dumps(dict({k: v for k, v in one.items() if k != "on"}, **given)), encoding="utf8")
             self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["on"], on, given)
         record.write_text(kept, encoding="utf8")
         days = "/v1/trips/example/days/2025-12-03/"

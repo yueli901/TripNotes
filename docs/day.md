@@ -16,7 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes, into the folder of `--out`, which must lie outside the project's `days/`, as the household service shows that folder to every device. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
 | `--disable` | Switches off one of the day's own rules, described under Switches below. Repeatable |
-| `--enable` | Switches on a rule that is off unless asked for, `essay` or `video`, described under Switches below. Repeatable |
+| `--enable` | Switches on the one rule that is off unless asked for, `essay`, described under Switches below |
 
 An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A day takes from the project's store what it measured and developed before, so made again it measures and develops only the photographs it has not seen. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
 
@@ -29,7 +29,7 @@ An unknown template or a name that is not a member stops the command before any 
 | `posters/TEMPLATE.jpg` | One poster for each template the day can fill, 1440 × 1920 pixels |
 | `carousel/01.jpg` and on | The pictures of a post that holds pictures of one shape, in the order taken, or of the photo essay when it is on: each chosen photograph as a picture of the posters' shape, the route card after the first picture, and the food page last, or before the essay's ending |
 | `food/01.jpg` and on | The photographs of the food page, developed, best first |
-| `video/day.mp4` | The day's video, when `--enable video` asks for it, described below |
+| `video/day.mp4` | The day's video, unless `--disable video` switches it off, described below |
 
 ## The best photographs
 
@@ -69,7 +69,7 @@ A stop hidden for where the travellers sleep, as above, is left out, so that no 
 
 ## The day's video
 
-The day's video is off unless `--enable video` asks for it, as it is an output a person chooses. It plays the share in motion: the first poster made, which the share opens with, then the pictures of the carousel in their order. Each picture holds the screen for a beat of three seconds, as long as a Live Photo, whose camera records 1.5 seconds before and 1.5 seconds after the moment taken ([Apple Support](https://support.apple.com/en-us/104966)). The video is 1440 × 1920 pixels, the posters' size, at 30 frames a second, the rate at which an iPhone records video by default ([iPhone User Guide](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)), in H.264 with AAC sound.
+The day's video is made with the rest of the day, unless `--disable video` switches it off. It plays the share in motion: the first poster made, which the share opens with, then the pictures of the carousel in their order. Each picture holds the screen for a beat of three seconds, as long as a Live Photo, whose camera records 1.5 seconds before and 1.5 seconds after the moment taken ([Apple Support](https://support.apple.com/en-us/104966)). The video is 1440 × 1920 pixels, the posters' size, at 30 frames a second, the rate at which an iPhone records video by default ([iPhone User Guide](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)), in H.264 with AAC sound.
 
 A chosen photograph plays its movie in its place when it has one. The moving half of a Live Photo lies beside its still under the same name, as the phone sends it, and plays whole. A frame of a clip, which `tripnotes frames` saves as a photograph, plays the part of its view around its moment, a beat at most. The movie is developed as its photograph was, turned upright as the scan turned the photograph, cut to the part a person kept and framed and lit by the photograph's own development, and stands where the picture shows the photograph. A picture cut to the posters' shape cuts it by its box, and a picture on the paper of the day sets it in the photograph's place, with the time and stop still printed below. Its sound plays with it, at the highest sample rate among the movies and in stereo when one of them is, and the rest of the video is silent. The route card, the food page and a photograph without a movie stay still for their beat. A photograph whose movie has another shape, or cannot be read, stays still too, and the record says why.
 
@@ -77,7 +77,7 @@ Making the video needs the optional PyAV package (`pip install "tripnotes[video]
 
 ## Switches
 
-`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay and the day's video are off unless `--enable essay` or `--enable video` turns them on, and `--disable` keeps them off even then.
+`--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay is off unless `--enable essay` turns it on, and `--disable essay` keeps it off even then.
 
 | Switch | Turns off |
 | --- | --- |
@@ -90,7 +90,7 @@ Making the video needs the optional PyAV package (`pip install "tripnotes[video]
 | `visits` | Cutting each stop into the visits its photographs show, when the model folder holds an OpenStreetMap extract. Each stop stays whole, as without an extract |
 | `essay` | Ordering the carousel as a photo essay, which is off unless asked for. The picks stand in the order taken and the food page comes last |
 | `route` | Drawing the route card. The carousel goes without it |
-| `video` | Making the day's video, which is off unless asked for. The day goes without it |
+| `video` | Making the day's video. The day goes without it |
 
 ## The posters
 
@@ -154,8 +154,8 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `passed` | Every other candidate, with its `score` and the `reason`: `looks like a chosen photograph` (with `like` and `likeness`), `its moment holds enough chosen photographs` (with `held`) or `the day is full`, and with marked faces also `its subject is not a traveller`, `it shows food and no traveller`, `it shows things and no traveller` or `one shot with a chosen photograph` (with `like` and `seconds`), with the same five fields as a pick |
 | `essay` | The order of the carousel: its `rule`, `essay`, or `time` with the `reason`, the numbers of the picks in `order`, the `lead` and the `ending`, the `changes` from one picture to the next, their sum as `change`, and the sum for the order taken as `taken`. `null` with `essay` off |
 | `route` | The route card: its `marks` in order of first visit, each with its place on the card in pixels as `x` and `y`, its `names`, the `times` its stops began and the `stops` it holds by their place in `stops` from 0, the `hops` of the line from mark to mark, and the stops `left` out, each with its `start` and `reason`: those of `hidden` with theirs, `it has no name to print` or `in another town of the day`. A day without a card has a `reason`. `null` with `route` off |
-| `off` | The day's rules switched off with `--disable`, and `essay` and `video` unless `--enable` turned them on |
-| `on` | `essay` and `video` when `--enable` turned them on |
+| `off` | The day's rules switched off with `--disable`, and `essay` unless `--enable essay` turned it on |
+| `on` | `essay` when `--enable essay` turned it on |
 | `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
 | `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |

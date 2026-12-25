@@ -42,8 +42,8 @@ MODULES = dict(
     route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay",
     video="make the day's video: the cover and the carousel, a Live Photo or a frame of a clip playing its movie with its sound")
 # The rules of MODULES that stay off unless a person turns them on with `tripnotes day --enable`: the photo essay,
-# until its order is measured against the order taken, and the day's video, an output a person asks for.
-ASKED = ("essay", "video")
+# until its order is measured against the order taken.
+ASKED = ("essay",)
 
 
 def likeness(r, others, vectors):

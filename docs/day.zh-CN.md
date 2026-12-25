@@ -16,7 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | 看这一天的成员。默认是整趟旅行：只看所有成员都能看到的投稿。指定成员时，还包括只给这位成员自己看的投稿，写进 `--out` 指定的目录，这个目录不能在项目的 `days/` 里，因为家用服务会把那里给每台设备看 |
 | `--templates` | 要做的海报，例如 `magazine,frames`。默认全部 |
 | `--disable` | 关掉这一天自己的某条规则，见下文“开关”。可以重复 |
-| `--enable` | 打开一条默认关着的规则，`essay` 或 `video`，见下文“开关”。可以重复 |
+| `--enable` | 打开唯一一条默认关着的规则 `essay`，见下文“开关” |
 
 模板不存在、或者名字不是成员时，命令在开始工作之前就停下。同一个项目的同一天，每次得到相同的选择和相同的海报文件。一天会从项目的 `store/` 取回以前量过的数值和冲印过的照片，所以重做时只测量和冲印没见过的照片。改故事文件里的主题、换成员或换模板，都直接读现有的扫描结果。一天里的照片是最近一次 `prepare` 或 `make` 扫描到的照片。往相机卷里新加的照片，要等下一次扫描才加入。按编号做的选择会跟着照片换到它的新编号，与书一致。
 
@@ -29,7 +29,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `posters/模板.jpg` | 这一天填得满的每个模板一张海报，1440 × 1920 像素 |
 | `carousel/01.jpg` 起 | 一组同样比例的图，按拍摄顺序排，打开叙事顺序时按叙事顺序排：每张选中的照片做成与海报同样比例的图，第一张之后是路线卡，美食页放在最后，排叙事顺序时放在收尾那张之前 |
 | `food/01.jpg` 起 | 美食页上的照片，已显影，按好坏排列 |
-| `video/day.mp4` | 这一天的视频，用 `--enable video` 要了才做，见下文 |
+| `video/day.mp4` | 这一天的视频，除非用 `--disable video` 关掉，见下文 |
 
 ## 精选照片
 
@@ -69,7 +69,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 ## 这一天的视频
 
-这一天的视频默认关着，要用 `--enable video` 打开，因为它是人自己选的成品。它把分享的内容连成动态，先是做出来的第一张海报，也就是分享打头的那张，然后按顺序是组图里的每张图。每张图停留一拍，三秒，和一张实况照片一样长，相机记录按下快门前后各 1.5 秒（[Apple 支持](https://support.apple.com/en-us/104966)）。视频 1440 × 1920 像素，与海报一样大，每秒 30 帧，即 iPhone 默认录视频的帧率（[iPhone 使用手册](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)），用 H.264 编码，声音为 AAC。
+这一天的视频和这一天的其余成果一起做，除非用 `--disable video` 关掉。它把分享的内容连成动态，先是做出来的第一张海报，也就是分享打头的那张，然后按顺序是组图里的每张图。每张图停留一拍，三秒，和一张实况照片一样长，相机记录按下快门前后各 1.5 秒（[Apple 支持](https://support.apple.com/en-us/104966)）。视频 1440 × 1920 像素，与海报一样大，每秒 30 帧，即 iPhone 默认录视频的帧率（[iPhone 使用手册](https://support.apple.com/guide/iphone/change-video-recording-settings-iphc1827d32f/ios)），用 H.264 编码，声音为 AAC。
 
 选中的照片有动态的那一段时，就在自己的位置上播放。实况照片动的那一段和静态的那张放在一起，名字相同，手机就是这样传的，整段播放。视频片段里截出的一帧由 `tripnotes frames` 存成照片，它播放所在那一段景象里自己那一刻前后的部分，最多一拍。动态的部分按照片的显影方式处理，像扫描时摆正照片那样转正，裁成人保留的部分，用照片自己的显影来构图和调光，再放到图里照片的位置。直接裁成海报比例的图按它的裁切框裁，放在纸色底上的图把它放进照片原来的位置，下面照样印时间和停留点。播放时带原声，采样率取这些片段里最高的，有一段是立体声就用立体声，其余部分没有声音。路线卡、美食页和没有动态部分的照片在自己那一拍里不动。动态部分比例和照片不同或读不出来的照片也不动，记录里写明原因。
 
@@ -77,7 +77,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 ## 开关
 
-`--disable` 关掉这一天自己的某条规则、和书共用的把停留点切成到访，或者组图的某一部分，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。叙事顺序和这一天的视频默认关着，用 `--enable essay` 或 `--enable video` 打开，同时写了 `--disable` 时仍然关着。
+`--disable` 关掉这一天自己的某条规则、和书共用的把停留点切成到访，或者组图的某一部分，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。叙事顺序默认关着，用 `--enable essay` 打开，同时写了 `--disable essay` 时仍然关着。
 
 | 开关 | 关掉的是 |
 | --- | --- |
@@ -90,7 +90,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `visits` | 模型目录里有 OpenStreetMap 地图数据时，按照片拍到的地点把每个停留点切成几段到访。关掉以后停留点保持完整，和没有地图数据时一样 |
 | `essay` | 把组图排成叙事顺序，默认关着。关着时精选按拍摄顺序排，美食页放在最后 |
 | `route` | 画路线卡。关掉以后组图里没有路线卡 |
-| `video` | 做这一天的视频，默认关着。关着时这一天没有视频 |
+| `video` | 做这一天的视频。关掉以后这一天没有视频 |
 
 ## 海报
 
@@ -154,8 +154,8 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full`，标过脸时还有 `its subject is not a traveller`、`it shows food and no traveller`、`it shows things and no traveller` 或 `one shot with a chosen photograph`（带 `like` 和 `seconds`），并带和精选一样的五项 |
 | `essay` | 组图的顺序：规则 `rule`，即 `essay`，或带原因 `reason` 的 `time`，按顺序排的精选编号 `order`，领起的 `lead` 和收尾的 `ending`，一张到下一张的变化 `changes`，它们的和 `change`，以及按拍摄顺序时的和 `taken`。关掉 `essay` 时为 `null` |
 | `route` | 路线卡：按第一次到访排列的点 `marks`，每个带它在卡上的像素位置 `x` 和 `y`、名字 `names`、其中各停留点开始的时间 `times`，以及它包含的停留点 `stops`（按在 `stops` 里从 0 起的位置），点到点的连线 `hops`，以及没画的停留点 `left`，每个带开始时间 `start` 和原因 `reason`：`hidden` 里的停留点带各自的原因，其余为 `it has no name to print` 或 `in another town of the day`。没有路线卡的一天带原因 `reason`。关掉 `route` 时为 `null` |
-| `off` | 用 `--disable` 关掉的规则，以及没有用 `--enable` 打开时的 `essay` 和 `video` |
-| `on` | 用 `--enable` 打开的 `essay` 和 `video` |
+| `off` | 用 `--disable` 关掉的规则，以及没有用 `--enable essay` 打开时的 `essay` |
+| `on` | 用 `--enable essay` 打开时的 `essay` |
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |

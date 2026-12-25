@@ -489,7 +489,7 @@ class ExampleDayVideo(unittest.TestCase):
                 book(args)
                 # Two frames a second keep the pictures of the posters' size few enough for a test.
                 with mock.patch.object(video, "RATE", 2):
-                    command(["day", str(root), "2025-12-03", "--enable", "video"])
+                    command(["day", str(root), "2025-12-03"])
             out = root / "days" / "2025-12-03"
             day = json.loads((out / "day.private.json").read_text(encoding="utf8"))
             names = {r["number"]: r["name"] for r in json.loads((root / "work" / "stills" / "photos.private.json").read_text(encoding="utf8"))}

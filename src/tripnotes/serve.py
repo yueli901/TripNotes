@@ -515,6 +515,7 @@ def detail(folder, jobs):
     for f in files:
         devices[f["device"]] = devices.get(f["device"], 0) + 1
     rows = read(project / "work" / "stills" / "photos.private.json", [])
+    from .day import ASKED
     from .sequence import day as day_of
     dates = sorted({day_of(r) for r in rows if r.get("time")})
     days = {}
@@ -525,9 +526,10 @@ def detail(folder, jobs):
             began = (datetime.fromisoformat(made["started"]) if "started" in made
                      else datetime.fromisoformat(made["finished"]) - timedelta(seconds=made.get("seconds", 0)))
             off = day.get("off", [])
-            # A record made before it held on names the essay under off when the essay was off, and holds a
-            # video only when one was asked for.
-            on = day.get("on", [r for r in ("essay", "video") if r not in off and (r == "essay" or r in day)])
+            # A record made before it held on names the essay under off when the essay was off. Every record made while
+            # the video had to be asked for names it under off when the day went without it, so on keeps the rules
+            # asked for now.
+            on = [r for r in day.get("on", [r for r in ASKED if r not in off]) if r in ASKED]
             days[d.name] = dict(picks=len(day["picks"]), food=len((day.get("food") or {}).get("photos", [])),
                                 posters=[p["file"] for p in day["posters"] if "file" in p], carousel=[c["file"] for c in day["carousel"]],
                                 title=day.get("title"), off=off, on=on, made=day["made"]["finished"],
