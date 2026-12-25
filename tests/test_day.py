@@ -21,6 +21,8 @@ from tripnotes.book import main as book
 from tripnotes.cli import main as command
 from tripnotes.example import ROLLS
 from tripnotes.insight import recurring
+from tripnotes.lodging import public
+from tripnotes.video import degrees
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
 MEMBERS = {"a": "旅人甲", "b": "旅人乙"}
@@ -201,6 +203,25 @@ class Posters(unittest.TestCase):
             self.assertEqual(latin["skipped"], "the day has no words for title")
             bare = P.poster(P.templates(["exif"])[0], made_up(Path(tmp), settings=False), Path(tmp), design)
             self.assertEqual(bare["skipped"], "no photograph for slot 1 gives its camera's settings")
+
+    def test_no_picture_to_share_prints_the_name_of_a_hidden_stop(self):
+        design = dict(P.BASE, paper="#f3eee4", ink="#262320", accent="#a4553a", dark="#2b3a4a", foil="#e8d3a0")
+        with tempfile.TemporaryDirectory() as tmp:
+            day = made_up(Path(tmp))
+            self.assertEqual(day["stops"][4]["name"], "半山桥")
+
+            def printed(seen):
+                posters, pictures = P.render(seen, Path(tmp), design)
+                found = [w for p in posters for w in p.get("words", [])] + [w for c in pictures for w in c.get("words", [])]
+                slots = [None] + [dict(pick=p, index=k) for k, p in enumerate(seen["picks"])]
+                return found, [str(v) for s in slots for v in P.fields(seen, s).values()] + [row[1] for row in P.stops(seen)]
+
+            words, sources = printed(day)
+            self.assertTrue(any("半山桥" in w for w in words) and any("半山桥" in w for w in sources))
+            words, sources = printed(public(day, {4: "within a stop's radius of a place to stay"}))
+            self.assertFalse(any("半山桥" in w for w in words + sources))
+            self.assertTrue(any("云谷寺" in w for w in words))
+            self.assertEqual(day["stops"][4]["name"], "半山桥")
 
     def test_printed_times_stand_in_order_from_as_many_moments_as_the_day_has(self):
         booth, = P.templates(["booth"])
@@ -461,6 +482,39 @@ class Day(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 command(["day", str(root), "2026-03-12", "--disable", "nonesuch"])
 
+    def test_no_picture_of_a_day_names_a_stop_beside_where_the_travellers_sleep(self):
+        def at(east):
+            return [10.0, round(20 + east / (6371000 * np.radians(1) * np.cos(np.radians(10))), 7)]
+
+        shots = [("11 18:00", 50000), ("11 18:05", 50010), ("12 09:00", 0), ("12 09:05", 10), ("12 10:00", 3000), ("12 10:05", 3010),
+                 ("12 12:00", 200), ("12 12:05", 210), ("12 14:00", 5000), ("12 14:05", 5010), ("13 09:00", -50000), ("13 09:05", -50010)]
+        with tempfile.TemporaryDirectory() as tmp:
+            photos, root, story = Path(tmp) / "photos", Path(tmp) / "project", Path(tmp) / "story.json"
+            photos.mkdir()
+            for k, (when, east) in enumerate(shots):
+                tags = Image.Exif()
+                tags[36867] = f"2026:03:{when}:00"
+                lat, lon = at(east)
+                tags[34853] = {1: "N", 2: degrees(lat), 3: "E", 4: degrees(lon)}
+                Image.new("RGB", (324, 243), (20 + 19 * k, 200 - 13 * k, 60 + 11 * k)).save(photos / f"{k}.jpg", exif=tags)
+            places = [["湖畔宾馆", *at(0)], ["听松亭", *at(3000)], ["望湖台", *at(200)], ["云谷寺", *at(5000)]]
+            story.write_text(json.dumps(dict(theme="catalogue", places=places)), encoding="utf8")
+            quiet(book, ["--photos", str(photos), "--story", str(story), "--lite", "--title", "海边", "--city", "Coast",
+                         "--project", str(root), "--prepare"])
+            for off in ([], ["--disable", "route"]):
+                out = Path(tmp) / f"day{len(off)}"
+                quiet(command, ["day", str(root), "2026-03-12", "--out", str(out), *off])
+                day = record(out)
+                self.assertEqual([s["name"] for s in day["stops"]], ["湖畔宾馆", "听松亭", "望湖台", "云谷寺"])
+                self.assertEqual([(h["stop"], h["reason"]) for h in day["hidden"]],
+                                 [(0, "its name is a place to stay"), (2, "within a stop's radius of a place to stay")])
+                words = [w for p in [*day["posters"], *day["carousel"]] for w in p.get("words", [])]
+                self.assertFalse(any("望湖台" in w or "湖畔宾馆" in w for w in words), off)
+                self.assertTrue(any("听松亭" in w for w in words) and any("云谷寺" in w for w in words), off)
+                self.assertIn("望湖台", [p["place"] for p in day["picks"]])
+                self.assertTrue(any(c.get("mat") and any("云谷寺" in w for w in c["words"]) for c in day["carousel"]), off)
+            self.assertEqual(day["route"], None)
+
     def test_the_example_day_without_models(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
@@ -494,6 +548,8 @@ class Day(unittest.TestCase):
                     self.assertEqual(size(out / p["file"]), ((1440, 1920), "JPEG"))
                     self.assertEqual(len(set(p["words"])), len(p["words"]))
             self.assertEqual(len(day["carousel"]), len(picks))
+            names = {day["stops"][h["stop"]].get("name") for h in day["hidden"]} - {None, ""}
+            self.assertFalse(any(n in w for n in names for p in [*made.values(), *day["carousel"]] for w in p.get("words", [])))
             for c in day["carousel"]:
                 self.assertEqual(size(out / c["file"]), ((1440, 1920), "JPEG"))
             again = Path(tmp) / "again"

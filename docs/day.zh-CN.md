@@ -55,11 +55,15 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 组图按 Gordon Cullen 的连续视景（serial vision）讲一天：一座城是一连串景象，每一幅都和前一幅不同。领起这一天的那张精选排在最前，收尾的是一幅景色或黄昏：除领起的那张外，最后拍下的、拍景色或话题为 `sunset` 或 `night` 的那张精选。中间的精选按一张到下一张变化最大的顺序排。每一步的变化是四项之和，每项在 0 到 1 之间，权重相同：景别之差，即画面里最大的人所占比例之差，类别是否不同，话题是否不同，以及有扫描向量时两张有多不像。一天最多九张精选，所以每种顺序都试一遍。变化一样大的几种顺序里，取和拍摄顺序相比调换的对数最少的那种。没有领起那张的一天按拍摄顺序排，没有收尾那张的一天就不收尾。叙事顺序只排精选，不加进别的照片。第一张之后是路线卡，美食页放在收尾那张之前。故事文件的 `lead` 决定领起的那张，目前还没有哪个键能直接定顺序。
 
+## 旅伴住的地方
+
+要分享的图片不写出、也不画出旅伴住的地方：海报、组图里的每一张和路线卡都是这样。名字是住处的停留点（例如酒店、宾馆或民宿），有一张照片的第一话题是酒店房间的停留点，以及一天从那里出发或回到那里的停留点，都藏起来。一天第一张或最后一张带定位的照片，离这次旅行里某一天第一张或最后一张带定位的照片不到 300 米（一个停留点的半径）时，就算这一天从住处出发或回到住处，同一天的另一头也算，因为人总会回到住的地方。整个旅行的第一个早上和最后一个晚上也算住处，因为那可能是家。离这些停留点不到 300 米的停留点也藏起来，和藏起来的停留点同名的停留点也一样。图片看到的这一天没有藏起来的停留点的名字，所以这些名字不会作为当天的地点、停留点或路线印出来，也不会印在印章上、图例里或照片的时间旁边。`day.private.json` 在 `hidden` 里记下每个藏起来的停留点和原因。目前还没有哪个键能藏起或放出某个停留点。只在某一天的一头拍到、又借了旁边地名的住处认不出来，图片可能印出那个地名。
+
 ## 路线卡
 
 路线卡画出这一天在有名字的停留点之间走过的路线，放在组图第一张之后。每个停留点放在它的照片拍摄的位置，按书里画一天示意图的方式缩放到卡上，再按时间先后用一串圆点连起来，并印上书里那句说明，即连线不代表实际路线。第一个点是实心的。每个点的名字和时间放在它旁边，或者上方、下方，尽量不压住圆圈、别的标签和连线。标签不得不压在线上时，连线在文字处留空，不画圆点。卡上不画地图，不给出位置、距离或方向。
 
-没有哪条线通向旅伴住的地方。住处不画，离住处不到 300 米（一个停留点的半径）的停留点也不画：名字是住处的停留点，有一张照片的第一话题是酒店房间的停留点，以及一天从住处出发或回到住处的停留点。一天第一张或最后一张带定位的照片，离这次旅行里某一天第一张或最后一张带定位的照片不到 300 米时，就算这一天从住处出发或回到住处，同一天的另一头也算，因为人总会回到住的地方。整个旅行的第一个早上和最后一个晚上也算住处，因为那可能是家。没有可以公开印出的名字的停留点也不画，线从它前一个停留点直接连到后一个。名字相同的相邻停留点合成一个点，靠得太近分不清的停留点也合成一个，和书里一样。只画这一天照片最多的那个地区，画出来不到两个点的一天没有路线卡。目前还没有哪个键能把某个停留点放上或拿下路线卡。只在某一天的一头拍到、又借了旁边地名的住处，路线卡认不出来，这样的一天可以用 `--disable route` 去掉路线卡。
+藏起来的停留点不画，线就不会通向旅伴住的地方。没有可以公开印出的名字的停留点也不画，线从它前一个停留点直接连到后一个。名字相同的相邻停留点合成一个点，靠得太近分不清的停留点也合成一个，和书里一样。只画这一天照片最多的那个地区，画出来不到两个点的一天没有路线卡。目前还没有哪个键能把某个停留点放上或拿下路线卡。
 
 ## 开关
 
@@ -83,7 +87,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 照片位放一张选中的照片，裁成照片位的形状。人在故事文件的 `crop` 里裁过的照片，按人裁好的样子放进来。裁切从不经过人脸，也不切过一个人的头和胸口。没法这样裁的照片不放进这个照片位。第一个照片位是海报的主图，放得下这一天的主图时就放它。否则主图优先用风景而不是一盘菜、一张票据或一块屏幕，优先用旅伴而不是路人（有一定大小、没有反复出现的脸），文字下面的部分要清净，裁掉太多的照片要减分。形状相同的照片位里，照片按拍摄先后排列。写了 `"order": "time"` 的模板把所有照片按拍摄先后排列。它还印出照片的时间时，取一组本身就按先后排好的照片：在放得下的各组里，取来自尽量多个场景的，再从中取最好的一组。写了 `"distinct": "spot"` 时，这组照片每张拍的是不同的有名字的停留点，所以一条步行线展示四个地方，而不是把一个地方拍四遍。写了 `"exif": true` 的照片位只放相机记下了拍摄参数的照片。
 
-文字取故事文件里这一天的说法（`title`、`latin`、`city`，这一天没有 `city` 时用项目的 `--city`）、日期、停留点的名字，以及相机为一张照片记下的参数。从不取投稿的文字，也从不印住处的名字，例如酒店、宾馆或民宿。一段文字按优先顺序列出可用的说法，取第一个所有字段都有值、而且海报上还没有印过的说法，所以同一张海报不会把同样的字印两遍，绑定照片位的文字也一样。每一段的各行排得尽量一样长，不让哪一行只剩一个词或一个字。写了 `"vertical": true` 的文字从右往左一列列竖排，像卷轴那样，只取全是汉字、而且按 `least` 的字号放得进文字框的说法。压在照片上的文字取在底下读得清的深浅色，再加一圈另一种深浅的柔光。
+文字取故事文件里这一天的说法（`title`、`latin`、`city`，这一天没有 `city` 时用项目的 `--city`）、日期、停留点的名字，以及相机为一张照片记下的参数。从不取投稿的文字，也从不印藏起来的停留点的名字。一段文字按优先顺序列出可用的说法，取第一个所有字段都有值、而且海报上还没有印过的说法，所以同一张海报不会把同样的字印两遍，绑定照片位的文字也一样。每一段的各行排得尽量一样长，不让哪一行只剩一个词或一个字。写了 `"vertical": true` 的文字从右往左一列列竖排，像卷轴那样，只取全是汉字、而且按 `least` 的字号放得进文字框的说法。压在照片上的文字取在底下读得清的深浅色，再加一圈另一种深浅的柔光。
 
 填不满的模板跳过并写明原因：选中的照片太少，没有照片能不切到人地放进某个照片位，找不到一组按拍摄先后排好的照片或拍的是不同停留点的照片，没有相机记下参数的照片，有名字的停留点少于 `needs` 的要求，或者写了 `"need": true` 的文字没有字可印。
 
@@ -132,15 +136,16 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `issue`、`title`、`latin`、`city`、`events` | 这一天在旅行中的序号，以及故事文件里这一天的文字。这一天没有 `city` 时，`city` 是项目的 `--city` |
 | `design` | 海报的配色：故事文件里的主题，主题为 `auto` 时由选中的照片推算 |
 | `stops` | 这一天的停留点：`start`、`end`、`name`，名字的来历 `named`（`person`、`proposed` 或 `unnamed`，到访还有 `shown`、`street` 和 `district`），以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`）。到访还有不止一处地点对得上时的这些地点（`choices`）和依据 `evidence`：命名用的规则 `rule`，每张定位照片的编号 `number`、定位误差 `error`（米）、拍到的话题 `topics` 和对得上的地点 `places`，每个地点带 `name`、`id`、`kinds`、`metres` 和 `topics` |
+| `hidden` | 要分享的图片不写出也不画出的停留点，每个带它在 `stops` 里从 0 起的位置 `stop`、开始时间 `start` 和原因 `reason`：`its name is a place to stay`、`a photograph of it shows a hotel room`、`where the day began at a place to stay`、`where the day ended at a place to stay`、`where the trip began, which may be the home`、`where the trip ended, which may be the home`、`within a stop's radius of a place to stay` 或 `it has the name of a stop hidden` |
 | `moments` | 这一天的场景，按先后排列：`moment` 是它在这一天里从 1 数起的位置，`id` 是开启它的那张照片的 SHA-256，别的场景拆开或合并时不变，然后是 `start`、`end`、`stop` 和 `place`，全部照片 `photographs`，可选的照片 `candidates`，重复的照片数 `duplicates`，搁置的照片数 `set_aside`，书会展示的代表照片 `representative`，选中的照片 `picks`，设备 `devices`，携带设备的成员 `carriers`，以及讲这个时刻的投稿 `posts` |
 | `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`，以及相机为这张照片记下的拍摄参数 `exif`（`camera`、`focal`、`aperture`、`shutter` 和 `iso`），截屏和视频帧没有。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
 | `food` | 美食页：照片 `photos`，按好坏排列，每张有 `number`、`name`、`sha256`、`time`、放它上去的规则 `rule`（`food` 或 `held food`）、`score`、`print`、`width`、`height`、`people`、`faces` 和 `development`，以及没放上去的拍食物的照片 `left`，每张带原因 `reason`：`a person keeps it off the page`、`it shows a person`、`looks like a photograph on the page`（带 `like` 和 `likeness`）、`its moment holds enough photographs on the page`（带 `held`）或 `the page is full` |
 | `passed` | 其余每张候选照片，带评分 `score` 和原因 `reason`：`looks like a chosen photograph`（带 `like` 和 `likeness`）、`its moment holds enough chosen photographs`（带 `held`）或 `the day is full`，标过脸时还有 `its subject is not a traveller`、`it shows food and no traveller`、`it shows things and no traveller` 或 `one shot with a chosen photograph`（带 `like` 和 `seconds`），并带和精选一样的五项 |
 | `essay` | 组图的顺序：规则 `rule`，即 `essay`，或带原因 `reason` 的 `time`，按顺序排的精选编号 `order`，领起的 `lead` 和收尾的 `ending`，一张到下一张的变化 `changes`，它们的和 `change`，以及按拍摄顺序时的和 `taken`。关掉 `essay` 时为 `null` |
-| `route` | 路线卡：按第一次到访排列的点 `marks`，每个带它在卡上的像素位置 `x` 和 `y`、名字 `names`、其中各停留点开始的时间 `times`，以及它包含的停留点 `stops`（按在 `stops` 里从 0 起的位置），点到点的连线 `hops`，以及没画的停留点 `left`，每个带开始时间 `start` 和原因 `reason`：`its name is a place to stay`、`a photograph of it shows a hotel room`、`where the day began at a place to stay`、`where the day ended at a place to stay`、`where the trip began, which may be the home`、`where the trip ended, which may be the home`、`within a stop's radius of a place to stay`、`it has no name to print` 或 `in another town of the day`。没有路线卡的一天带原因 `reason`。关掉 `route` 时为 `null` |
+| `route` | 路线卡：按第一次到访排列的点 `marks`，每个带它在卡上的像素位置 `x` 和 `y`、名字 `names`、其中各停留点开始的时间 `times`，以及它包含的停留点 `stops`（按在 `stops` 里从 0 起的位置），点到点的连线 `hops`，以及没画的停留点 `left`，每个带开始时间 `start` 和原因 `reason`：`hidden` 里的停留点带各自的原因，其余为 `it has no name to print` 或 `in another town of the day`。没有路线卡的一天带原因 `reason`。关掉 `route` 时为 `null` |
 | `off` | 用 `--disable` 关掉的规则 |
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
-| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole` |
+| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole` |
 | `made` | 版本、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

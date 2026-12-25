@@ -915,11 +915,11 @@ def still(day, p, prints, design, k, total):
         picture.paste(shown, ((SIZE[0] - shown.width) // 2, top))
         values, below = fields(day, dict(pick=p, index=k - 1)), top + shown.height + 40
         left = (SIZE[0] - shown.width) // 2
-        write(picture, dict(text=["{time}    {spot}", "{time}", "{date:%Y.%m.%d}"], box=[left, below, 900, 70],
-                            font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
+        caption = write(picture, dict(text=["{time}    {spot}", "{time}", "{date:%Y.%m.%d}"], box=[left, below, 900, 70],
+                                      font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
         write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - left - 300, below, 300, 70],
                             font="bodoni", weight=500, size=34, tracking=3, align="right", colour="accent"), values, design)
-        made = dict(number=p["number"], file=name, mat=True)
+        made = dict(number=p["number"], file=name, mat=True, words=[caption])
     picture.save(prints / name, quality=92, subsampling=0)
     return made
 

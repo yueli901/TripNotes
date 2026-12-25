@@ -2,21 +2,16 @@
 
 Each stop that a public picture may name stands where its photographs were taken, scaled to the card as
 the book scales the diagram of a day, and a broken line joins the stops in order of time. It claims no
-route along streets. The card draws no map and gives no position, distance or north. A place to stay is
-left out, and so is every stop of the day within a stop's radius of one, so that no line leads to where
-the travellers sleep: a stop named for a place to stay, a stop with a photograph that shows a hotel room
-above all, its first topic, and a stop where the day began or ended at a place to stay. A day began or ended at one when its first or last
-located photograph lies within a stop's radius of the first or last of a day of the trip, its own other
-end included, as the travellers come back to where they sleep. The trip's first morning and its last
-evening count as one too, as they may be at home. A stop without a name a public picture may print is
-left out as well, and the line goes on from the stop before it to the stop after it. Consecutive stops
-of one name are one mark, at the first of them. Only the busiest region of the day is drawn, as in the
-book, and a day with fewer than two marks gets no card. No story key moves a stop on or off the card yet.
+route along streets. The card draws no map and gives no position, distance or north. A stop hidden for
+where the travellers sleep, as lodging.hidden finds them, is left out, so that no line leads there, and
+so is a stop without a name a public picture may print. The line goes on from the stop before it to the
+stop after it. Consecutive stops of one name are one mark, at the first of them. Only the busiest region
+of the day is drawn, as in the book, and a day with fewer than two marks gets no card. No story key moves
+a stop on or off the card yet.
 """
 from PIL import Image, ImageDraw
 
-from .curate import metres
-from .stops import RADIUS, measured, regions
+from .stops import regions
 
 # The card's layout in pixels: the ring of a mark, the dots of the line and their pitch, the type of a
 # label, the widest a name runs and its gap from the ring, and the inset of the marks from the margins,
@@ -24,35 +19,6 @@ from .stops import RADIUS, measured, regions
 RING, DOT, PITCH = 18, 4, 22
 NAME, TIME, LABEL, SPACE = 46, 34, 500, 16
 INSET, HEAD, FOOT = 100, 150, 150
-
-
-def ends(photos):
-    """The first and the last located photograph of each day of the trip."""
-    from .sequence import day
-    found = {}
-    for r in sorted((r for r in photos if r.get("gps") and measured(r)), key=lambda r: (r["time"], r["number"])):
-        found.setdefault(day(r), []).append(r)
-    return {d: (rows[0], rows[-1]) for d, rows in found.items()}
-
-
-def stays(when, photos):
-    """The ends of the day when at a place to stay, each as the photograph taken there and the reason."""
-    found = ends(photos)
-    if when not in found:
-        return []
-    days = sorted(found)
-    others = [(d, k, found[d][k]) for d in days for k in (0, 1)]
-    out = []
-    for k, end in enumerate(("began", "ended")):
-        r = found[when][k]
-        if when == (days[0], days[-1])[k]:
-            out.append(dict(number=r["number"], gps=r["gps"], reason=f"where the trip {end}, which may be the home"))
-            continue
-        back = sorted({q["number"] for d, j, q in others
-                       if (d, j) != (when, k) and q is not r and metres(r["gps"], q["gps"]) <= RADIUS})
-        if back:
-            out.append(dict(number=r["number"], gps=r["gps"], back=back, reason=f"where the day {end} at a place to stay"))
-    return out
 
 
 def frame():
@@ -68,30 +34,15 @@ def bounds():
     return MARGIN, MARGIN + 70 + HEAD, SIZE[0] - MARGIN, SIZE[1] - MARGIN - 90
 
 
-def route(halts, rows, photos, when):
+def route(halts, hide):
     """The marks of the day's route card in order of first visit, with their names, times and places on the
-    card, the line between them, and each stop left out with the reason."""
-    from .curate import subject
+    card, the line between them, and each stop left out with the reason: the stops hide holds, by their
+    place in halts from 0, and those the card leaves out itself."""
     from .itinerary import FRAME, plan, taken
-    from .poster import shown as printable
-    by_number = {r["number"]: r for r in rows}
-    staying = stays(when, photos)
-    why = {}
+    from .poster import shown
+    why = dict(hide)
     for i, s in enumerate(halts):
-        end = next((e for e in staying if e["number"] in s["located"]), None)
-        if s.get("name") and not printable(s["name"]):
-            why[i] = "its name is a place to stay"
-        elif any(subject(by_number[n]) == "hotel" for n in s["located"] + s["timed"] if n in by_number):
-            why[i] = "a photograph of it shows a hotel room"
-        elif end:
-            why[i] = end["reason"]
-    places = [halts[i]["centre"] for i in why] + [e["gps"] for e in staying]
-    for i, s in enumerate(halts):
-        if i in why:
-            continue
-        if any(metres(s["centre"], p) <= RADIUS for p in places):
-            why[i] = "within a stop's radius of a place to stay"
-        elif not printable(s.get("name")):
+        if i not in why and not shown(s.get("name")):
             why[i] = "it has no name to print"
     runs = []
     for i, s in enumerate(halts):

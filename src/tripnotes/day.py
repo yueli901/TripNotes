@@ -272,6 +272,7 @@ def make(root, when, out=None, member=None, only=None, off=()):
     from .develop import develop
     from .essay import order
     from .itinerary import survey
+    from .lodging import hidden, public
     from .poster import render, templates
     from .project import latest, locked, settings
     from .record import carriers, device
@@ -364,14 +365,16 @@ def make(root, when, out=None, member=None, only=None, off=()):
                 from .themes import resolve
                 design = resolve(spec)
             essay = None if "essay" in off else order(chosen, vectors)[1]
-            drawn = None if "route" in off else route(halts, rows, photos, when.isoformat())
+            hide = hidden(halts, rows, photos, when.isoformat())
+            drawn = None if "route" in off else route(halts, hide)
             day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,
                        stops=[{k: s[k] for k in ("start", "end", "name", "named", "located", "timed", "choices", "evidence")
                                if k in s} for s in halts],
+                       hidden=[dict(stop=i, start=halts[i]["start"], reason=why) for i, why in sorted(hide.items())],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
-            day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)
+            day["posters"], day["carousel"] = render(public(day, hide), temp, design, folder, {r["number"]: r for r in rows}, only)
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
             day["made"] = dict(version=__version__, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                seconds=round(perf_counter() - started, 1), peak_memory=peak,

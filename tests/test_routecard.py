@@ -3,7 +3,8 @@ import math
 from PIL import Image
 
 from tripnotes.poster import BASE, carousel
-from tripnotes.routecard import DOT, bounds, dots, frame, label, route, spots, stays
+from tripnotes.lodging import hidden
+from tripnotes.routecard import DOT, bounds, dots, frame, label, route, spots
 
 ORIGIN = (10.0, 20.0)
 NORTH = 6371000 * math.radians(1)
@@ -17,27 +18,6 @@ def at(east, north):
 
 def shot(number, day, hour, east, north, **more):
     return dict(number=number, time=f"2026-06-0{day}T{hour}:00", gps=at(east, north), **more)
-
-
-def trip():
-    """Three days: the first ends near where the second begins, the second ends far from anywhere else,
-    and the third ends near where it began. A photograph with a guessed clock and one without a position
-    count for nothing."""
-    return [shot(1, 1, "09:00", 0, 0), shot(2, 1, "22:00", 50, 0),
-            shot(3, 2, "08:30", 20, 10), shot(4, 2, "21:00", 5000, 0), shot(7, 2, "23:00", 0, 30, clock="matched"),
-            dict(number=8, time="2026-06-02T07:00:00"),
-            shot(5, 3, "09:00", 0, 5000), shot(6, 3, "20:00", 0, 5100)]
-
-
-def test_a_day_begins_or_ends_at_a_place_to_stay_where_another_end_of_the_trip_lies_near():
-    photos = trip()
-    first, second, third = (stays(f"2026-06-0{d}", photos) for d in (1, 2, 3))
-    assert [(e["number"], e["reason"], e.get("back")) for e in first] == [
-        (1, "where the trip began, which may be the home", None), (2, "where the day ended at a place to stay", [1, 3])]
-    assert [(e["number"], e["reason"], e["back"]) for e in second] == [(3, "where the day began at a place to stay", [1, 2])]
-    assert [(e["number"], e["reason"], e.get("back")) for e in third] == [
-        (5, "where the day began at a place to stay", [6]), (6, "where the trip ended, which may be the home", None)]
-    assert stays("2026-06-04", photos) == []
 
 
 def halt(name, east, north, start, located, timed=()):
@@ -62,7 +42,7 @@ def town():
 
 def test_the_route_leaves_out_every_place_to_stay_and_what_stands_near_it():
     halts, rows, photos = town()
-    drawn = route(halts, rows, photos, "2026-06-02")
+    drawn = route(halts, hidden(halts, rows, photos, "2026-06-02"))
     assert [(e["stop"], e["reason"]) for e in drawn["left"]] == [
         (0, "its name is a place to stay"), (1, "within a stop's radius of a place to stay"), (3, "it has no name to print"),
         (4, "a photograph of it shows a hotel room"), (8, "in another town of the day")]
@@ -81,11 +61,11 @@ def test_the_route_leaves_out_where_the_day_began_at_a_place_to_stay():
     rows = [dict(number=n, time=s["start"], gps=s["centre"], topics={}) for s in halts for n in s["located"]]
     rows[0]["gps"] = at(10, 0)
     photos = rows + [shot(1, 1, "22:00", 0, 20), shot(2, 3, "09:00", -90000, 90000)]
-    drawn = route(halts, rows, photos, "2026-06-02")
+    drawn = route(halts, hidden(halts, rows, photos, "2026-06-02"))
     assert [(e["stop"], e["reason"]) for e in drawn["left"]] == [
         (0, "where the day began at a place to stay"), (1, "within a stop's radius of a place to stay")]
     assert [m["names"] for m in drawn["marks"]] == [["Museu Azul"], ["Jardim Novo"]]
-    alone = route(halts[:3], rows[:3], photos, "2026-06-02")
+    alone = route(halts[:3], hidden(halts[:3], rows[:3], photos, "2026-06-02"))
     assert (alone["marks"], alone["hops"], alone["reason"]) == ([], [], "fewer than two places to draw")
 
 
@@ -99,7 +79,7 @@ def test_the_route_card_follows_the_first_picture_and_the_ending_closes_the_caro
              for k in (1, 2, 3)]
     halts, rows, photos = town()
     day = dict(date="2026-06-02", stops=halts, picks=picks, food=dict(photos=[dict(number=9, print="food/01.jpg", width=400, height=300)]),
-               essay=dict(rule="essay", order=[2, 1, 3], lead=2, ending=3), route=route(halts, rows, photos, "2026-06-02"))
+               essay=dict(rule="essay", order=[2, 1, 3], lead=2, ending=3), route=route(halts, hidden(halts, rows, photos, "2026-06-02")))
     made = carousel(day, tmp_path, DESIGN)
     assert [m.get("number") for m in made] == [2, None, 1, None, 3]
     assert made[1]["route"] == ["Museu Azul", "Mercado Verde", "Jardim Novo"] and "food" in made[3]
@@ -133,7 +113,7 @@ def clear(marks, hops):
 
 def test_each_label_stands_within_its_bounds_clear_of_the_rings_the_other_labels_and_the_line():
     halts, rows, photos = town()
-    drawn = route(halts, rows, photos, "2026-06-02")
+    drawn = route(halts, hidden(halts, rows, photos, "2026-06-02"))
     assert clear(drawn["marks"], drawn["hops"])
     pair = [dict(x=400, y=800, names=["Alpha Beta Gamma"], times=["10:00"]), dict(x=600, y=800, names=["Delta"], times=["11:00"])]
     assert clear(pair, [])
@@ -150,7 +130,7 @@ def test_a_label_at_the_head_or_the_foot_of_the_card_stands_beside_its_mark_when
 
 def test_the_line_leaves_out_its_dots_among_the_words_of_a_label_that_stands_across_it_and_only_there():
     halts, rows, photos = town()
-    drawn = route(halts, rows, photos, "2026-06-02")
+    drawn = route(halts, hidden(halts, rows, photos, "2026-06-02"))
     placed = spots(drawn["marks"], drawn["hops"], [label(m) for m in drawn["marks"]], bounds())
     assert dots(drawn["marks"], drawn["hops"], placed) == dots(drawn["marks"], drawn["hops"], {})
     near = [dict(x=300, y=800, names=["Alpha"], times=["10:00"]), dict(x=1100, y=800, names=["Beta"], times=["11:00"]),
