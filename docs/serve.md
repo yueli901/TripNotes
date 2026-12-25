@@ -48,7 +48,7 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `POST /v1/session` | With `{"token": ...}`, sets the cookie of a device's browser: HttpOnly, SameSite=Strict, for a year |
 | `GET /v1/me` | The device that calls |
 | `GET /v1/trips`, `POST /v1/trips` | The trips, or a new one from `trip` (a to z, 0 to 9 and dashes, at most 40), `title`, `city`, `zone`, `country`, `members` and the `story` it starts from |
-| `GET /v1/trips/TRIP` | The trip with its photographs by device, the dates of its scan, its days, its book and its last jobs. Each day counts under `photos_since` the originals received since it began to be made, and says under `story_since` whether the story was saved since, as either may change what the day hides and shows |
+| `GET /v1/trips/TRIP` | The trip with its photographs by device, the dates of its scan, its days, its book and its last jobs. Each day gives the switches it was made with under `off` and `on`, counts under `photos_since` the originals received since it began to be made, and says under `story_since` whether the story was saved since, as either may change what the day hides and shows |
 | `GET /v1/trips/TRIP/files` | The originals it holds |
 | `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. At most 2 GB |
 | `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |

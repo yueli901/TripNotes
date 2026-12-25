@@ -48,7 +48,7 @@ tripnotes serve /srv/tripnotes
 | `POST /v1/session` | 带 `{"token": ...}`，给设备的浏览器设 cookie：HttpOnly、SameSite=Strict，一年有效 |
 | `GET /v1/me` | 调用的是哪台设备 |
 | `GET /v1/trips`、`POST /v1/trips` | 列出旅行，或者新建一趟：`trip`（小写字母、数字和横线，最多 40 个）、`title`、`city`、`zone`、`country`、`members`，以及开始用的 `story` |
-| `GET /v1/trips/旅行` | 这趟旅行：按设备数的照片、扫描到的日期、做好的每一天、整本书和最近的任务。每一天在 `photos_since` 里数出开始做它以后收到的原图，在 `story_since` 里说开始做它以后故事有没有存过，因为这两样都可能改变这一天藏起和显示的东西 |
+| `GET /v1/trips/旅行` | 这趟旅行：按设备数的照片、扫描到的日期、做好的每一天、整本书和最近的任务。每一天在 `off` 和 `on` 里给出做它时的开关，在 `photos_since` 里数出开始做它以后收到的原图，在 `story_since` 里说开始做它以后故事有没有存过，因为这两样都可能改变这一天藏起和显示的东西 |
 | `GET /v1/trips/旅行/files` | 它存着的原片 |
 | `PUT /v1/trips/旅行/files/SHA256?device=D&name=N` | 把请求体存成设备 D 的原片 N。服务对收到的内容算哈希，对不上就拒绝（422）。同一台设备再发同一个文件什么都不变（返回 200，否则 201），同一台设备用过的文件名换了内容会被拒绝（409）。路径里不带 SHA-256 时，服务只负责算。最大 2 GB |
 | `HEAD /v1/trips/旅行/files/SHA256` | 这趟旅行有没有这个文件，任何设备的都算，加 `?device=D` 只看一台 |

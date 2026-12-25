@@ -467,7 +467,7 @@ class Day(unittest.TestCase):
             self.assertEqual((plate["rule"], plate["print"], plate["time"]), ("held food", "food/01.jpg", "2026-03-12T13:00:00"))
             self.assertEqual(size(out / plate["print"])[1], "JPEG")
             carousel = day["carousel"]
-            self.assertEqual((day["off"], day["essay"], day["route"]["marks"]), (["essay", "video"], None, []))
+            self.assertEqual((day["off"], day["on"], day["essay"], day["route"]["marks"]), (["essay", "video"], [], None, []))
             self.assertFalse("video" in day or (out / "video").exists())
             self.assertEqual([c["file"] for c in carousel], [f"carousel/{k:02}.jpg" for k in range(1, len(picks) + 2)])
             self.assertEqual([c.get("number") for c in carousel], [p["number"] for p in picks] + [None])
@@ -475,14 +475,15 @@ class Day(unittest.TestCase):
             quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "essay"), "--enable", "essay"])
             told = record(Path(tmp) / "essay")
             essay, carousel = told["essay"], told["carousel"]
-            self.assertEqual((told["off"], essay["rule"], essay["lead"]), (["video"], "essay", next(p["number"] for p in picks if p["lead"])))
+            self.assertEqual((told["off"], told["on"], essay["rule"], essay["lead"]),
+                             (["video"], ["essay"], "essay", next(p["number"] for p in picks if p["lead"])))
             self.assertEqual([c.get("number") for c in carousel], essay["order"][:-1] + [None, essay["ending"]])
             self.assertEqual([c["number"] for c in carousel[-2]["food"]], [plate["number"]])
             quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "alone"), "--disable", "travellers", "--disable", "food",
                             "--enable", "essay", "--disable", "essay", "--disable", "route"])
             alone = record(Path(tmp) / "alone")
-            self.assertEqual((alone["off"], alone["food"]["photos"], len(alone["carousel"])),
-                             (["essay", "food", "route", "travellers", "video"], [], len(alone["picks"])))
+            self.assertEqual((alone["off"], alone["on"], alone["food"]["photos"], len(alone["carousel"])),
+                             (["essay", "food", "route", "travellers", "video"], [], [], len(alone["picks"])))
             self.assertEqual((alone["essay"], alone["route"]), (None, None))
             self.assertFalse(any("travellers" in p or p["lead"] for p in alone["picks"]))
             for wrong in (["--disable", "nonesuch"], ["--enable", "food"]):

@@ -174,7 +174,7 @@ async function day(name, date) {
   const t = await api("trips/" + name);
   const made = t.days[date];
   const saved = JSON.parse(localStorage.getItem("switches:" + name) || "{}");
-  const on = k => made ? !made.off.includes(k) : saved[k] ?? !ASKED.includes(k);
+  const on = k => made ? (ASKED.includes(k) ? made.on.includes(k) : !made.off.includes(k)) : saved[k] ?? !ASKED.includes(k);
   const settings = `<details><summary>设置</summary>${Object.entries(SWITCHES).map(([k, [label, note]]) =>
       `<label class="switch"><input type="checkbox" data-rule="${k}"${on(k) ? " checked" : ""}> ${label} <small>${note}</small></label>`).join("")}
     <div class="row"><button id="again">按这些设置${made ? "重做" : "做"}这一天</button></div></details>`;

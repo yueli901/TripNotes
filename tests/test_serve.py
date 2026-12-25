@@ -175,7 +175,15 @@ class Service(unittest.TestCase):
         one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((day["picks"], day["off"], day["photos_since"], day["story_since"]), (len(one["picks"]), ["food", "video"], 0, False))
+        self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["story_since"]),
+                         (len(one["picks"]), ["food", "video"], ["essay"], 0, False))
+        record = served / "day.private.json"
+        kept = record.read_text(encoding="utf8")
+        for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []),
+                          (dict(off=["essay", "food"], video=dict(skipped="x")), ["video"]), (dict(off=["food"], on=["essay", "video"]), ["essay", "video"])):
+            record.write_text(json.dumps(dict({k: v for k, v in one.items() if k not in ("on", "video")}, **given)), encoding="utf8")
+            self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["on"], on, given)
+        record.write_text(kept, encoding="utf8")
         days = "/v1/trips/example/days/2025-12-03/"
         self.assertEqual(self.call("GET", days + "video/day.mp4")[:2], (404, dict(error="not made yet")))
         (served / "video").mkdir()

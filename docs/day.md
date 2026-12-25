@@ -16,7 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | The member who sees the day. The day shows the posts every member may see, and with `--member` also the posts kept for that member's own eyes, into the folder of `--out`, which must lie outside the project's `days/`, as the household service shows that folder to every device. The default is the whole trip |
 | `--templates` | The posters to make, such as `magazine,frames`. The default is every template |
 | `--disable` | Switches off one of the day's own rules, described under Switches below. Repeatable |
-| `--enable` | Switches on the one rule that is off unless asked for, `essay`, described under Switches below |
+| `--enable` | Switches on a rule that is off unless asked for, `essay` or `video`, described under Switches below. Repeatable |
 
 An unknown template or a name that is not a member stops the command before any work. The same project and day give the same choices and the same poster files. A day takes from the project's store what it measured and developed before, so made again it measures and develops only the photographs it has not seen. A change of theme in the story file reads the scan as it is, and so does a change of member or templates. The day shows the photographs of the last `prepare` or `make`. Photographs added to a roll join after the next one, and a choice made by number follows its photograph to its new number, as in the book.
 
@@ -155,6 +155,7 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `essay` | The order of the carousel: its `rule`, `essay`, or `time` with the `reason`, the numbers of the picks in `order`, the `lead` and the `ending`, the `changes` from one picture to the next, their sum as `change`, and the sum for the order taken as `taken`. `null` with `essay` off |
 | `route` | The route card: its `marks` in order of first visit, each with its place on the card in pixels as `x` and `y`, its `names`, the `times` its stops began and the `stops` it holds by their place in `stops` from 0, the `hops` of the line from mark to mark, and the stops `left` out, each with its `start` and `reason`: those of `hidden` with theirs, `it has no name to print` or `in another town of the day`. A day without a card has a `reason`. `null` with `route` off |
 | `off` | The day's rules switched off with `--disable`, and `essay` and `video` unless `--enable` turned them on |
+| `on` | `essay` and `video` when `--enable` turned them on |
 | `posts` | The posts of the day that the viewer may see, as the diary places them, each with `visible`. See [posts.md](posts.md) |
 | `counts` | `photographs`, `candidates`, `duplicates`, `set_aside`, `moments`, `picks`, `posts` and `stops` |
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |

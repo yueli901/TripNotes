@@ -16,7 +16,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `--member` | 看这一天的成员。默认是整趟旅行：只看所有成员都能看到的投稿。指定成员时，还包括只给这位成员自己看的投稿，写进 `--out` 指定的目录，这个目录不能在项目的 `days/` 里，因为家用服务会把那里给每台设备看 |
 | `--templates` | 要做的海报，例如 `magazine,frames`。默认全部 |
 | `--disable` | 关掉这一天自己的某条规则，见下文“开关”。可以重复 |
-| `--enable` | 打开唯一一条默认关着的规则 `essay`，见下文“开关” |
+| `--enable` | 打开一条默认关着的规则，`essay` 或 `video`，见下文“开关”。可以重复 |
 
 模板不存在、或者名字不是成员时，命令在开始工作之前就停下。同一个项目的同一天，每次得到相同的选择和相同的海报文件。一天会从项目的 `store/` 取回以前量过的数值和冲印过的照片，所以重做时只测量和冲印没见过的照片。改故事文件里的主题、换成员或换模板，都直接读现有的扫描结果。一天里的照片是最近一次 `prepare` 或 `make` 扫描到的照片。往相机卷里新加的照片，要等下一次扫描才加入。按编号做的选择会跟着照片换到它的新编号，与书一致。
 
@@ -155,6 +155,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `essay` | 组图的顺序：规则 `rule`，即 `essay`，或带原因 `reason` 的 `time`，按顺序排的精选编号 `order`，领起的 `lead` 和收尾的 `ending`，一张到下一张的变化 `changes`，它们的和 `change`，以及按拍摄顺序时的和 `taken`。关掉 `essay` 时为 `null` |
 | `route` | 路线卡：按第一次到访排列的点 `marks`，每个带它在卡上的像素位置 `x` 和 `y`、名字 `names`、其中各停留点开始的时间 `times`，以及它包含的停留点 `stops`（按在 `stops` 里从 0 起的位置），点到点的连线 `hops`，以及没画的停留点 `left`，每个带开始时间 `start` 和原因 `reason`：`hidden` 里的停留点带各自的原因，其余为 `it has no name to print` 或 `in another town of the day`。没有路线卡的一天带原因 `reason`。关掉 `route` 时为 `null` |
 | `off` | 用 `--disable` 关掉的规则，以及没有用 `--enable` 打开时的 `essay` 和 `video` |
+| `on` | 用 `--enable` 打开的 `essay` 和 `video` |
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |

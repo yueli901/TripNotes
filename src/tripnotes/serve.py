@@ -524,9 +524,13 @@ def detail(folder, jobs):
             made = day["made"]
             began = (datetime.fromisoformat(made["started"]) if "started" in made
                      else datetime.fromisoformat(made["finished"]) - timedelta(seconds=made.get("seconds", 0)))
+            off = day.get("off", [])
+            # A record made before it held on names the essay under off when the essay was off, and holds a
+            # video only when one was asked for.
+            on = day.get("on", [r for r in ("essay", "video") if r not in off and (r == "essay" or r in day)])
             days[d.name] = dict(picks=len(day["picks"]), food=len((day.get("food") or {}).get("photos", [])),
                                 posters=[p["file"] for p in day["posters"] if "file" in p], carousel=[c["file"] for c in day["carousel"]],
-                                title=day.get("title"), off=day.get("off", []), made=day["made"]["finished"],
+                                title=day.get("title"), off=off, on=on, made=day["made"]["finished"],
                                 photos_since=sum(datetime.fromisoformat(f["received"]) >= began.replace(microsecond=0)
                                                  for f in files if f.get("received")),
                                 story_since=told is not None and told >= began.timestamp())

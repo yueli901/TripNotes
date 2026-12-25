@@ -381,7 +381,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                                if k in s} for s in halts],
                        hidden=[dict(stop=i, start=halts[i]["start"], reason=why) for i, why in sorted(hide.items())],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
-                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
+                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)))
             day["posters"], day["carousel"] = render(public(day, hide), temp, design, folder, {r["number"]: r for r in rows}, only)
             if "video" not in off:
                 from .video import film
