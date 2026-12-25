@@ -1,0 +1,161 @@
+"""The household service: who may call it, what an upload keeps, and a day made through it as the command
+line makes it."""
+import contextlib
+import hashlib
+import http.client
+import io
+import ipaddress
+import json
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+
+from tripnotes import serve as S
+from tripnotes.cli import main as command
+from tripnotes.example import ROLLS
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
+LOCAL = ipaddress.ip_network("127.0.0.0/8")
+
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "service"
+        self.token = S.add_device(self.root, "phone-a")
+        self.server = self.start(LOCAL)
+
+    def start(self, allowed):
+        server = S.serve(self.root, "127.0.0.1", 0, dict(lite=True), allowed=allowed)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def call(self, method, path, body=None, token=..., headers=None, server=None):
+        connection = http.client.HTTPConnection("127.0.0.1", (server or self.server).server_address[1], timeout=120)
+        sent = dict(headers or {})
+        token = self.token if token is ... else token
+        if token:
+            sent["Authorization"] = "Bearer " + token
+        data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
+        connection.request(method, path, body=data, headers=sent)
+        response = connection.getresponse()
+        raw = response.read()
+        connection.close()
+        kind = response.getheader("Content-Type") or ""
+        return response.status, json.loads(raw) if raw and kind.startswith("application/json") else raw, response
+
+    def wait(self, job):
+        for _ in range(600):
+            found = self.call("GET", f"/v1/jobs/{job['id']}")[1]
+            if found["state"] in ("done", "failed"):
+                return found
+            time.sleep(.5)
+        self.fail("the job did not finish")
+
+    def test_only_a_device_with_a_token_inside_the_network_is_answered(self):
+        self.assertNotIn(self.token, (self.root / "devices.private.json").read_text())
+        self.assertEqual(self.call("GET", "/v1/me", token=None)[0], 401)
+        self.assertEqual(self.call("GET", "/v1/me", token="not-a-token")[0], 401)
+        self.assertEqual(self.call("GET", "/v1/me")[:2], (200, dict(device="phone-a")))
+        status, page, _ = self.call("GET", "/", token=None)
+        self.assertEqual(status, 200)
+        self.assertIn(b"/app.js", page)
+        status, _, response = self.call("POST", "/v1/session", dict(token=self.token), token=None)
+        cookie = response.getheader("Set-Cookie")
+        self.assertEqual(status, 200)
+        self.assertTrue("HttpOnly" in cookie and "SameSite=Strict" in cookie, cookie)
+        self.assertEqual(self.call("GET", "/v1/me", token=None, headers=dict(Cookie=cookie.split(";")[0]))[0], 200)
+        self.assertEqual(self.call("POST", "/v1/session", dict(token="not-a-token"), token=None)[0], 401)
+        self.assertEqual(self.call("GET", "/v1/me", server=self.start(S.TAILNET))[0], 403)
+        S.remove_device(self.root, "phone-a")
+        self.assertEqual(self.call("GET", "/v1/me")[0], 401)
+        with self.assertRaises(ValueError):
+            S.main([str(self.root)])
+        (self.root / "settings.private.json").write_text(json.dumps(dict(host="192.0.2.1")))
+        with self.assertRaises(ValueError):
+            S.main([str(self.root)])
+
+    def test_an_original_is_kept_once_under_its_name_and_its_hash(self):
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast", zone="Europe/Lisbon"))[0], 201)
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 409)
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="Coast!", title="海边", city="Coast"))[0], 400)
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="hills", title="山", city="Hills", zone="Mars/Olympus"))[0], 400)
+        data = (EXAMPLE / "photos" / ROLLS[0]).glob("*")
+        first = sorted(p for p in data if p.is_file())[0].read_bytes()
+        sha = hashlib.sha256(first).hexdigest()
+        put = f"/v1/trips/coast/files/{sha}?device=phone-a&name=a.jpg"
+        self.assertEqual(self.call("PUT", put, first)[0], 201)
+        self.assertEqual(self.call("PUT", put, first)[:2][0], 200)
+        self.assertEqual(self.call("PUT", f"/v1/trips/coast/files/{'0' * 64}?device=phone-a&name=b.jpg", first)[0], 422)
+        self.assertEqual(self.call("PUT", "/v1/trips/coast/files?device=phone-a&name=a.jpg", first + b"x")[0], 409)
+        for name in ("..%2Fa.jpg", ".hidden.jpg", "a%2Fb.jpg", ""):
+            self.assertEqual(self.call("PUT", f"/v1/trips/coast/files?device=phone-a&name={name}", first)[0], 400, name)
+        self.assertEqual(self.call("PUT", "/v1/trips/coast/files?device=..&name=c.jpg", first)[0], 400)
+        large = dict(headers={"Content-Length": str(S.LIMIT + 1)})
+        self.assertEqual(self.call("PUT", "/v1/trips/coast/files?device=phone-a&name=d.mov", b"", **large)[0], 413)
+        status, entry, _ = self.call("PUT", "/v1/trips/coast/files?device=camera&name=c.jpg", first)
+        self.assertEqual((status, entry["sha256"], entry["by"]), (201, sha, "phone-a"))
+        self.assertEqual(self.call("HEAD", f"/v1/trips/coast/files/{sha}?device=camera")[0], 200)
+        self.assertEqual(self.call("HEAD", f"/v1/trips/coast/files/{'1' * 64}")[0], 404)
+        self.assertEqual(sorted((f["device"], f["name"]) for f in self.call("GET", "/v1/trips/coast/files")[1]),
+                         [("camera", "c.jpg"), ("phone-a", "a.jpg")])
+        trip = self.root / "trips" / "coast"
+        self.assertEqual((trip / "photos" / "phone-a" / "a.jpg").read_bytes(), first)
+        self.assertEqual([p.name for p in trip.rglob(".upload-*")], [])
+        book = trip / "project" / "book"
+        (trip / "project" / "days" / "2025-12-03").mkdir(parents=True)
+        book.mkdir()
+        (book / "review.private.json").write_text("{}")
+        (book / "review.html").write_text('<html><button id="save"></button></html>', encoding="utf8")
+        for path, status in (("/v1/trips/../devices.private.json", 400), ("/v1/trips/coast/days/2025-12-03/../../../trip.json", 404),
+                             ("/v1/trips/coast/days/2025-12-03/day.json", 404), ("/v1/trips/coast/book/review.private.json", 404)):
+            self.assertEqual(self.call("GET", path)[0], status, path)
+        self.assertIn("保存到服务".encode(), self.call("GET", "/v1/trips/coast/book/review.html")[1])
+        stopped = self.root / "jobs" / "0123456789ab.json"
+        stopped.write_text(json.dumps(dict(id=stopped.stem, trip="coast", kind="make", state="running", asked=S.now())))
+        self.start(LOCAL)
+        self.assertEqual(json.loads(stopped.read_text())["state"], "failed")
+        self.assertEqual(self.wait(self.call("POST", "/v1/trips/coast/make")[1])["error"], "Prepare the trip first")
+
+    def test_a_day_made_through_the_service_is_the_day_of_the_command_line(self):
+        story = json.loads((EXAMPLE / "story.json").read_text(encoding="utf8"))
+        given = dict(trip="example", title="海边", city="Coast", zone="Europe/Lisbon", story=story)
+        self.assertEqual(self.call("POST", "/v1/trips", given)[0], 201)
+        for roll in ROLLS:
+            for path in sorted(p for p in (EXAMPLE / "photos" / roll).iterdir() if p.is_file() and not p.name.startswith(".")):
+                self.assertEqual(self.call("PUT", f"/v1/trips/example/files?device={roll}&name={path.name}", path.read_bytes())[0], 201)
+        prepared = self.wait(self.call("POST", "/v1/trips/example/prepare")[1])
+        self.assertEqual((prepared["state"], prepared["exit"]), ("done", 0), prepared.get("log"))
+        trip = self.call("GET", "/v1/trips/example")[1]
+        self.assertIn("2025-12-03", trip["dates"])
+        self.assertEqual(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["nonesuch"]))[0], 400)
+        made = self.wait(self.call("POST", "/v1/trips/example/days/2025-12-03/build", dict(off=["food"]))[1])
+        self.assertEqual((made["state"], made["exit"]), ("done", 0), made.get("log"))
+        project = self.root / "trips" / "example" / "project"
+        with contextlib.redirect_stdout(io.StringIO()):
+            command(["day", str(project), "2025-12-03", "--out", str(Path(self.tmp.name) / "cli"), "--disable", "food"])
+        served, cli = project / "days" / "2025-12-03", Path(self.tmp.name) / "cli"
+        pictures = sorted(p.relative_to(cli) for p in cli.rglob("*.jpg"))
+        self.assertTrue(pictures)
+        self.assertEqual([(served / p).read_bytes() for p in pictures], [(cli / p).read_bytes() for p in pictures])
+        one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
+        self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
+        day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
+        self.assertEqual((day["picks"], day["off"]), (len(one["picks"]), ["food"]))
+        status, poster, _ = self.call("GET", f"/v1/trips/example/days/2025-12-03/{day['posters'][0]}")
+        self.assertEqual((status, poster), (200, (served / day["posters"][0]).read_bytes()))
+        self.assertEqual(self.call("GET", "/v1/trips/example/book/review.html")[0], 404)
+        status, current, _ = self.call("GET", "/v1/trips/example/story")
+        self.assertEqual(status, 200)
+        (project / ".running").touch()
+        self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 409)
+        (project / ".running").unlink()
+        self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 200)
+        self.assertEqual(json.loads((project / "story.private.json").read_text(encoding="utf8"))["keep"], [1])

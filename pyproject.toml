@@ -61,7 +61,7 @@ where = ["src"]
 version = { attr = "tripnotes.__version__" }
 
 [tool.setuptools.package-data]
-tripnotes = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json"]
+tripnotes = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,551 @@
+"""The household service: the travellers' devices send it a trip's photographs, posts and choices, and it
+makes the days and the book when asked, one job at a time. While nobody asks, it only listens.
+
+`tripnotes serve ROOT` listens on the address that ROOT/settings.private.json names, an address of a
+private network, and answers only peers inside that network's range and devices that show a token it
+gave them. The network encrypts its own traffic, so plain HTTP is enough inside it. `--add-device NAME`
+prints a new device's token once and keeps only its SHA-256, and `--remove-device NAME` withdraws it.
+
+ROOT holds settings.private.json, devices.private.json, jobs/ and one folder for each trip under trips/:
+trip.json (its title, city and time zone), story.json (the story its project starts from), photos/DEVICE/
+(the originals as their devices sent them), files.json (their names, SHA-256, sizes and times of arrival)
+and project/, the engine's project, made by the trip's first prepare. Each job is the engine run as a
+command of its own, and records its command, times, peak memory and exit code beside its log.
+"""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
+import json
+from pathlib import Path
+from queue import Queue
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import parse_qs, unquote, urlsplit
+from uuid import uuid4
+
+# The range from which a tailnet gives its addresses, the shared address space of RFC 6598.
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
+TRIP = re.compile(r"[a-z0-9-]{1,40}")
+SHA = re.compile(r"[0-9a-f]{64}")
+DATE = re.compile(r"\d{4}-\d\d-\d\d")
+DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+JOB = re.compile(r"[0-9a-f]{12}")
+OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg")
+BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
+TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".html": "text/html; charset=utf-8",
+         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+# The largest original a device may send, and the largest story or post.
+LIMIT, WORDS = 2 << 30, 64 << 20
+COOKIE = "tripnotes"
+WEB = Path(__file__).parent / "web"
+SAVE = """<script>
+(()=>{const b=document.getElementById("save");b.textContent="保存到服务";
+b.onclick=async()=>{story.keep=[...keep];const r=await fetch(location.pathname.replace(/\\/book\\/review\\.html$/,"/story"),
+{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(story)});
+b.textContent=r.ok?"已保存，下次制作生效":"没有保存上（"+r.status+"）";};})();
+</script>"""
+
+
+class Refused(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def read(path, default=None):
+    return json.loads(path.read_text(encoding="utf8")) if path.is_file() else default
+
+
+def write(path, value):
+    """A JSON file written whole or not at all."""
+    temp = path.with_name("." + path.name + "-" + uuid4().hex[:8])
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf8")
+    temp.replace(path)
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def add_device(root, name):
+    """A new device's token, kept only as its SHA-256."""
+    if not DEVICE.fullmatch(name):
+        raise ValueError("A device name is a letter or digit, then letters, digits, dots, dashes or underscores, at most 40")
+    root.mkdir(parents=True, exist_ok=True)
+    devices = read(root / "devices.private.json", {})
+    if name in devices:
+        raise ValueError(f"There is a device named {name}. Remove it first")
+    token = secrets.token_urlsafe(32)
+    devices[name] = dict(sha256=digest(token), added=now())
+    write(root / "devices.private.json", devices)
+    return token
+
+
+def remove_device(root, name):
+    devices = read(root / "devices.private.json", {})
+    if devices.pop(name, None) is None:
+        raise ValueError(f"No device named {name}")
+    write(root / "devices.private.json", devices)
+
+
+def device(root, token):
+    """The device that holds token, or None. Every device is compared, in constant time."""
+    if not token:
+        return None
+    found = digest(token)
+    named = [name for name, d in read(root / "devices.private.json", {}).items() if hmac.compare_digest(found, d["sha256"])]
+    return named[0] if named else None
+
+
+def named(name):
+    """A name a device may give an original: one name, no folder, not hidden."""
+    if not name or len(name) > 200 or name != Path(name).name or name.startswith(".") or any(c in name for c in "\\/:\0"):
+        raise Refused(400, "a file needs a plain name")
+    return name
+
+
+def peak(path):
+    """The peak memory of a job in kilobytes, from the report of /usr/bin/time -v."""
+    found = re.search(r"Maximum resident set size \(kbytes\): (\d+)", path.read_text()) if path.is_file() else None
+    return int(found[1]) if found else None
+
+
+class Jobs:
+    """The jobs of the service, run one at a time in the order they were asked for."""
+
+    def __init__(self, root, settings):
+        self.root, self.settings = root, settings
+        self.folder = root / "jobs"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.queue = Queue()
+        for path in self.folder.glob("*.json"):
+            job = read(path)
+            if isinstance(job, dict) and job.get("state") in ("queued", "running"):
+                write(path, dict(job, state="failed", error="the service stopped before the job finished", finished=now()))
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def add(self, trip, kind, options=None, body=None):
+        job = dict(id=uuid4().hex[:12], trip=trip, kind=kind, options=options or {}, state="queued", asked=now())
+        if body is not None:
+            write(self.folder / f"{job['id']}.input.json", body)
+        write(self.folder / f"{job['id']}.json", job)
+        self.queue.put(job["id"])
+        return job
+
+    def get(self, name):
+        return read(self.folder / f"{name}.json") if JOB.fullmatch(name) else None
+
+    def recent(self, trip=None, most=30):
+        found = [j for j in (read(p) for p in self.folder.glob("*.json") if JOB.fullmatch(p.stem)) if j and (not trip or j["trip"] == trip)]
+        return sorted(found, key=lambda j: j["asked"], reverse=True)[:most]
+
+    def work(self):
+        while True:
+            self.run(self.queue.get())
+
+    def run(self, name):
+        path, log, report = self.folder / f"{name}.json", self.folder / f"{name}.log", self.folder / f"{name}.time"
+        job = dict(read(path), state="running", started=now())
+        write(path, job)
+        try:
+            command = self.command(job)
+            prefix = (["taskset", "-c", self.settings["cores"]] if self.settings.get("cores") and shutil.which("taskset") else [])
+            if Path("/usr/bin/time").is_file():
+                prefix = ["/usr/bin/time", "-v", "-o", str(report)] + prefix
+            job["command"] = command
+            write(path, job)
+            started = time.monotonic()
+            with log.open("w", encoding="utf8") as out:
+                code = subprocess.run(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
+                                      stdout=out, stderr=subprocess.STDOUT, cwd=self.root).returncode
+            job.update(exit=code, seconds=round(time.monotonic() - started, 2), peak_kb=peak(report), state="done" if code == 0 else "failed")
+            if job["kind"] == "post" and code == 0:
+                job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
+        except Exception as err:
+            job.update(state="failed", error=str(err))
+        job["finished"] = now()
+        write(path, job)
+
+    def command(self, job):
+        """The engine's command for a job, with the trip's devices as its rolls."""
+        folder = self.root / "trips" / job["trip"]
+        project, options = folder / "project", job["options"]
+        if job["kind"] == "prepare":
+            devices = sorted(d.name for d in (folder / "photos").iterdir() if d.is_dir() and DEVICE.fullmatch(d.name)) if (folder / "photos").is_dir() else []
+            if not devices:
+                raise ValueError("The trip has no photographs yet")
+            if (project / "project.private.json").is_file():
+                info = read(project / "project.private.json")
+                if info["settings"].get("roll") != devices:
+                    info["settings"]["roll"] = devices
+                    write(project / "project.private.json", info)
+                return ["prepare", str(project)]
+            trip = read(folder / "trip.json")
+            command = ["build", "--photos", str(folder / "photos"), "--story", str(folder / "story.json"), "--project", str(project),
+                       "--prepare", "--title", trip["title"], "--city", trip["city"]]
+            for d in devices:
+                command += ["--roll", d]
+            for key in ("zone", "country"):
+                command += [f"--{key}", trip[key]] if trip.get(key) else []
+            command += ["--lite"] if self.settings.get("lite") else ["--models", self.settings["models"]] if self.settings.get("models") else []
+            command += ["--insights", self.settings["insights"]] if self.settings.get("insights") and not self.settings.get("lite") else []
+            return command
+        if not (project / "project.private.json").is_file():
+            raise ValueError("Prepare the trip first")
+        if job["kind"] == "make":
+            return ["make", str(project)]
+        if job["kind"] == "day":
+            command = ["day", str(project), options["date"]]
+            command += ["--member", options["member"]] if options.get("member") else []
+            for rule in options.get("off", []):
+                command += ["--disable", rule]
+            return command
+        if job["kind"] == "post":
+            return ["post", str(project), str(self.folder / f"{job['id']}.input.json")]
+        raise ValueError(f"Unknown job {job['kind']}")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "tripnotes"
+
+    def do_GET(self):
+        self.answer("GET")
+
+    def do_HEAD(self):
+        self.answer("HEAD")
+
+    def do_POST(self):
+        self.answer("POST")
+
+    def do_PUT(self):
+        self.answer("PUT")
+
+    def answer(self, method):
+        self.consumed = False
+        try:
+            if ipaddress.ip_address(self.client_address[0]) not in self.server.allowed:
+                raise Refused(403, "outside the private network")
+            split = urlsplit(self.path)
+            parts = [unquote(p) for p in split.path.split("/") if p]
+            query = {k: v[-1] for k, v in parse_qs(split.query).items()}
+            if method == "GET" and len(parts) <= 1 and (not parts or parts[0] in ("app.js", "app.css")):
+                return self.send(WEB / (parts[0] if parts else "index.html"))
+            if parts == ["v1", "session"] and method == "POST":
+                return self.session()
+            self.device = device(self.server.root, self.token())
+            if not self.device:
+                raise Refused(401, "a device token is needed")
+            if parts[:1] != ["v1"]:
+                raise Refused(404, "no such page")
+            self.route(method, parts[1:], query)
+        except Refused as err:
+            if err.status != 403:
+                self.drain()
+            self.reply(err.status, dict(error=err.message))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as err:
+            self.log_error("failed: %r", err)
+            self.reply(500, dict(error="the service failed"))
+
+    def token(self):
+        given = self.headers.get("Authorization", "")
+        if given.startswith("Bearer "):
+            return given[7:].strip()
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == COOKIE:
+                return value
+        return None
+
+    def session(self):
+        token = self.body().get("token", "")
+        name = device(self.server.root, token)
+        if not name:
+            raise Refused(401, "that token is not a device's")
+        self.reply(200, dict(device=name), cookie=f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000")
+
+    def drain(self):
+        """The rest of a refused request's body, read so that its sender hears the answer, unless it is large."""
+        try:
+            left = 0 if self.consumed else int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            left = WORDS + 1
+        if left > WORDS:
+            self.close_connection = True
+            return
+        while left > 0:
+            chunk = self.rfile.read(min(1 << 20, left))
+            if not chunk:
+                break
+            left -= len(chunk)
+
+    def length(self):
+        try:
+            return int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise Refused(400, "the length is not a number") from None
+
+    def body(self, lists=False):
+        """The JSON object of a request, or with lists also a list."""
+        length = self.length()
+        if length > WORDS:
+            raise Refused(413, "too large")
+        self.consumed = True
+        try:
+            value = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            raise Refused(400, "the body is not JSON") from None
+        if not isinstance(value, (dict, list) if lists else dict):
+            raise Refused(400, "the body is not a JSON object")
+        return value
+
+    def route(self, method, parts, query):
+        root, jobs = self.server.root, self.server.jobs
+        if parts == ["me"] and method == "GET":
+            return self.reply(200, dict(device=self.device))
+        if parts == ["jobs"] and method == "GET":
+            return self.reply(200, jobs.recent(query.get("trip")))
+        if parts[:1] == ["jobs"] and len(parts) == 2 and method == "GET":
+            job = jobs.get(parts[1])
+            if not job:
+                raise Refused(404, "no such job")
+            log = root / "jobs" / f"{parts[1]}.log"
+            return self.reply(200, dict(job, log=log.read_text(encoding="utf8", errors="replace")[-4000:] if log.is_file() else ""))
+        if parts == ["trips"] and method == "GET":
+            return self.reply(200, [summary(p) for p in sorted((root / "trips").glob("*")) if (p / "trip.json").is_file()])
+        if parts == ["trips"] and method == "POST":
+            return self.reply(201, create(root, self.body()))
+        if parts[:1] != ["trips"] or len(parts) < 2 or not TRIP.fullmatch(parts[1]):
+            raise Refused(400 if parts[:1] == ["trips"] else 404, "a trip is a-z, 0-9 and dashes, at most 40" if parts[:1] == ["trips"] else "no such call")
+        folder, rest = root / "trips" / parts[1], parts[2:]
+        if not (folder / "trip.json").is_file():
+            raise Refused(404, "no such trip")
+        project = folder / "project"
+        if not rest and method == "GET":
+            return self.reply(200, detail(folder, jobs.recent(parts[1], 5)))
+        if rest == ["files"] and method == "GET":
+            return self.reply(200, read(folder / "files.json", []))
+        if rest[:1] == ["files"] and len(rest) <= 2 and method == "PUT":
+            sha = rest[1] if len(rest) == 2 else None
+            if sha is not None and not SHA.fullmatch(sha):
+                raise Refused(400, "a SHA-256 is 64 lowercase hex digits")
+            status, entry = self.upload(folder, sha, query)
+            return self.reply(status, entry)
+        if rest[:1] == ["files"] and len(rest) == 2 and method == "HEAD":
+            given = query.get("device")
+            found = any(f["sha256"] == rest[1] and given in (None, f["device"]) for f in read(folder / "files.json", []))
+            return self.reply(200 if found else 404, None)
+        if rest in (["prepare"], ["make"]) and method == "POST":
+            return self.reply(202, jobs.add(parts[1], rest[0]))
+        if rest == ["posts"] and method == "POST":
+            return self.reply(202, jobs.add(parts[1], "post", body=self.body(lists=True)))
+        if rest == ["story"] and method == "GET":
+            from .project import latest
+            if not (project / "project.private.json").is_file():
+                raise Refused(404, "prepare the trip first")
+            return self.send(latest(project))
+        if rest == ["story"] and method == "POST":
+            story = self.body()
+            if not (project / "project.private.json").is_file():
+                raise Refused(404, "prepare the trip first")
+            if (project / ".running").exists():
+                raise Refused(409, "a job is running on the trip, try again when it is done")
+            write(project / "story.private.json", story)
+            return self.reply(200, dict(saved=now()))
+        if rest[:1] == ["days"] and len(rest) >= 2 and DATE.fullmatch(rest[1]):
+            if rest[2:] == ["build"] and method == "POST":
+                given = self.body()
+                from .day import MODULES
+                off = given.get("off", [])
+                if not isinstance(off, list) or not set(off) <= set(MODULES):
+                    raise Refused(400, "off names the day's rules: " + ", ".join(MODULES))
+                member = given.get("member")
+                if member is not None and not (isinstance(member, str) and DEVICE.fullmatch(member)):
+                    raise Refused(400, "a member is a name of letters and digits")
+                return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), member=member)))
+            if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
+                return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD")
+        if rest[:1] == ["book"] and len(rest) == 2 and rest[1] in BOOK and method in ("GET", "HEAD"):
+            path = project / "book" / rest[1]
+            if rest[1] == "review.html" and path.is_file():
+                text = path.read_text(encoding="utf8")
+                at = text.rindex("</html>")
+                return self.reply(200, (text[:at] + SAVE + text[at:]).encode(), kind=TYPES[".html"])
+            return self.send(path, head=method == "HEAD")
+        raise Refused(404, "no such call")
+
+    def upload(self, folder, sha, query):
+        """An original from a device, kept under its name once. The same file again changes nothing."""
+        given = query.get("device", "")
+        if not DEVICE.fullmatch(given):
+            raise Refused(400, "a device is a letter or digit, then letters, digits, dots, dashes or underscores")
+        name = named(query.get("name", ""))
+        if self.headers.get("Content-Length") is None:
+            raise Refused(411, "the length is needed")
+        length = self.length()
+        if length > LIMIT:
+            raise Refused(413, "an original is at most 2 GB")
+        target = folder / "photos" / given
+        target.mkdir(parents=True, exist_ok=True)
+        temp, hashed, left = target / f".upload-{uuid4().hex}", hashlib.sha256(), length
+        self.consumed = True
+        try:
+            with temp.open("wb") as out:
+                while left:
+                    chunk = self.rfile.read(min(1 << 20, left))
+                    if not chunk:
+                        raise Refused(400, "the body ended early")
+                    hashed.update(chunk)
+                    out.write(chunk)
+                    left -= len(chunk)
+            found = hashed.hexdigest()
+            if sha and found != sha:
+                raise Refused(422, "the body does not match its SHA-256")
+            with self.server.lock:
+                index = read(folder / "files.json", [])
+                same = next((f for f in index if f["device"] == given and f["sha256"] == found), None)
+                if same:
+                    return 200, same
+                if any(f["device"] == given and f["name"] == name for f in index) or (target / name).exists():
+                    raise Refused(409, f"{given} sent another file named {name}")
+                temp.replace(target / name)
+                entry = dict(device=given, name=name, sha256=found, size=length, received=now(), by=self.device)
+                write(folder / "files.json", index + [entry])
+                return 201, entry
+        finally:
+            if temp.exists():
+                temp.unlink()
+
+    def send(self, path, head=False):
+        if not path.is_file():
+            raise Refused(404, "not made yet")
+        data = b"" if head else path.read_bytes()
+        self.reply(200, data, kind=TYPES.get(path.suffix, "application/octet-stream"), length=path.stat().st_size)
+
+    def reply(self, status, value, kind="application/json", cookie=None, length=None):
+        data = value if isinstance(value, bytes) else b"" if value is None else json.dumps(value, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(length if length is not None else len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+
+def create(root, given):
+    """A new trip from its name, title, city and time zone, and the story its project starts from: the
+    story given, with the members given."""
+    trip = given.get("trip", "")
+    if not isinstance(trip, str) or not TRIP.fullmatch(trip):
+        raise Refused(400, "a trip is a-z, 0-9 and dashes, at most 40")
+    if not all(isinstance(given.get(k), str) and given[k].strip() for k in ("title", "city")):
+        raise Refused(400, "a trip needs a title and a city")
+    zone = given.get("zone") or None
+    if zone is not None:
+        from zoneinfo import ZoneInfo
+        try:
+            ZoneInfo(zone)
+        except Exception:
+            raise Refused(400, "the time zone is not an IANA zone such as Europe/Lisbon") from None
+    story = given.get("story") or {}
+    if not isinstance(story, dict):
+        raise Refused(400, "a story is a JSON object")
+    members = given.get("members") or story.get("members") or {}
+    if not isinstance(members, dict) or not all(isinstance(k, str) and DEVICE.fullmatch(k) and isinstance(v, str) for k, v in members.items()):
+        raise Refused(400, "members map short names to the names the book prints")
+    folder = root / "trips" / trip
+    try:
+        folder.mkdir(parents=True)
+    except FileExistsError:
+        raise Refused(409, "there is a trip of that name") from None
+    info = dict(trip=trip, title=given["title"].strip(), city=given["city"].strip(), zone=zone,
+                country=(given.get("country") or "").strip() or None, created=now())
+    write(folder / "trip.json", info)
+    write(folder / "story.json", dict(story, members=members) if members else story)
+    return info
+
+
+def summary(folder):
+    info = read(folder / "trip.json")
+    return dict(info, photos=len(read(folder / "files.json", [])), prepared=(folder / "project" / "project.private.json").is_file())
+
+
+def detail(folder, jobs):
+    """A trip as a device sees it: its photographs by device, the dates of its scan, its days and its book."""
+    project = folder / "project"
+    files = read(folder / "files.json", [])
+    devices = {}
+    for f in files:
+        devices[f["device"]] = devices.get(f["device"], 0) + 1
+    rows = read(project / "work" / "stills" / "photos.private.json", [])
+    from .sequence import day as day_of
+    dates = sorted({day_of(r) for r in rows if r.get("time")})
+    days = {}
+    for d in sorted((project / "days").glob("*")) if (project / "days").is_dir() else []:
+        day = read(d / "day.private.json")
+        if DATE.fullmatch(d.name) and day:
+            days[d.name] = dict(picks=len(day["picks"]), food=len((day.get("food") or {}).get("photos", [])),
+                                posters=[p["file"] for p in day["posters"] if "file" in p], carousel=[c["file"] for c in day["carousel"]],
+                                title=day.get("title"), off=day.get("off", []), made=day["made"]["finished"])
+    return dict(summary(folder), devices=devices, dates=dates, days=days, jobs=jobs,
+                book=[f for f in BOOK if (project / "book" / f).is_file()])
+
+
+def serve(root, host, port, settings=None, allowed=TAILNET):
+    """The service of root, bound to host and port. It answers peers inside allowed only."""
+    root = root.resolve()
+    (root / "trips").mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    server.root, server.allowed, server.lock = root, allowed, threading.Lock()
+    server.jobs = Jobs(root, settings or {})
+    return server
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="tripnotes serve", description=__doc__.split("\n\n")[0])
+    parser.add_argument("root", type=Path, help="the service's folder, with settings.private.json")
+    parser.add_argument("--add-device", metavar="NAME", help="print a token for a new device, once, and keep its SHA-256")
+    parser.add_argument("--remove-device", metavar="NAME", help="withdraw a device's token")
+    args = parser.parse_args(argv)
+    if args.add_device:
+        print(add_device(args.root, args.add_device), flush=True)
+        return
+    if args.remove_device:
+        remove_device(args.root, args.remove_device)
+        print("Removed", args.remove_device, flush=True)
+        return
+    settings = read(args.root / "settings.private.json")
+    if not settings or not settings.get("host"):
+        raise ValueError(f"{args.root / 'settings.private.json'} names no host, the address of the private network to listen on")
+    if ipaddress.ip_address(settings["host"]) not in TAILNET:
+        raise ValueError(f"{settings['host']} is outside {TAILNET}, the range of a private network")
+    server = serve(args.root, settings["host"], int(settings.get("port", 8765)), settings)
+    print(f"Listening on http://{settings['host']}:{server.server_address[1]}/ for {TAILNET}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

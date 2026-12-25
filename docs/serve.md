@@ -1,0 +1,67 @@
+# The household service
+
+`tripnotes serve` keeps a household's trips on one computer and makes their days and books when a device asks. The travellers' phones and browsers send it photographs, posts and choices, and see the day's pictures and the book in return. While nobody asks, it only listens: one Python process that does no work of its own. A [Chinese version](serve.zh-CN.md) is also available.
+
+It answers only inside a private network, such as a tailnet, whose own encryption carries the traffic, so plain HTTP is enough. It is meant for the household's own devices. It has no accounts, no public links and no sharing.
+
+## Setting it up
+
+```sh
+mkdir -p /srv/tripnotes
+cat > /srv/tripnotes/settings.private.json <<'JSON'
+{"host": "100.101.102.103", "port": 8765, "cores": "8-11", "models": "/home/me/tripnotes-models", "insights": "/home/me/tripnotes-models/extra"}
+JSON
+tripnotes serve /srv/tripnotes --add-device my-phone
+tripnotes serve /srv/tripnotes
+```
+
+| Setting | Use |
+| --- | --- |
+| `host` | The address to listen on, an address of the private network inside 100.64.0.0/10. The service never listens on every address |
+| `port` | The port, 8765 by default |
+| `cores` | The cores a job may use, as `taskset -c` takes them, such as `8-11`. Every core by default |
+| `models`, `insights` | The model folders a trip's scan uses, as `tripnotes build` takes them. `lite: true` scans without models |
+| `python` | The interpreter that runs the jobs. The service's own by default |
+
+`--add-device NAME` prints a new device's token once and keeps only its SHA-256 in `devices.private.json`. `--remove-device NAME` withdraws it at once. Every call but the pages and the sign-in needs a device's token, and every request from outside 100.64.0.0/10 is refused. Tokens are compared in constant time and never written to a log.
+
+## What it keeps
+
+The service's folder holds `settings.private.json`, `devices.private.json`, `jobs/` and a folder for each trip under `trips/`:
+
+| Path | Holds |
+| --- | --- |
+| `trip.json` | The trip's name, title, city, time zone and country |
+| `story.json` | The story its project starts from, with the members |
+| `photos/DEVICE/NAME` | The originals, as each device sent them |
+| `files.json` | Each original's device, name, SHA-256, size, time of arrival and the device that sent it |
+| `project/` | The engine's project, made by the trip's first prepare. Its days are under `project/days/` and its book under `project/book/` |
+
+A job is the engine run as a command of its own, one at a time in the order asked: a prepare (the project's first build, or a new scan with every device that has sent photographs as one of its rolls), a day, the book, or posts. `jobs/ID.json` records its command, the times it was asked, started and finished, its seconds, its peak memory in kilobytes from `/usr/bin/time -v` and its exit code, beside `jobs/ID.log`. A job still queued or running when the service stops is marked as failed when it starts again.
+
+## The interface
+
+JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer TOKEN`, or a browser as the cookie that `POST /v1/session` sets.
+
+| Call | Does |
+| --- | --- |
+| `POST /v1/session` | With `{"token": ...}`, sets the cookie of a device's browser: HttpOnly, SameSite=Strict, for a year |
+| `GET /v1/me` | The device that calls |
+| `GET /v1/trips`, `POST /v1/trips` | The trips, or a new one from `trip` (a to z, 0 to 9 and dashes, at most 40), `title`, `city`, `zone`, `country`, `members` and the `story` it starts from |
+| `GET /v1/trips/TRIP` | The trip with its photographs by device, the dates of its scan, its days, its book and its last jobs |
+| `GET /v1/trips/TRIP/files` | The originals it holds |
+| `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. At most 2 GB |
+| `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |
+| `POST /v1/trips/TRIP/prepare`, `POST /v1/trips/TRIP/make` | Queues a prepare or the book |
+| `POST /v1/trips/TRIP/days/DATE/build` | Queues the day, with `off`, the day's rules to switch off, and `member` (see [day.md](day.md)) |
+| `POST /v1/trips/TRIP/posts` | Queues one post or a list, kept as `tripnotes post` keeps them, and the job's record holds their receipts (see [posts.md](posts.md)) |
+| `GET /v1/trips/TRIP/story`, `POST /v1/trips/TRIP/story` | The project's story, or a new one in its place. Refused while a prepare, a day or the book of the trip runs |
+| `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg` or `posters/TEMPLATE.jpg` and on |
+| `GET /v1/trips/TRIP/book/FILE` | `album.pdf`, `spreads.pdf`, `adjustments.html` or `review.html`, whose button saves the story to the service instead of downloading it |
+| `GET /v1/jobs`, `GET /v1/jobs/ID` | The last jobs, or one with the end of its log |
+
+A name is checked before any path is formed, so no request reaches outside its trip.
+
+## The pages
+
+`http://HOST:PORT/` opens the pages of the service, in Chinese, in any browser inside the private network. They ask for the device's token once. They show the trips, and each trip's days as their first posters. A day opens on its finished pictures, the posters and the carousel with its food page, each a tap from its full size to save. The buttons are few: add photographs (hashed by the service, four at a time, with the ones it holds already skipped), sort them, make a day. The day's rules sit folded under 设置 (settings), the reasons for its picks under 为什么这样选 (why these), and the device's name, the book and the last jobs under the trip's settings. The pages load nothing from outside the service.
