@@ -53,7 +53,7 @@ The page prints the date and its place in the carousel on the paper of the day, 
 
 ## Switches
 
-`--disable` switches off one of the day's own rules, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`.
+`--disable` switches off one of the day's own rules, or the cutting of stops into visits that the book shares, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`.
 
 | Switch | Turns off |
 | --- | --- |
@@ -63,6 +63,7 @@ The page prints the date and its place in the carousel on the paper of the day, 
 | `smile` | Weighing what the travellers add to a photograph by how happy their faces read. They add it in full |
 | `lead` | The rule that lets a pick lead the day. Only a photograph under `lead` leads |
 | `food` | Gathering the food page. Only photographs that `food` sets true go on it |
+| `visits` | Cutting each stop into the visits its photographs show, when the model folder holds an OpenStreetMap extract. Each stop stays whole, as without an extract |
 
 ## The posters
 
@@ -118,7 +119,7 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `date`, `project`, `member` | The day, the project's identifier and the member who saw it, or `null` for the whole trip |
 | `issue`, `title`, `latin`, `city`, `events` | The day's number in the trip and its words from the story file. `city` is the project's `--city` when the day has none |
 | `design` | The colours of the posters: the story file's theme, or with `auto` colours derived from the chosen photographs |
-| `stops` | The day's stops: `start`, `end`, `name` and the photographs `located` there or `timed` to it |
+| `stops` | The day's stops: `start`, `end`, `name`, how it was `named` (`person`, `proposed` or `unnamed`, and for a visit `shown`, `street` or `district`) and the photographs `located` there or `timed` to it. A visit also has the places that agreed when more than one did (`choices`) and its `evidence`: the `rule` that named it and, for each located photograph, its `number`, the `error` of its position in metres, the `topics` it shows and the `places` that agreed, each with `name`, `id`, `kinds`, `metres` and `topics` |
 | `moments` | The day's scenes in order: `moment`, its place in the day from 1, `id`, the SHA-256 of the photograph that opens it, which holds when another moment is split or joined, `start`, `end`, `stop` and `place`, the `photographs`, the `candidates` that may be chosen, the counts of `duplicates` and of photographs `set_aside`, the `representative` the book would show, the `picks`, the `devices`, the members who carried them (`carriers`) and the `posts` that tell of the moment |
 | `picks` | The chosen photographs, each with `number`, `name`, `sha256`, `time`, the `rule` that chose it (`lead`, `cover`, `featured`, `kept`, `posted` or `best of the rest`), `lead`, true for the pick that leads the day, its `score` and its `rank` among the `of` candidates of its moment, `topic`, `aesthetic`, `quality`, `highlights`, the boxes of its `people` and `faces`, the faces that come back (`recurring`), the closest chosen photograph (`like`, `likeness`), its `moment` and `place`, its `print` with its `width`, `height` and `development`, and `exif`, what its camera says of how it took the photograph (`camera`, `focal`, `aperture`, `shutter` and `iso`), empty for a screenshot or a frame of a video. With marked faces also the `travellers` whose faces show, the `kind` it shows most (`scenery`, `people`, `food` or `things`), its `subject` (`traveller`, `someone else` or `null`), the travellers' `smile` and their `credit` |
 | `food` | The food page: its `photos`, best first, each with `number`, `name`, `sha256`, `time`, the `rule` that set it (`food` or `held food`), `score`, `print`, `width`, `height`, `people`, `faces` and `development`, and the photographs of food it `left` off, each with its `reason`: `a person keeps it off the page`, `it shows a person`, `looks like a photograph on the page` (with `like` and `likeness`), `its moment holds enough photographs on the page` (with `held`) or `the page is full` |

@@ -36,7 +36,8 @@ MODULES = dict(
     shot="pass over a photograph of the travellers within ten seconds of a chosen one of their moment",
     smile="weigh what the travellers add to a photograph by how happy their faces read",
     lead="let the best pick of a happy traveller or of an empty view lead the day",
-    food="gather the photographs of food that show no traveller on the day's food page")
+    food="gather the photographs of food that show no traveller on the day's food page",
+    visits="cut each stop into visits named by the places their photographs show, from an OpenStreetMap extract")
 
 
 def likeness(r, others, vectors):
@@ -312,7 +313,7 @@ def make(root, when, out=None, member=None, only=None, off=()):
             for r in rows:
                 if "file" in r and "quality" not in r:
                     measure(folder, r)
-            halts, _ = survey(rows, story, args.models)
+            halts, _ = survey(rows, story, args.models, args.photos, [*off, *(getattr(args, "disable", None) or [])])
             seen = {f["id"]: f["visible"] for f in fates}
             notes = [dict(n, visible=seen[n["id"]]) for n in notes if n["id"] in seen and n["day"] == when.isoformat()]
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
@@ -360,7 +361,8 @@ def make(root, when, out=None, member=None, only=None, off=()):
                 design = resolve(spec)
             day = dict(date=when.isoformat(), project=token, member=member, issue=issue, title=told.get("title"), latin=told.get("latin"),
                        city=told.get("city") or args.city, events=told.get("events", []), design=design,
-                       stops=[{k: s.get(k) for k in ("start", "end", "name", "named", "located", "timed")} for s in halts],
+                       stops=[{k: s[k] for k in ("start", "end", "name", "named", "located", "timed", "choices", "evidence")
+                               if k in s} for s in halts],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), posts=notes,
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off))
             day["posters"], day["carousel"] = render(day, temp, design, folder, {r["number"]: r for r in rows}, only)

@@ -53,7 +53,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 
 ## 开关
 
-`--disable` 关掉这一天自己的某条规则，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。
+`--disable` 关掉这一天自己的某条规则，或者和书共用的把停留点切成到访，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。
 
 | 开关 | 关掉的是 |
 | --- | --- |
@@ -63,6 +63,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `smile` | 按旅伴的脸读作开心的程度给旅伴带来的分打折。关掉以后全给 |
 | `lead` | 按规则选这一天的主图。关掉以后只有列在 `lead` 里的照片做主图 |
 | `food` | 按规则凑美食页。关掉以后只有 `food` 设为 `true` 的照片上美食页 |
+| `visits` | 模型目录里有 OpenStreetMap 地图数据时，按照片拍到的地点把每个停留点切成几段到访。关掉以后停留点保持完整，和没有地图数据时一样 |
 
 ## 海报
 
@@ -118,7 +119,7 @@ tripnotes day my-book 2025-12-03 --member b --templates magazine,frames --out b-
 | `date`、`project`、`member` | 日期、项目标识、看这一天的成员。整趟旅行时为 `null` |
 | `issue`、`title`、`latin`、`city`、`events` | 这一天在旅行中的序号，以及故事文件里这一天的文字。这一天没有 `city` 时，`city` 是项目的 `--city` |
 | `design` | 海报的配色：故事文件里的主题，主题为 `auto` 时由选中的照片推算 |
-| `stops` | 这一天的停留点：`start`、`end`、`name`，以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`） |
+| `stops` | 这一天的停留点：`start`、`end`、`name`，名字的来历 `named`（`person`、`proposed` 或 `unnamed`，到访还有 `shown`、`street` 和 `district`），以及在那里定位到的照片（`located`）和按时间归入的照片（`timed`）。到访还有不止一处地点对得上时的这些地点（`choices`）和依据 `evidence`：命名用的规则 `rule`，每张定位照片的编号 `number`、定位误差 `error`（米）、拍到的话题 `topics` 和对得上的地点 `places`，每个地点带 `name`、`id`、`kinds`、`metres` 和 `topics` |
 | `moments` | 这一天的场景，按先后排列：`moment` 是它在这一天里从 1 数起的位置，`id` 是开启它的那张照片的 SHA-256，别的场景拆开或合并时不变，然后是 `start`、`end`、`stop` 和 `place`，全部照片 `photographs`，可选的照片 `candidates`，重复的照片数 `duplicates`，搁置的照片数 `set_aside`，书会展示的代表照片 `representative`，选中的照片 `picks`，设备 `devices`，携带设备的成员 `carriers`，以及讲这个时刻的投稿 `posts` |
 | `picks` | 选中的照片，每张有 `number`、`name`、`sha256`、`time`，选中它的规则 `rule`（`lead`、`cover`、`featured`、`kept`、`posted` 或 `best of the rest`），是不是这一天的主图 `lead`，评分 `score`，在本场景 `of` 张候选里的名次 `rank`，`topic`、`aesthetic`、`quality`、`highlights`，人物框 `people` 和人脸框 `faces`，反复出现的脸 `recurring`，最像的已选照片（`like`、`likeness`），所在场景 `moment` 和地点 `place`，成片 `print` 及其 `width`、`height` 和 `development`，以及相机为这张照片记下的拍摄参数 `exif`（`camera`、`focal`、`aperture`、`shutter` 和 `iso`），截屏和视频帧没有。标过脸时还有露出脸的旅伴 `travellers`、主要拍的是什么 `kind`（`scenery`、`people`、`food` 或 `things`）、主角 `subject`（`traveller`、`someone else` 或 `null`）、旅伴的笑 `smile` 和旅伴的加分 `credit` |
 | `food` | 美食页：照片 `photos`，按好坏排列，每张有 `number`、`name`、`sha256`、`time`、放它上去的规则 `rule`（`food` 或 `held food`）、`score`、`print`、`width`、`height`、`people`、`faces` 和 `development`，以及没放上去的拍食物的照片 `left`，每张带原因 `reason`：`a person keeps it off the page`、`it shows a person`、`looks like a photograph on the page`（带 `like` 和 `likeness`）、`its moment holds enough photographs on the page`（带 `held`）或 `the page is full` |

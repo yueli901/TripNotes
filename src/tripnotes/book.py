@@ -146,7 +146,7 @@ def build(args,work=None,cached=False,sample=None,reflow=False):
     lap("selection")
     from .passages import punctuator
     from .itinerary import insert as open_days,survey
-    halts,named=survey(photos,story,args.models)
+    halts,named=survey(photos,story,args.models,args.photos,getattr(args,"disable",[]))
     lap("stops")
     told,heard={},[]
     if halts and "mentions" not in getattr(args,"disable",[]):
@@ -327,9 +327,10 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap","mentions"],default=[],
-                        help="switch off one photo adjustment, clock recovery, the trip, day and route pages, "
-                             "or the move of a recap recording to the day it tells; repeatable")
+    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap","mentions","visits"],
+                        default=[],help="switch off one photo adjustment, clock recovery, the trip, day and route pages, "
+                             "the move of a recap recording to the day it tells, the following of places a recording names, "
+                             "or the visits within a stop. Repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
     parser.add_argument("--title",required=True,help="book title, set under the place name")
     parser.add_argument("--country",default="",help="small line at the top of the cover")

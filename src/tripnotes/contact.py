@@ -17,6 +17,10 @@ WHY=dict(night="这台相机没有时钟，夜里落在这两张之间是按画�
          rival="印的是「{name}」，可另一处地标也在 150 米以内。",
          town="印的是周围城镇的名字「{name}」，150 米内没有地标。",
          proposed="印的是程序找到的「{name}」，还没有人确认。",
+         choice="照片对得上的地方不止一处：{choices}。书里印的是{label}。",
+         district="印的是这一带的名字「{name}」，照片里没认出具体的地方。",
+         street="印的是照片所在的街道「{name}」，照片里没认出具体的地方。",
+         shown="印的是照片里认出的「{name}」，附近只有这一处和照片的内容对得上，还没有人确认。",
          upright="模型觉得这张照片也许该逆时针转 {suggested}°，可把握只有 {confidence:.0%}，所以没有转。")
 # Every word of the trip in the board is escaped, so this sequence occurs once, where the trace goes.
 PLACE="<script>const trace=null;</script>"

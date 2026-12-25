@@ -182,6 +182,7 @@ def chapters(rows, tracks, story):
 
 def topic_page(pages,q,choice):
     from .insight import TOPICS
+    from .visits import SHOWN
     topics=choice.get("topics") or [k for k,(_,pattern) in TOPICS.items() if re.search(pattern,q["text"])]
     if set(topics)-set(TOPICS):
         raise ValueError("Unknown image topic")
@@ -192,7 +193,7 @@ def topic_page(pages,q,choice):
         for r in page["photos"]:
             evidence=r.get("topics",{})
             for rank,k in enumerate(evidence):
-                if k in topics and rank<3 and evidence[k]>=.20:
+                if k in topics and rank<SHOWN[0] and evidence[k]>=SHOWN[1]:
                     score=evidence[k]-.016*rank-.055*len(page["quotes"])
                     matches.append((score,-i,r["number"],k))
     if matches:

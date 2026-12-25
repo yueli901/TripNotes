@@ -37,6 +37,8 @@ When the optional face model has not run, OpenCV's bundled frontal-face Haar cas
 
 Not bundled. `tripnotes places <country code>` downloads one country file from the [GeoNames](https://www.geonames.org) gazetteer ([download server](https://download.geonames.org/export/dump/)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Builds read the file offline to propose names for the stops of a day. A book that prints such names should credit GeoNames.
 
+Not bundled. `tripnotes places <country code> --osm <extract>` reads an [OpenStreetMap](https://www.openstreetmap.org) extract of one country that the user downloads, such as one of the [Geofabrik extracts](https://download.geofabrik.de), and keeps its named places, streets and districts in tiles in the model folder. Builds read the tiles offline to name the visits within a stop. OpenStreetMap data is © OpenStreetMap contributors and available under the [Open Database License](https://opendatacommons.org/licenses/odbl/) ([copyright and licence](https://www.openstreetmap.org/copyright)). A book that prints such names should carry the credit "© OpenStreetMap contributors".
+
 ## Python dependencies
 
 Installed by pip from PyPI and not redistributed here. Binary wheels may bundle further libraries under their own licences, noted where relevant.
@@ -57,6 +59,7 @@ Installed by pip from PyPI and not redistributed here. Binary wheels may bundle 
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper), extra `voice` | MIT | Speech recognition |
 | [PyAV](https://github.com/PyAV-Org/PyAV), extras `voice` and `video` | BSD-3-Clause. Its wheels bundle FFmpeg (LGPL) | Decoding recordings and video clips |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub), extra `voice` | Apache-2.0 | Downloading the Whisper weights |
+| [pyosmium](https://osmcode.org/pyosmium), extra `osm` | BSD-2-Clause. Its wheels bundle bzip2 and LZ4 under their own BSD-style licences | Reading OpenStreetMap extracts |
 
 ## Example material
 

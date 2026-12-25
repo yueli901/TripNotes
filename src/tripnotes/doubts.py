@@ -3,8 +3,10 @@
 A doubt says what it concerns, what the build found, and the key of the story file that settles it.
 Each day asks at most three questions, the doubts that show most in print first: a night that a
 camera's clock only guessed, a stop printed without a name, a printed photograph that the model would
-turn but is not sure enough to, a proposed name with another landmark as close, a stop that prints the
-name of the town around it, and any other proposed name. A night in the wrong place moves a whole
+turn but is not sure enough to, a visit whose photographs agree with more than one place, a proposed
+name with another landmark as close, a stop that prints the name of the town around it, a visit that
+prints the name of its district or of its street, any other proposed name, and a visit that prints
+the one place its photographs show. A night in the wrong place moves a whole
 evening to another day, so it comes first. Among doubts of one kind, the one with more photographs in
 print comes first, and so does a photograph the model was less sure of. A question can be skipped. The
 next build asks it again until a person settles it. A name settles a stop at the next build, a rotation
@@ -20,7 +22,7 @@ from .days import day
 from .places import OWN, SPOT
 
 PER_DAY = 3
-ORDER = ("night", "unnamed", "upright", "rival", "town", "proposed")
+ORDER = ("night", "unnamed", "upright", "choice", "rival", "town", "district", "street", "proposed", "shown")
 GUESS = ("spread", "aligned")
 
 
@@ -68,13 +70,18 @@ def collect(photos, halts, pages, story=None):
         if s["named"] == "person" or s.get("chapter") is None:
             continue
         first, *others = s["proposals"] or [None]
-        kind = ("unnamed" if s["named"] == "unnamed" else
+        kind = ("choice" if s.get("choices") else
+                "unnamed" if s["named"] == "unnamed" else
+                s["named"] if s["named"] in ("shown", "street", "district") else
                 "rival" if any(p["kind"] == "landmark" and p["metres"] <= SPOT for p in others) else
                 "town" if first["kind"] == "settlement" else "proposed")
         found.append(dict(kind=kind, day=s["day"], order=s.get("order"), name=s["name"], start=s["start"],
                           end=s["end"], centre=s["centre"], reach=reach(s, halts), proposals=s["proposals"],
                           printed=len(shown.get(i, [])),
                           photographs=shown.get(i, [])[:3], settle="places"))
+        if "evidence" in s:
+            found[-1].update(choices="、".join(f"「{n}」" for n in s.get("choices", [])),
+                             label=f"「{s['name']}」" if s["name"] else "时间")
     turned = {int(n) for n in (story or {}).get("rotate", {})}
     for n in sorted(printed):
         turn = rows[n].get("rotation", {})

@@ -104,9 +104,13 @@ def journey(stops, halt=5):
     return drawable([s for g in groups for s in g], TRIP)
 
 
-def survey(photos, story, models=None):
-    """The stops of the trip with their names, and how each name came about. Marks every photograph with its stop."""
+def survey(photos, story, models=None, originals=None, off=()):
+    """The stops of the trip with their names, and how each name came about. Marks every photograph with its stop.
+    With an OpenStreetMap extract in the places folder, each stop is cut into its visits, unless "visits" is off."""
+    from .visits import cut
     stops = visited(photos, attach(photos, find(photos)))
+    if "visits" not in off:
+        stops = attach(photos, cut(photos, stops, folder(models), originals))
     counts = name(stops, story.get("places", []), load(folder(models), [s["centre"] for s in stops]))
     merged = merge(photos, stops)
     for kind in counts:

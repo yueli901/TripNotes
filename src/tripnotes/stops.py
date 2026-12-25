@@ -68,14 +68,18 @@ def visited(photos, stops, least=2):
 
 
 def merge(photos, stops):
-    """Neighbouring stops of one day that carry the same name become one stop."""
+    """Neighbouring stops of one day that carry the same name become one stop, unless the name is only
+    that of the district around them."""
     out = []
     for s in stops:
         last = out[-1] if out else None
-        if last and s.get("name") and last.get("name") == s["name"] and last["day"] == s["day"]:
+        if (last and s.get("name") and last.get("name") == s["name"] and last["day"] == s["day"]
+                and "district" not in (last.get("named"), s.get("named"))):
             bigger = last if len(last["located"]) >= len(s["located"]) else s
             reach = max(metres(bigger["centre"], other["centre"]) + other["reach"] for other in (last, s))
             last.update(end=s["end"], centre=bigger["centre"], reach=reach, located=last["located"] + s["located"])
+            if "evidence" in last and "evidence" in s:
+                last["evidence"] = dict(last["evidence"], photographs=last["evidence"]["photographs"] + s["evidence"]["photographs"])
         else:
             out.append(s)
     return attach(photos, out)
