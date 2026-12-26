@@ -223,7 +223,9 @@ p { margin: 0; }
 .doc li + li { margin-top: 8px; }
 .doc a { color: var(--accent); text-underline-offset: 3px; }
 .doc code { padding: 2px 6px; border-radius: 6px; background: var(--paper-2); font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; }
-.doc .btn { margin-top: 26px; color: var(--on-accent); }
+.doc .actions { margin-top: 26px; }
+.doc .btn { color: var(--ink); }
+.doc .btn.primary { color: var(--on-accent); }
 
 
 @media (max-width: 960px) {

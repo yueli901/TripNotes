@@ -318,7 +318,7 @@ DOCS = {
   <p>A change to this policy is posted on this page with a new date. Every earlier version stays in the public history of the <a href="https://github.com/yueli901/Sycamo">Sycamo repository</a> on GitHub.</p>
 
   <h2>Contact</h2>
-  <p>Sycamo is made by Yue Li. For a question about privacy, <a href="https://github.com/yueli901/Sycamo/issues">open an issue on GitHub</a>. Issues are public, so please leave out anything personal.</p>'''),
+  <p>Sycamo is made by Yue Li. For a question about privacy, write to <a href="mailto:support@sycamo.co">support@sycamo.co</a>.</p>'''),
     ("zh", "privacy/"): dict(
         title="隐私政策 · 梧桐记",
         description="梧桐记不收集任何个人数据。你的照片留在你自己的电脑上。",
@@ -351,13 +351,16 @@ DOCS = {
   <p>本政策如有变更，会在本页公布并更新日期。之前的每个版本都保留在梧桐记 GitHub <a href="https://github.com/yueli901/Sycamo">公开仓库</a>的历史里。</p>
 
   <h2>联系</h2>
-  <p>梧桐记由 Yue Li 制作。关于隐私的问题，请<a href="https://github.com/yueli901/Sycamo/issues">在 GitHub 上提 issue</a>。issue 是公开的，请不要写入任何个人信息。</p>'''),
+  <p>梧桐记由 Yue Li 制作。关于隐私的问题，请写信到 <a href="mailto:support@sycamo.co">support@sycamo.co</a>。</p>'''),
     ("en", "support/"): dict(
         title="Support · Sycamo",
         description="Help with Sycamo, and answers to common questions.",
         body='''<h1>Support</h1>
-  <p class="summary">Sycamo is in private testing. For help, a question or a fault, open an issue on GitHub. Issues are public, so leave out photographs, positions, addresses and the tokens of your devices.</p>
-  <a class="btn primary" href="https://github.com/yueli901/Sycamo/issues/new">Open an issue</a>
+  <p class="summary">Sycamo is in private testing. For help, a question or a fault, write to support@sycamo.co. A fault of the engine can also go on GitHub as an issue, which is public, so leave out photographs, positions, addresses and the tokens of your devices there.</p>
+  <div class="actions">
+    <a class="btn primary" href="mailto:support@sycamo.co">Write to support</a>
+    <a class="btn" href="https://github.com/yueli901/Sycamo/issues/new">Open an issue</a>
+  </div>
 
   <h2>Questions</h2>
   <h3>What do I need?</h3>
@@ -387,8 +390,11 @@ DOCS = {
         title="支持 · 梧桐记",
         description="梧桐记的帮助和常见问题。",
         body='''<h1>支持</h1>
-  <p class="summary">梧桐记正在内测。需要帮助、有问题或发现错误，请在 GitHub 上提 issue。issue 是公开的，请不要附上照片、位置或地址，也不要贴出设备的口令。</p>
-  <a class="btn primary" href="https://github.com/yueli901/Sycamo/issues/new">提一个 issue</a>
+  <p class="summary">梧桐记正在内测。需要帮助、有问题或发现错误，请写信到 support@sycamo.co。引擎的错误也可以在 GitHub 上提 issue，issue 是公开的，请不要在那里附上照片、位置或地址，也不要贴出设备的口令。</p>
+  <div class="actions">
+    <a class="btn primary" href="mailto:support@sycamo.co">写信给我们</a>
+    <a class="btn" href="https://github.com/yueli901/Sycamo/issues/new">提一个 issue</a>
+  </div>
 
   <h2>常见问题</h2>
   <h3>需要准备什么？</h3>
