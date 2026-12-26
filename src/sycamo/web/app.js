@@ -26,7 +26,7 @@ const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅�
   looks: ["样式", "组图在留白、拍立得、胶片等每种样式里各画一遍，挑一种发"],
   video: ["视频", "封面和组图按分享的顺序连成一段视频，实况照片和视频片段在自己的位置动起来，带原声"],
   motion: ["画面动起来", "视频里的静态照片缓缓推近旅途中反复出现的人，照片里没有这样的人就从中间拉远，前后两张交叠着淡入淡出"],
-  live: ["实况", "组图里有照片的图都做成实况照片，播放照片自己的动态部分，或者它在视频里的缓缓移动"]};
+  live: ["实况", "组图里有照片的图都做成实况照片，播放照片自己的动态部分，或者它在视频里的缓缓移动，别的样式在 iPhone 上存进相册时也做成实况"]};
 const ASKED = ["essay"];
 const WEEK = "日一二三四五六";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -308,7 +308,8 @@ async function day(name, date) {
     strip.scrollLeft = Math.max(0, i) * strip.clientWidth;
     mark();
     label();
-    note.textContent = state.look === "original" && lives ? `原图里 ${lives} 张是实况照片，用 iPhone 上的梧桐记存进相册时会动。` : "";
+    note.textContent = !lives ? "" : state.look === "original" ? `原图里 ${lives} 张是实况照片，用 iPhone 上的梧桐记存进相册时会动。`
+      : `这个样式里 ${lives} 张也会做成实况照片，用 iPhone 上的梧桐记存进相册时会动。`;
   }
   const label = () => { $("zip").textContent = `下载这一组 · ${slides().length} 张`; };
   function paintPages() {
@@ -355,8 +356,12 @@ async function day(name, date) {
     const button = $("zip"), list = slides();
     button.disabled = true; button.textContent = "正在打包…";
     try {
-      const files = await Promise.all(list.map(async (f, k) => ({name: `${String(k + 1).padStart(2, "0")}.jpg`,
-        data: new Uint8Array(await (await fetch(full(f), {credentials: "same-origin"})).arrayBuffer())})));
+      // Every picture or none, so that no post goes out with one missing.
+      const files = await Promise.all(list.map(async (f, k) => {
+        const r = await fetch(full(f), {credentials: "same-origin"});
+        if (!r.ok) throw new Error(`第 ${k + 1} 张没下载下来（${r.status}）`);
+        return {name: `${String(k + 1).padStart(2, "0")}.jpg`, data: new Uint8Array(await r.arrayBuffer())};
+      }));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(zip(files));
       a.download = `梧桐记-${date}-${look().name}.zip`;
