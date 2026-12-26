@@ -20,8 +20,10 @@ const skip = reason => {
 const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅伴，下面几条都要用到"], held: ["放下路人和物件", "主角是路人、只拍了食物或物件的照片不进精选"],
   shot: ["同一镜头只留一张", "同样的旅伴十秒之内只留一张"], smile: ["看笑容", "旅伴笑得越开心，照片分越高"],
   lead: ["自动选主图", "挑一张旅伴都笑着的照片或一张空镜做海报主图"], food: ["美食页", "没进精选的食物照片拼成一张，放在组图最后，排叙事顺序时放在收尾那张之前"],
+  visits: ["按到访切分", "模型目录里有地图数据时，按照片拍到的地方把停留点切成几段到访"],
   essay: ["叙事顺序", "试验中，默认关：领起的那张在前，一幅景色或黄昏收尾，中间每一张都和前一张不同"],
   route: ["路线卡", "第一张之后画出这一天的停留点，住处和住处附近不画"],
+  looks: ["样式", "组图在留白、拍立得、胶片等每种样式里各画一遍，挑一种发"],
   video: ["视频", "封面和组图按分享的顺序连成一段视频，实况照片和视频片段在自己的位置动起来，带原声"],
   motion: ["画面动起来", "视频里的静态照片缓缓推近旅途中反复出现的人，照片里没有这样的人就从中间拉远，前后两张交叠着淡入淡出"],
   live: ["实况", "组图里有照片的图都做成实况照片，播放照片自己的动态部分，或者它在视频里的缓缓移动"]};
@@ -29,6 +31,7 @@ const ASKED = ["essay"];
 const WEEK = "日一二三四五六";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const weekday = d => "周" + WEEK[new Date(d + "T12:00:00").getDay()];
+const dotted = d => d.slice(5).replace("-", ".");
 
 async function api(path, options = {}) {
   const r = await fetch("/v1/" + path, {credentials: "same-origin", ...options});
@@ -38,7 +41,8 @@ async function api(path, options = {}) {
   if (!r.ok) throw new Error((data && data.error) || String(r.status));
   return data;
 }
-const post = (path, body) => api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+const send = (path, method, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+const post = (path, body) => send(path, "POST", body);
 
 function signIn() {
   view.innerHTML = `<h1>登录</h1><p class="quiet">在服务上运行 <code>sycamo serve 目录 --add-device 名字</code>，把它给出的口令贴在这里。这台设备会记住它。</p>
@@ -57,7 +61,7 @@ async function watch(job, then) {
   for (;;) {
     const j = await api("jobs/" + job.id);
     bar.textContent = `${names[j.kind] || j.kind}：${({queued: "排队中", running: "进行中", done: "完成", failed: "没成功"})[j.state]}` +
-      (j.state === "running" && j.log ? " · " + j.log.trim().split("\n").pop().slice(0, 80) : "");
+      (j.state === "running" && j.log ? " · " + j.log.trim().split("\n").pop().slice(0, 60) : "");
     if (j.state === "done" || j.state === "failed") {
       if (j.state === "failed") bar.textContent += ` · ${j.error || "退出码 " + j.exit}`;
       setTimeout(() => { bar.hidden = true; }, j.state === "done" ? 2500 : 12000);
@@ -68,11 +72,26 @@ async function watch(job, then) {
   }
 }
 
+// The picture that stands for a day: the cover chosen for its share, else its first poster, as a small copy when it has them.
+function face(trip, date, made) {
+  const file = made.chosen || made.posters[0] || made.carousel[0];
+  if (!file) return "";
+  return `/v1/trips/${encodeURIComponent(trip)}/days/${date}/${made.previews ? "small/" : ""}${file}?v=${encodeURIComponent(made.made)}`;
+}
+
 async function trips() {
   const list = await api("trips");
-  view.innerHTML = `<h1>旅行</h1><div class="cards">${list.map(t => `<a class="card" href="#/trip/${esc(t.trip)}"><b>${esc(t.title)}</b>
-      <span>${esc(t.city)} · ${t.photos} 张照片${t.prepared ? "" : " · 还没整理"}</span></a>`).join("") || `<p class="quiet">还没有旅行。</p>`}</div>
-    <details><summary>新旅行</summary><form class="box" id="new">
+  const faces = await Promise.all(list.map(async t => {
+    if (!t.prepared) return "";
+    const found = await api("trips/" + encodeURIComponent(t.trip)).catch(() => null);
+    const date = found && Object.keys(found.days)[0];
+    return date ? face(t.trip, date, found.days[date]) : "";
+  }));
+  view.innerHTML = `<h1>旅行</h1><p class="quiet">每一天自动做好封面、组图和视频，挑一组发出去。</p>
+    <div class="cards" style="margin-top:22px">${list.map((t, i) => `<a class="card" href="#/trip/${esc(t.trip)}">
+      ${faces[i] ? `<img class="picture" loading="lazy" src="${esc(faces[i])}" alt="">` : `<div class="picture empty">${t.prepared ? "还没做哪一天" : "还没整理"}</div>`}
+      <b>${esc(t.title)}</b><span>${esc(t.city)} · ${t.photos} 张照片</span></a>`).join("") || `<p class="quiet">还没有旅行。</p>`}</div>
+    <details class="fold"><summary>新旅行</summary><form class="box" id="new">
       <label>短名（小写字母、数字和横线，用在网址里）</label><input name="trip" placeholder="lisbon-2026" required pattern="[a-z0-9-]{1,40}">
       <label>标题</label><input name="title" required><label>城市</label><input name="city" required>
       <label>时区</label><input name="zone" value="${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}">
@@ -92,7 +111,7 @@ async function trips() {
   };
 }
 
-function put(url, file, progress) {
+function sendFile(url, file, progress) {
   return new Promise((ok, no) => {
     const x = new XMLHttpRequest();
     x.open("PUT", url);
@@ -118,7 +137,7 @@ async function upload(trip, files, deviceName, done) {
     while (next < todo.length) {
       const f = todo[next++];
       try {
-        await put(`/v1/trips/${trip}/files?device=${encodeURIComponent(deviceName)}&name=${encodeURIComponent(f.name)}`, f, n => { sent.set(f, n); show(); });
+        await sendFile(`/v1/trips/${trip}/files?device=${encodeURIComponent(deviceName)}&name=${encodeURIComponent(f.name)}`, f, n => { sent.set(f, n); show(); });
         sent.set(f, f.size); finished++;
       } catch (err) { failed++; console.warn(f.name, err); }
       show();
@@ -134,17 +153,17 @@ async function trip(name) {
   const t = await api("trips/" + name);
   const deviceName = localStorage.getItem("device:" + name) || "";
   const days = t.dates.map(d => {
-    const made = t.days[d];
-    const cover = made && (made.posters[0] || made.carousel[0]);
-    return `<a class="card" href="#/day/${esc(name)}/${d}">${cover ? `<img loading="lazy" src="/v1/trips/${esc(name)}/days/${d}/${cover}?v=${encodeURIComponent(made.made)}" alt="">` : `<div class="empty">还没做</div>`}
-      <b>${d.slice(5).replace("-", ".")} ${weekday(d)}</b><span>${made ? `${made.picks} 张精选${made.food ? ` · 美食 ${made.food}` : ""}${stale(made) ? " · 要重做" : ""}` : "点开做这一天"}</span></a>`;
+    const made = t.days[d], src = made ? face(name, d, made) : "";
+    return `<a class="card" href="#/day/${esc(name)}/${d}">${src ? `<img class="picture" loading="lazy" src="${esc(src)}" alt="">` : `<div class="picture empty">点开做这一天</div>`}
+      <b><span class="date">${dotted(d)}</span> ${weekday(d)}</b><span>${made ? `${esc(made.title || `${made.picks} 张精选`)}${stale(made) ? ` · <i class="tag">要重做</i>` : ""}` : "还没做"}</span></a>`;
   }).join("");
-  view.innerHTML = `<h1>${esc(t.title)}</h1><p class="quiet">${esc(t.city)} · ${t.photos} 张照片${Object.keys(t.devices).length ? "（" + Object.entries(t.devices).map(([d, n]) => esc(d) + " " + n).join("，") + "）" : ""}</p>
-    <div class="row"><label class="button" for="files">添加照片</label><input id="files" type="file" multiple accept="image/*,.heic,.heif" hidden>
+  view.innerHTML = `<nav class="crumbs"><a href="#/">‹ 旅行</a></nav><h1>${esc(t.title)}</h1>
+    <p class="quiet">${esc(t.city)} · ${t.photos} 张照片${Object.keys(t.devices).length ? "（" + Object.entries(t.devices).map(([d, n]) => esc(d) + " " + n).join("，") + "）" : ""}</p>
+    <div class="row"><label class="button" for="files">添加照片</label><input id="files" type="file" multiple accept="image/*,video/*,.heic,.heif,.mov,.aae" hidden>
       <button id="prepare" class="light">${t.prepared ? "重新整理" : "整理照片"}</button></div>
     <div id="upbox" hidden><div class="bar"><i id="up"></i></div><p id="upmsg" class="quiet"></p></div>
     <h2>每一天</h2>${days ? `<div class="cards">${days}</div>` : `<p class="quiet">${t.photos ? "整理照片以后，这里按天排出来。" : "先添加照片。"}</p>`}
-    <details><summary>设置和整本书</summary>
+    <details class="fold"><summary>设置和整本书</summary>
       <label>这台设备的名字（相机、手机甲……，同一台设备一直用同一个名字）</label><input id="device" value="${esc(deviceName)}" placeholder="camera">
       <div class="row"><button id="make" class="light"${t.prepared ? "" : " disabled"}>做整本书</button>
       ${t.book.map(f => `<a href="/v1/trips/${esc(name)}/book/${f}" target="_blank">${({"album.pdf": "画册 PDF", "spreads.pdf": "跨页 PDF", "review.html": "选片和改动", "adjustments.html": "调色前后"})[f]}</a>`).join(" · ")}</div>
@@ -172,46 +191,286 @@ function stale(made) {
   return since.length ? `做好以后${since.join("，")}。住处的保护和组图都可能变了，重做这一天再分享。` : "";
 }
 
+function settingsFold(on, made) {
+  return `<details class="fold"><summary>设置</summary>${Object.entries(SWITCHES).map(([k, [label, note]]) =>
+      `<label class="switch"><input type="checkbox" data-rule="${k}"${on(k) ? " checked" : ""}> ${label} <small>${note}</small></label>`).join("")}
+    <div class="row"><button id="again" class="light">按这些设置${made ? "重做" : "做"}这一天</button></div></details>`;
+}
+
+// A ZIP of the pictures as they are, which needs no compression: a JPEG does not get smaller.
+const CRC = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function zip(files, when = new Date()) {
+  const names = new TextEncoder(), parts = [], central = [];
+  const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
+  const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
+  let offset = 0;
+  for (const f of files) {
+    const name = names.encode(f.name), crc = crc32(f.data), size = f.data.length;
+    const local = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46));
+    for (const [view, at, values] of [[local, 4, [20, 0x0800, 0, time, date]], [entry, 6, [20, 0x0800, 0, time, date]]]) values.forEach((v, i) => view.setUint16(at + 2 * i, v, true));
+    local.setUint32(0, 0x04034b50, true); local.setUint32(14, crc, true); local.setUint32(18, size, true); local.setUint32(22, size, true); local.setUint16(26, name.length, true);
+    entry.setUint32(0, 0x02014b50, true); entry.setUint16(4, 20, true); entry.setUint32(16, crc, true); entry.setUint32(20, size, true); entry.setUint32(24, size, true);
+    entry.setUint16(28, name.length, true); entry.setUint32(42, offset, true);
+    parts.push(local, name, f.data);
+    central.push(entry, name);
+    offset += 30 + name.length + size;
+  }
+  const length = central.reduce((a, p) => a + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, length, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], {type: "application/zip"});
+}
+
 async function day(name, date) {
   const t = await api("trips/" + name);
   const made = t.days[date];
   const saved = JSON.parse(localStorage.getItem("switches:" + name) || "{}");
   const on = k => made ? (ASKED.includes(k) ? made.on.includes(k) : !made.off.includes(k)) : saved[k] ?? !ASKED.includes(k);
-  const settings = `<details><summary>设置</summary>${Object.entries(SWITCHES).map(([k, [label, note]]) =>
-      `<label class="switch"><input type="checkbox" data-rule="${k}"${on(k) ? " checked" : ""}> ${label} <small>${note}</small></label>`).join("")}
-    <div class="row"><button id="again">按这些设置${made ? "重做" : "做"}这一天</button></div></details>`;
   if (!made) {
-    view.innerHTML = `<h1>${date.slice(5).replace("-", ".")} ${weekday(date)}</h1><p class="quiet">${esc(t.title)}</p>
-      <div class="row"><button id="go">做这一天</button></div>${settings}`;
+    view.innerHTML = `<nav class="crumbs"><a href="#/trip/${esc(name)}">‹ ${esc(t.title)}</a></nav>
+      <div class="start"><p class="eyebrow">${dotted(date)} ${weekday(date)}</p><h1>这一天还没做</h1>
+      <p class="quiet">选出这一天最好的照片，做成十几种封面、一组图和一段视频，每种样式各一套，挑一组发。</p><button id="go">做这一天</button></div>${settingsFold(on, made)}`;
     document.getElementById("go").onclick = () => build(name, date);
     document.getElementById("again").onclick = () => build(name, date);
     return;
   }
-  const record = await api(`trips/${name}/days/${date}/day.private.json`);
+  const [record, choice] = await Promise.all([api(`trips/${name}/days/${date}/day.private.json`), api(`trips/${name}/days/${date}/choice`).catch(() => ({}))]);
   const v = "?v=" + encodeURIComponent(record.made.finished);
+  const base = `/v1/trips/${encodeURIComponent(name)}/days/${date}/`;
+  const full = f => base + f + v, small = f => record.previews ? base + "small/" + f + v : full(f);
   const posters = record.posters.filter(p => p.file), skipped = record.posters.filter(p => !p.file);
-  const base = `/v1/trips/${esc(name)}/days/${date}/`;
-  const picture = (file, lazy) => `<a href="${base}${file}${v}" target="_blank"><img loading="${lazy ? "lazy" : "eager"}" src="${base}${file}${v}" alt=""></a>`;
+  const pages = record.carousel.map(c => c.file);
+  const looks = record.looks || [{id: "original", name: "原图", files: pages}];
+  const lives = record.carousel.filter(c => c.live && c.live.file).length;
+  const fresh = () => ({cover: (posters[0] || {}).file || null, look: "original", order: [...pages], drop: new Set()});
+  const state = fresh();
+  if ("cover" in choice && (choice.cover === null || posters.some(p => p.file === choice.cover))) state.cover = choice.cover;
+  if (looks.some(l => l.id === choice.look)) state.look = choice.look;
+  if (choice.order) state.order = [...choice.order.filter(f => pages.includes(f)), ...pages.filter(f => !choice.order.includes(f))];
+  if (choice.drop) state.drop = new Set(choice.drop.filter(f => pages.includes(f)));
+  const look = () => looks.find(l => l.id === state.look) || looks[0];
+  const shown = f => look().files[pages.indexOf(f)] || f;
+  const slides = () => [...(state.cover ? [state.cover] : []), ...state.order.filter(f => !state.drop.has(f)).map(shown)];
   const reasons = {};
   for (const p of record.passed) reasons[p.reason] = (reasons[p.reason] || 0) + 1;
-  view.innerHTML = `<h1>${date.slice(5).replace("-", ".")} ${weekday(date)}${record.title ? " · " + esc(record.title) : ""}</h1>
-    <p class="quiet">${esc(t.title)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食页 ${record.food.photos.length} 张` : ""} · 点图看原尺寸，手机上长按保存</p>
-    ${stale(made) ? `<div class="row stale"><span>${stale(made)}</span><button id="redo">重做这一天</button></div>` : ""}
-    ${posters.length ? `<h2>封面 <small>左右滑动换一种，共 ${posters.length} 种</small></h2>
-    <div class="covers">${posters.map((p, i) => `<figure>${picture(p.file, i > 1)}<figcaption>${esc(p.name)} · ${i + 1} / ${posters.length}</figcaption></figure>`).join("")}</div>` : ""}
-    <h2>组图 <small>按分享的顺序，共 ${record.carousel.length} 张</small></h2>
-    <div class="gallery">${record.carousel.map(c => picture(c.file, true)).join("")}</div>
-    ${record.video && record.video.file ? `<h2>视频 <small>${Math.round(record.video.seconds)} 秒${record.video.sound ? "，带原声" : ""} · <a href="${base}${record.video.file}${v}" download>下载</a></small></h2>
-    <video class="film" controls playsinline preload="metadata" src="${base}${record.video.file}${v}"></video>` : ""}
-    ${record.video && record.video.skipped ? `<p class="quiet">视频没做：${esc(record.video.skipped)}</p>` : ""}
-    ${settings}
-    <details><summary>为什么这样选</summary><table><tr><th>精选</th><th>时间</th><th>为什么</th></tr>
-      ${record.picks.map(p => `<tr><td>#${p.number}</td><td>${esc((p.time || "").slice(11, 16))}</td><td>${esc(RULES[p.rule] || p.rule)}${p.lead ? " · 主图" : ""}</td></tr>`).join("")}</table>
-      <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p>
-      ${skipped.length ? `<p class="quiet">这一天没做的封面：${skipped.map(p => `${esc(p.name)}（${esc(skip(p.skipped))}）`).join("，")}</p>` : ""}</details>`;
-  document.getElementById("again").onclick = () => build(name, date);
-  const redo = document.getElementById("redo");
+  const video = record.video && record.video.file;
+  view.innerHTML = `<nav class="crumbs"><a href="#/trip/${esc(name)}">‹ ${esc(t.title)}</a></nav>
+    <section class="studio">
+      <div class="stage"><div class="frame"><div class="slides" id="slides"></div>
+        <button class="nav prev" id="prev" aria-label="上一张">‹</button><button class="nav next" id="next" aria-label="下一张">›</button></div>
+        <div class="under"><div class="dots" id="dots"></div><span class="counter" id="counter"></span></div>
+        <div class="actions"><button id="zip"></button><button id="reset" class="light">还原</button></div>
+        <p class="quiet note" id="note"></p></div>
+      <div class="panel">
+        <p class="eyebrow">${dotted(date)} ${weekday(date)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食 ${record.food.photos.length} 张` : ""}</p>
+        <div class="titled"><input id="title" class="title" value="${esc(record.title || "")}" placeholder="给这一天起个标题" maxlength="40" enterkeyhint="done" aria-label="这一天的标题">
+          <button id="retitle" class="small" hidden>保存，重做这一天</button></div>
+        ${stale(made) ? `<div class="notice"><span>${stale(made)}</span><button id="redo" class="small">重做这一天</button></div>` : ""}
+        <h3>封面</h3><div class="strip" id="covers"></div>
+        <h3>样式</h3><div class="strip" id="looks"></div>
+        <h3>页面<small>点一下去掉或放回，按住拖动换顺序</small></h3><div class="pages" id="pages"></div>
+        ${video ? `<h3>视频<small>${Math.round(record.video.seconds)} 秒${record.video.sound ? "，带原声" : ""} · <a href="${full(video)}" download>下载</a></small></h3>
+          <video class="film" controls playsinline preload="metadata" src="${full(video)}"></video>` : ""}
+        ${record.video && record.video.skipped ? `<p class="quiet">视频没做：${esc(record.video.skipped)}</p>` : ""}
+        ${settingsFold(on, made)}
+        <details class="fold"><summary>为什么这样选</summary><table><tr><th>精选</th><th>时间</th><th>为什么</th></tr>
+          ${record.picks.map(p => `<tr><td>#${p.number}</td><td>${esc((p.time || "").slice(11, 16))}</td><td>${esc(RULES[p.rule] || p.rule)}${p.lead ? " · 主图" : ""}</td></tr>`).join("")}</table>
+          <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p>
+          ${skipped.length ? `<p class="quiet">这一天没做的封面：${skipped.map(p => `${esc(p.name)}（${esc(skip(p.skipped))}）`).join("，")}</p>` : ""}</details>
+      </div>
+    </section>`;
+  const $ = id => document.getElementById(id);
+  const strip = $("slides"), note = $("note");
+  const at = () => Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+  let current = 0;
+  const mark = () => {
+    const i = current = at(), total = strip.children.length;
+    [...$("dots").children].forEach((d, k) => d.classList.toggle("on", k === i));
+    $("counter").textContent = total ? `${Math.min(i + 1, total)} / ${total}` : "";
+  };
+  const go = i => strip.scrollTo({left: i * strip.clientWidth, behavior: "smooth"});
+  function paintStage(keep) {
+    const list = slides(), i = keep ? Math.min(at(), list.length - 1) : 0;
+    strip.innerHTML = list.map((f, k) => `<figure class="slide"><img src="${esc(full(f))}" alt="" loading="${k < 2 ? "eager" : "lazy"}" decoding="async"></figure>`).join("");
+    $("dots").innerHTML = list.map((_, k) => `<i data-i="${k}"></i>`).join("");
+    strip.scrollLeft = Math.max(0, i) * strip.clientWidth;
+    mark();
+    label();
+    note.textContent = state.look === "original" && lives ? `原图里 ${lives} 张是实况照片，用 iPhone 上的梧桐记存进相册时会动。` : "";
+  }
+  const label = () => { $("zip").textContent = `下载这一组 · ${slides().length} 张`; };
+  function paintPages() {
+    let n = 0;
+    $("pages").innerHTML = state.order.map(f => `<button class="page${state.drop.has(f) ? " out" : ""}${drag && drag.file === f ? " hole" : ""}" data-file="${esc(f)}"
+      aria-pressed="${!state.drop.has(f)}" title="${state.drop.has(f) ? "放回这一页" : "去掉这一页"}"><img src="${esc(small(shown(f)))}" alt="" draggable="false">
+      <b>${state.drop.has(f) ? "×" : ++n}</b></button>`).join("");
+  }
+  function paint(keep) {
+    $("covers").innerHTML = posters.map(p => `<button class="tile${state.cover === p.file ? " on" : ""}" data-cover="${esc(p.file)}"><img src="${esc(small(p.file))}" alt="" loading="lazy"><span>${esc(p.name)}</span></button>`).join("") +
+      `<button class="tile${state.cover ? "" : " on"}" data-cover=""><div class="none">∅</div><span>不加封面</span></button>`;
+    $("looks").innerHTML = looks.map(l => `<button class="tile${state.look === l.id ? " on" : ""}" data-look="${esc(l.id)}"><img src="${esc(small(l.files[pages.indexOf(state.order.find(f => !state.drop.has(f)) || pages[0])] || l.files[0]))}" alt="" loading="lazy"><span>${esc(l.name)}</span></button>`).join("");
+    paintPages();
+    paintStage(keep);
+  }
+  let timer;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (drag) return save();
+      try {
+        await send(`trips/${name}/days/${date}/choice`, "PUT", {cover: state.cover, look: state.look, order: state.order, drop: [...state.drop]});
+        if (!note.textContent) note.textContent = "已存下这一组，手机上打开也是这样。";
+      } catch (err) { note.textContent = "没存上：" + err.message; }
+    }, 450);
+  };
+  $("covers").onclick = e => {
+    const tile = e.target.closest("[data-cover]");
+    if (!tile) return;
+    state.cover = tile.dataset.cover || null; paint(false); save();
+  };
+  $("looks").onclick = e => {
+    const tile = e.target.closest("[data-look]");
+    if (!tile) return;
+    state.look = tile.dataset.look; paint(true); save();
+    if (state.cover && at() === 0 && slides().length > 1) go(1);
+  };
+  strip.addEventListener("scroll", () => requestAnimationFrame(mark), {passive: true});
+  $("dots").onclick = e => { if (e.target.dataset.i) go(+e.target.dataset.i); };
+  $("prev").onclick = () => go(Math.max(0, at() - 1));
+  $("next").onclick = () => go(Math.min(strip.children.length - 1, at() + 1));
+  $("reset").onclick = () => { Object.assign(state, fresh()); paint(false); save(); };
+  $("zip").onclick = async () => {
+    const button = $("zip"), list = slides();
+    button.disabled = true; button.textContent = "正在打包…";
+    try {
+      const files = await Promise.all(list.map(async (f, k) => ({name: `${String(k + 1).padStart(2, "0")}.jpg`,
+        data: new Uint8Array(await (await fetch(full(f), {credentials: "same-origin"})).arrayBuffer())})));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(zip(files));
+      a.download = `梧桐记-${date}-${look().name}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (err) { note.textContent = "没打包成：" + err.message; }
+    button.disabled = false; label();
+  };
+
+  // A page is dropped or kept by a tap, and moved by dragging it: at once with a mouse, after a long press on a touch screen.
+  let drag = null, press = null;
+  const tileAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest("#pages .page"); };
+  function begin(tile, x, y) {
+    drag = {file: tile.dataset.file, ghost: tile.cloneNode(true)};
+    drag.ghost.classList.add("ghost");
+    document.body.append(drag.ghost);
+    tile.classList.add("hole");
+    follow(x, y);
+  }
+  function follow(x, y) {
+    drag.ghost.style.left = x + "px"; drag.ghost.style.top = y + "px";
+    const over = tileAt(x, y);
+    if (over && over.dataset.file !== drag.file) {
+      // The page dragged takes the place of the page under it, which moves one place towards where the dragged page was.
+      // The tiles move rather than being drawn again: a touch goes on reaching the page only while the tile it began on stays in it.
+      const from = state.order.indexOf(drag.file), to = state.order.indexOf(over.dataset.file);
+      const tile = pagesBox.querySelector(`[data-file="${CSS.escape(drag.file)}"]`);
+      state.order.splice(from, 1);
+      state.order.splice(to, 0, drag.file);
+      if (to > from) over.after(tile); else over.before(tile);
+      let n = 0;
+      for (const t of pagesBox.children) t.querySelector("b").textContent = state.drop.has(t.dataset.file) ? "×" : ++n;
+    }
+  }
+  function finish(moved) {
+    if (drag) { drag.ghost.remove(); drag = null; paint(true); save(); return; }
+    if (!moved && press) {
+      const f = press.tile.dataset.file;
+      if (state.drop.has(f)) state.drop.delete(f); else if (state.order.length - state.drop.size > 1) state.drop.add(f);
+      paint(true); save();
+    }
+  }
+  const pagesBox = $("pages");
+  pagesBox.addEventListener("click", e => e.preventDefault());
+  pagesBox.addEventListener("keydown", e => {
+    const tile = e.target.closest(".page");
+    if (!tile || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const f = tile.dataset.file, i = state.order.indexOf(f), j = i + (e.key === "ArrowLeft" ? -1 : 1);
+    if (j < 0 || j >= state.order.length) return;
+    state.order.splice(i, 1); state.order.splice(j, 0, f);
+    paint(true); save();
+    pagesBox.querySelector(`[data-file="${CSS.escape(f)}"]`).focus();
+  });
+  pagesBox.addEventListener("keyup", e => {
+    const tile = e.target.closest(".page");
+    if (tile && (e.key === "Enter" || e.key === " ")) { press = {tile}; finish(false); press = null; pagesBox.querySelector(`[data-file="${CSS.escape(tile.dataset.file)}"]`).focus(); }
+  });
+  pagesBox.addEventListener("mousedown", e => {
+    const tile = e.target.closest(".page");
+    if (!tile || e.button !== 0) return;
+    e.preventDefault();
+    press = {tile, x: e.clientX, y: e.clientY, moved: false};
+    const move = m => {
+      if (!drag && Math.hypot(m.clientX - press.x, m.clientY - press.y) > 6) { press.moved = true; begin(press.tile, m.clientX, m.clientY); }
+      else if (drag) follow(m.clientX, m.clientY);
+    };
+    const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); finish(press.moved); press = null; };
+    addEventListener("mousemove", move);
+    addEventListener("mouseup", up);
+  });
+  pagesBox.addEventListener("touchstart", e => {
+    const tile = e.target.closest(".page");
+    if (!tile || e.touches.length > 1) return;
+    if (drag) finish(true);
+    const touch = e.touches[0];
+    press = {tile, x: touch.clientX, y: touch.clientY, moved: false};
+    press.timer = setTimeout(() => { if (press && !press.moved) { navigator.vibrate && navigator.vibrate(8); begin(tile, press.x, press.y); } }, 320);
+  }, {passive: true});
+  pagesBox.addEventListener("touchmove", e => {
+    if (!press) return;
+    const touch = e.touches[0];
+    if (drag) { e.preventDefault(); follow(touch.clientX, touch.clientY); return; }
+    if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > 8) { press.moved = true; clearTimeout(press.timer); }
+  }, {passive: false});
+  const lift = e => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (drag || !press.moved) e.preventDefault();
+    finish(press.moved);
+    press = null;
+  };
+  pagesBox.addEventListener("touchend", lift);
+  pagesBox.addEventListener("touchcancel", e => { if (press) { clearTimeout(press.timer); press.moved = true; lift(e); } });
+
+  const title = $("title"), retitle = $("retitle");
+  title.oninput = () => { retitle.hidden = title.value.trim() === (record.title || ""); };
+  title.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); if (!retitle.hidden) retitle.click(); else title.blur(); } };
+  retitle.onclick = async () => {
+    retitle.disabled = true;
+    try {
+      const story = await api(`trips/${name}/story`), words = title.value.trim();
+      story.days = story.days || {};
+      const own = {...(story.days[date] || {})};
+      if (words) own.title = words; else delete own.title;
+      story.days[date] = own;
+      await post(`trips/${name}/story`, story);
+      await build(name, date);
+    } catch (err) { note.textContent = "标题没存上：" + err.message; retitle.disabled = false; }
+  };
+  $("again").onclick = () => build(name, date);
+  const redo = $("redo");
   if (redo) redo.onclick = () => build(name, date);
+  paint(false);
+  window.onresize = () => { if (strip.isConnected) strip.scrollLeft = current * strip.clientWidth; };
 }
 
 async function build(name, date) {
@@ -231,6 +490,7 @@ async function route() {
     if (parts[0] === "trip" && parts[1]) await trip(parts[1]);
     else if (parts[0] === "day" && parts[1] && parts[2]) await day(parts[1], parts[2]);
     else await trips();
+    scrollTo(0, 0);
   } catch (err) {
     if (err.message !== "需要登录") view.innerHTML = `<p class="quiet">出错了：${esc(err.message)}</p>`;
   }
