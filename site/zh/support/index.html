@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>支持 · 梧桐记</title>
+<meta name="description" content="梧桐记的帮助和常见问题。">
+<meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15120f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../assets/icon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="wrap top">
+  <a class="brand" href="../../zh/"><img src="../../assets/icon-64.png" alt="" width="30" height="30">梧桐记</a>
+  <nav class="nav" aria-label="网站">
+    <a class="wide" href="../../zh/#how">怎么用</a>
+    <a href="../../zh/privacy/">隐私</a>
+    <a href="../../zh/support/" aria-current="page">支持</a>
+    <a href="../../support/" lang="en" hreflang="en">English</a>
+  </nav>
+</header>
+<main id="main" class="doc">
+  <h1>支持</h1>
+  <p class="summary">梧桐记正在内测。需要帮助、有问题或发现错误，请在 GitHub 上提 issue。issue 是公开的，请不要附上有人的照片、地址或位置。</p>
+  <a class="btn primary" href="https://github.com/yueli901/Sycamo/issues/new">提一个 issue</a>
+
+  <h2>常见问题</h2>
+  <h3>需要准备什么？</h3>
+  <p>一台常开在家里的电脑，macOS 或 Linux，装有 Python 3.10、3.11 或 3.12，用来运行梧桐记服务。一部 iOS 17 或更新系统的 iPhone 用 App，或者任何浏览器用服务的网页。再用 Tailscale 组一个私有网络，把它们连起来。</p>
+
+  <h3>能先试试吗？</h3>
+  <p>可以。不用 App，引擎就能在任何 Mac 或 Linux 电脑上做出一趟样例旅行，步骤见 GitHub 上的<a href="https://github.com/yueli901/Sycamo/blob/main/README.zh-CN.md#先跑一遍示例">中文说明</a>。</p>
+
+  <h3>App 上架了吗？</h3>
+  <p>还没有。iPhone App 正在内测。</p>
+
+  <h3>照片存在哪里？</h3>
+  <p>存在你自己的电脑上，在服务的文件夹里。原片从不改动，也不会发给我们。详见<a href="../privacy/">隐私政策</a>。</p>
+
+  <h3>几个人能往同一趟旅行里加照片吗？</h3>
+  <p>可以。每个人的手机或浏览器用各自的口令连到同一个服务，往同一趟旅行里加，所有设备都会对到同一个时钟上。</p>
+
+  <h3>能改它挑的吗？</h3>
+  <p>可以。把一页的照片换成这一天没选上的另一张，去掉或挪动页面，换封面或样式，改这一天的标题和每一页的那句话。每个改动都由服务保存，手机和浏览器里看到的一样。</p>
+
+  <h3>怎么让一部手机连不上？</h3>
+  <p>在服务所在的电脑上运行 <code>sycamo serve /srv/sycamo --remove-device NAME</code>，换成服务的文件夹和这部设备的名字，它的口令立刻撤回。</p>
+
+  <h3>代码公开吗？</h3>
+  <p>引擎源码公开，采用 Functional Source License 1.1（MIT Future License）。除了拿去做和梧桐记竞争的产品或服务，可以为任何目的使用、修改和分享，每个版本发布两年后转为 MIT 许可。iPhone App 的代码不公开。</p>
+</main>
+<footer class="wrap foot">
+  <span>© 2026 <a href="https://yueli.dev">Yue Li</a></span>
+  <nav aria-label="更多">
+    <a href="../../zh/privacy/">隐私</a>
+    <a href="../../zh/support/">支持</a>
+    <a href="https://github.com/yueli901/Sycamo">GitHub</a>
+    <a href="../../support/" lang="en" hreflang="en">English</a>
+  </nav>
+</footer>
+</body>
+</html>

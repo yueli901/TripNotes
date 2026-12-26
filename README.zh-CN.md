@@ -10,7 +10,7 @@
 
 成品是印刷的书。没有信息流、账号或云端服务。录音不会被播放，也不会嵌入书中，只用于找回旅行者自己的原话。
 
-[在线演示](https://yueli.dev/labs/sycamo/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
+[网站](https://yueli901.github.io/Sycamo/zh/) · [在线演示](https://yueli.dev/labs/sycamo/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
 
 ## 先跑一遍示例
 
@@ -91,7 +91,7 @@ sycamo example
 - **视频。** `sycamo frames` 把视频片段的静帧存成照片。1080p 的一帧只有两百万像素，印满一页约 230 dpi，不及照片。视频里的声音不转写，PQ 格式的 HDR 片段会被跳过。
 - **地图。** 路线页是没有底图的示意图。停留点只来自照片里的定位，只用相机拍的一段路没有停留点，建议的地名也可能不对。`stops.private.json` 列出每个停留点和它的候选地名。
 - **判断。** 录音里说出了当天的地名时，摘句留在它所讲的停留点。没有说出地名时，按话题配文可能把两次用餐混淆，也会漏掉隐含的指代。付印前请通读校样。
-- **界面。** 没有手机或桌面 App。复核在本地 HTML 页面中完成，编辑通过故事文件完成。
+- **界面。** 家用服务的网页和复核页面只有中文。iPhone App 正在内测，不在这个仓库里。
 
 ## 用自己的照片做书
 

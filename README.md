@@ -10,7 +10,7 @@ Sycamo turns the photographs from one trip, and optionally a few voice memos, in
 
 The printed book is the product. There is no feed, no account and no cloud service. Recordings are never played back or embedded in the book. They exist only to recover the traveller's own words for the page.
 
-[Interactive demo](https://yueli.dev/labs/sycamo/) · [中文说明](README.zh-CN.md) · [Workflow diagram](docs/workflow.en.svg) · [Example trip](examples/lisboa-porto/)
+[Website](https://yueli901.github.io/Sycamo/) · [Interactive demo](https://yueli.dev/labs/sycamo/) · [中文说明](README.zh-CN.md) · [Workflow diagram](docs/workflow.en.svg) · [Example trip](examples/lisboa-porto/)
 
 ## Try it
 
@@ -91,7 +91,7 @@ Not implemented, or deliberately left to a person:
 - **Video.** `sycamo frames` saves still frames of clips as photographs. A frame of a Full HD clip has two megapixels, so across a full page it reaches about 230 dots per inch, less than a photograph does. The sound of a clip is not transcribed. HDR clips in the PQ format are skipped.
 - **Maps.** The route page is a diagram without a base map. Stops come from the positions in photographs alone, so a stretch photographed only with a camera has none, and a proposed name can be the wrong one. `stops.private.json` lists every stop with its proposals.
 - **Judgement.** Where a day's recordings name its stops, an excerpt stays at the stop it tells of. Where they do not, matching by topic can pair a memo with the wrong meal or miss an implied reference. Proofs should be read before printing.
-- **Interface.** There is no mobile or desktop app. Review happens in the local HTML pages and editing happens in the story file.
+- **Interface.** The pages of the household service and the review pages are in Chinese only. The iPhone app is in private testing and is not part of this repository.
 
 ## Your own trip
 

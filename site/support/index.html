@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support · Sycamo</title>
+<meta name="description" content="Help with Sycamo, and answers to common questions.">
+<meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15120f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/icon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="../"><img src="../assets/icon-64.png" alt="" width="30" height="30">Sycamo</a>
+  <nav class="nav" aria-label="Site">
+    <a class="wide" href="../#how">How it works</a>
+    <a href="../privacy/">Privacy</a>
+    <a href="../support/" aria-current="page">Support</a>
+    <a href="../zh/support/" lang="zh-CN" hreflang="zh-CN">中文</a>
+  </nav>
+</header>
+<main id="main" class="doc">
+  <h1>Support</h1>
+  <p class="summary">Sycamo is in private testing. For help, a question or a fault, open an issue on GitHub. Issues are public, so leave out photographs of people, addresses and positions.</p>
+  <a class="btn primary" href="https://github.com/yueli901/Sycamo/issues/new">Open an issue</a>
+
+  <h2>Questions</h2>
+  <h3>What do I need?</h3>
+  <p>A computer that stays on at home, running macOS or Linux with Python 3.10, 3.11 or 3.12, for the Sycamo service. An iPhone with iOS 17 or later for the app, or any browser for the service's pages. And a private network made with Tailscale that joins them.</p>
+
+  <h3>Can I try it first?</h3>
+  <p>Yes. The engine builds an example trip on any Mac or Linux computer, without the app. The steps are in the <a href="https://github.com/yueli901/Sycamo#try-it">README on GitHub</a>.</p>
+
+  <h3>Is the app on the App Store?</h3>
+  <p>Not yet. The iPhone app is in private testing.</p>
+
+  <h3>Where are my photographs kept?</h3>
+  <p>On your own computer, in the service's folder. Originals are never changed, and nothing is sent to us. The <a href="../privacy/">privacy policy</a> has the details.</p>
+
+  <h3>Can several travellers add to one trip?</h3>
+  <p>Yes. Each traveller's phone or browser joins the same service with a token of its own and adds to the same trip, where every device is put on one clock.</p>
+
+  <h3>Can I change what it chose?</h3>
+  <p>Yes. Swap a page's photograph for one the day passed over, leave pages out or move them, choose another cover or look, and rewrite the day's title and each page's line. Each choice is kept by the service, so the phone and the browser show the same.</p>
+
+  <h3>How do I cut off a phone?</h3>
+  <p>Run <code>sycamo serve /srv/sycamo --remove-device NAME</code> on the service's computer, with the service's folder and the device's name. Its token is withdrawn at once.</p>
+
+  <h3>Is the code public?</h3>
+  <p>The engine is source available under the Functional Source License 1.1, MIT Future License. You may use, change and share it for any purpose except offering it to others as a competing product or service, and each version becomes MIT two years after its release. The iPhone app's code is not published.</p>
+</main>
+<footer class="wrap foot">
+  <span>© 2026 <a href="https://yueli.dev">Yue Li</a></span>
+  <nav aria-label="More">
+    <a href="../privacy/">Privacy</a>
+    <a href="../support/">Support</a>
+    <a href="https://github.com/yueli901/Sycamo">GitHub</a>
+    <a href="../zh/support/" lang="zh-CN" hreflang="zh-CN">中文</a>
+  </nav>
+</footer>
+</body>
+</html>
