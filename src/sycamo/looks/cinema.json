@@ -1,0 +1,14 @@
+{
+  "id": "cinema",
+  "version": 1,
+  "name": "电影",
+  "rank": 55,
+  "ground": "#070707",
+  "elements": [
+    {"kind": "photo", "box": [0, 120, 1440, 1600], "wide": [0, 510, 1440, 900], "mat": "#070707", "grade": "cinema"},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [96, 1744, 1248, 72], "wide_box": [96, 1500, 1248, 72], "font": "serif", "weight": 500, "size": 54, "tracking": 3, "lines": 1, "least": 30, "align": "center", "colour": "#f2ede3"},
+    {"kind": "text", "on": "first", "text": ["{latin}", "{weekday_en}"], "box": [96, 1822, 1248, 50], "wide_box": [96, 1580, 1248, 50], "font": "display-italic", "size": 36, "lines": 1, "align": "center", "colour": "#a9a293"},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{time}"], "box": [96, 1744, 1248, 72], "wide_box": [96, 1500, 1248, 72], "font": "serif", "weight": 500, "size": 52, "tracking": 3, "lines": 1, "least": 30, "align": "center", "colour": "#f2ede3"},
+    {"kind": "text", "on": "rest", "text": "{time}", "box": [96, 1822, 1248, 50], "wide_box": [96, 1580, 1248, 50], "font": "display-italic", "size": 36, "lines": 1, "align": "center", "colour": "#a9a293"}
+  ]
+}

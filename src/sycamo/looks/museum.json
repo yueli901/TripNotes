@@ -1,0 +1,21 @@
+{
+  "id": "museum",
+  "version": 1,
+  "name": "画框",
+  "rank": 45,
+  "ground": "#e5e0d7",
+  "grain": 0.012,
+  "elements": [
+    {"kind": "shade", "from": 1920, "to": 1240, "alpha": 0.1},
+    {"kind": "rule", "box": [230, 160, 980, 1240], "wide_box": [122, 402, 1196, 896], "colour": "#1e1c1a", "shadow": true},
+    {"kind": "rule", "box": [260, 190, 920, 1180], "wide_box": [150, 430, 1140, 840], "colour": "#fbfaf6"},
+    {"kind": "rule", "box": [356, 286, 728, 968], "wide_box": [236, 516, 968, 648], "colour": "#ddd7cc"},
+    {"kind": "photo", "box": [360, 290, 720, 960], "wide": [240, 520, 960, 640], "mat": "#fbfaf6"},
+    {"kind": "rule", "box": [850, 1500, 360, 196], "wide_box": [958, 1390, 360, 196], "colour": "#fbfaf6", "shadow": true},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [878, 1524, 304, 84], "wide_box": [986, 1414, 304, 84], "font": "serif", "weight": 600, "size": 34, "lines": 2, "least": 22, "colour": "#1e1c1a"},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{title}"], "box": [878, 1524, 304, 84], "wide_box": [986, 1414, 304, 84], "font": "serif", "weight": 600, "size": 34, "lines": 2, "least": 22, "colour": "#1e1c1a"},
+    {"kind": "text", "text": ["{city}, {year}", "{year}"], "box": [878, 1616, 304, 34], "wide_box": [986, 1506, 304, 34], "font": "serif", "weight": 430, "size": 25, "lines": 1, "colour": "#55514a"},
+    {"kind": "text", "text": ["{time}", "{weekday}"], "box": [878, 1654, 304, 30], "wide_box": [986, 1544, 304, 30], "font": "bodoni", "weight": 500, "size": 24, "tracking": 2, "lines": 1, "colour": "#55514a"},
+    {"kind": "text", "text": "{page}", "box": [96, 1820, 300, 36], "font": "bodoni", "weight": 500, "size": 24, "tracking": 4, "lines": 1, "colour": "#8d877c"}
+  ]
+}

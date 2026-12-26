@@ -4,7 +4,8 @@ type and page number on every page, as a series posted to 小红书 keeps them.
 A look is a JSON file in `looks/` in the vocabulary of the poster templates: its `id`, `version`, `name`,
 `rank`, `ground`, `grain` and `elements`. Its one `photo` element takes the page's photograph, cut to its
 box when that loses little and nobody, else set whole on its `mat`, which may be `blur`, the photograph
-itself enlarged, blurred and darkened. A landscape photograph takes the element's `wide` box instead when
+itself enlarged, blurred and darkened, and its tone and the date a film camera prints stay within the
+photograph. A landscape photograph takes the element's `wide` box instead when
 one is given, and the other elements then take their `wide_box`. An element shown only on the first page,
 the pages after it or the last says so with `on`. `angles` turns the photograph of page k by the k-th
 angle, round again. A page without a photograph of its own, the route card or the food page, is set in the
@@ -56,12 +57,13 @@ def blurred(path, size):
 
 
 def framed(path, width, height, size, mat, design):
-    """The whole of a picture of width by height inside size, on its mat."""
+    """The whole of a picture of width by height inside size, on its mat, and the box of the mat it fills."""
     scale = min(size[0] / width, size[1] / height)
     whole = cut(path, [0, 0, 1, 1], (max(1, round(width * scale)), max(1, round(height * scale))))
     tile = blurred(path, size) if mat == "blur" else Image.new("RGB", size, colour(mat, design))
-    tile.paste(whole, ((size[0] - whole.width) // 2, (size[1] - whole.height) // 2))
-    return tile
+    left, top = (size[0] - whole.width) // 2, (size[1] - whole.height) // 2
+    tile.paste(whole, (left, top))
+    return tile, (left, top, left + whole.width, top + whole.height)
 
 
 def fits(pick, size):
@@ -89,12 +91,15 @@ def page(look, day, prints, design, entry, pick, k, total, ground):
             target = tuple(e["box"][2:])
             if own:
                 found = fits(pick, target)
-                image = cut(path, found["box"], target) if found else framed(path, pick["width"], pick["height"], target, e.get("mat", "paper"), design)
+                if found:
+                    image = cut(path, found["box"], target)
+                else:
+                    image, e["within"] = framed(path, pick["width"], pick["height"], target, e.get("mat", "paper"), design)
             else:
                 with Image.open(path) as shown:
                     width, height = shown.size
-                image = framed(path, width, height, target, e.get("mat", "paper"), design)
-                e = {key: value for key, value in e.items() if key not in ("film", "stamp", "mono")}
+                image, _ = framed(path, width, height, target, e.get("mat", "paper"), design)
+                e = {key: value for key, value in e.items() if key not in ("film", "stamp", "mono", "grade")}
             if "angles" in e:
                 e["angle"] = e["angles"][(k - 1) % len(e["angles"])]
             place(canvas, image, e, design, seed, values)

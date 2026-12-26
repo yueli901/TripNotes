@@ -1,0 +1,18 @@
+{
+  "id": "mono",
+  "version": 1,
+  "name": "黑白",
+  "rank": 25,
+  "ground": "#f1efe9",
+  "grain": 0.018,
+  "elements": [
+    {"kind": "photo", "box": [96, 150, 1032, 1376], "wide": [96, 300, 1248, 832], "mat": "#f1efe9", "grade": "mono"},
+    {"kind": "text", "on": "first", "vertical": true, "text": ["{title}", "{city}"], "box": [1190, 150, 154, 1376], "wide_box": [1190, 1190, 154, 600], "font": "serif", "weight": 600, "size": 92, "lines": 2, "least": 48, "colour": "#1d1c1a"},
+    {"kind": "text", "on": "rest", "vertical": true, "text": ["{spot}", "{title}"], "box": [1190, 150, 154, 1376], "wide_box": [1190, 1190, 154, 600], "font": "serif", "weight": 600, "size": 64, "lines": 2, "least": 40, "colour": "#4a4741"},
+    {"kind": "text", "text": ["{time}    {spot}", "{time}", "{month:02}.{dayn:02}"], "box": [96, 1580, 900, 48], "wide_box": [96, 1190, 900, 48], "font": "serif", "weight": 430, "size": 30, "tracking": 3, "lines": 1, "least": 22, "colour": "#5d5a54"},
+    {"kind": "text", "on": "first", "text": ["{latin}", "{city}"], "box": [96, 1640, 900, 52], "wide_box": [96, 1250, 900, 52], "font": "display-italic", "size": 36, "lines": 1, "colour": "#8a867e"},
+    {"kind": "rule", "box": [1226, 1676, 112, 112], "wide_box": [96, 1676, 112, 112], "colour": "#a8322a", "radius": 10},
+    {"kind": "text", "vertical": true, "text": "梧桐", "box": [1252, 1686, 60, 92], "wide_box": [122, 1686, 60, 92], "font": "serif", "weight": 700, "size": 42, "least": 30, "valign": "center", "colour": "#f6efe6"},
+    {"kind": "text", "text": "{page}", "box": [96, 1800, 400, 40], "wide_box": [240, 1748, 400, 40], "font": "bodoni", "weight": 500, "size": 24, "tracking": 4, "lines": 1, "colour": "#8a867e"}
+  ]
+}

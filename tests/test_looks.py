@@ -93,6 +93,40 @@ class Looks(unittest.TestCase):
             self.assertFalse(near(at(first, 720, 960), PORTRAIT), at(first, 720, 960))
             self.assertTrue(near(at(third, 720, 960), ROUTE), at(third, 720, 960))
 
+    def test_a_grade_tones_a_photograph_of_the_day_and_leaves_a_page_that_is_no_photograph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            for grade in ("ccd", "cinema", "mono"):
+                look = dict(id=grade, version=1, name=grade, rank=1, ground="white",
+                            elements=[dict(kind="photo", box=[0, 0, *SIZE], mat="blur", grade=grade)])
+                first, _, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
+                self.assertGreater(np.abs(at(first, 720, 960) - PORTRAIT).max(), 6, (grade, at(first, 720, 960)))
+                self.assertTrue(near(at(third, 720, 960), ROUTE), (grade, at(third, 720, 960)))
+            # The last is mono, grey in every channel alike.
+            self.assertLess(np.ptp(at(first, 720, 960)), 4, at(first, 720, 960))
+            with self.assertRaisesRegex(ValueError, "No grade sepia"):
+                L.dress(dict(look, elements=[dict(kind="photo", box=[0, 0, *SIZE], grade="sepia")]), day, prints, DESIGN, carousel)
+
+    def test_a_photograph_set_whole_on_a_mat_keeps_its_tone_and_its_date_within_itself(self):
+        mat = (32, 48, 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            for ground in ("#203040", "blur"):
+                look = dict(id="dated", version=1, name="dated", rank=1, ground="#203040",
+                            elements=[dict(kind="photo", box=[0, 0, *SIZE], mat=ground, film=True, stamp=60)])
+                second = prints / L.dress(look, day, prints, DESIGN, carousel)[1]
+                with Image.open(second) as image:
+                    a = np.asarray(image.convert("RGB"), dtype=int)
+                # The landscape of 640 by 360 is set whole across the page, 1440 by 810 from 555 down, and
+                # the date a film camera prints is orange, where the landscape is red.
+                lit = (a[..., 0] > 200) & (a[..., 1] > 120)
+                self.assertGreater(lit[1250:1365, 900:].sum(), 200, ground)
+                self.assertEqual(lit[1365:].sum(), 0, ground)
+                self.assertFalse(near(at(second, 720, 960), LANDSCAPE), (ground, at(second, 720, 960)))
+                if ground != "blur":
+                    # A mat of one colour keeps its colour, where film would lift it.
+                    self.assertTrue(near(at(second, 720, 200), mat), at(second, 720, 200))
+
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):
             L.looks(["nonesuch"])

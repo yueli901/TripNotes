@@ -369,6 +369,31 @@ def film(image, seed):
     return grained(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), .02, seed)
 
 
+def graded(image, grade, seed):
+    """A photograph in a grade. ccd is the bright, cool colour of an early digital camera, its light
+    blooming. cinema is the still of a film, teal in the shadows and warm in the light over lifted blacks.
+    mono is a black and white of full contrast, in which a blue sky darkens as under a yellow filter."""
+    a = np.asarray(image.convert("RGB"), dtype=np.float32) / 255
+    y = (a @ np.array([.299, .587, .114], dtype=np.float32))[..., None]
+    if grade == "ccd":
+        a = .5 + (y + (a - y) * 1.2 - .5) * 1.06 + y * np.array([-.012, 0, .03], dtype=np.float32)
+        light = Image.fromarray((np.clip((y[..., 0] - .72) / .28, 0, 1) * 255).astype(np.uint8))
+        a = a + np.asarray(light.filter(ImageFilter.GaussianBlur(image.width / 70)), dtype=np.float32)[..., None] / 255 * .22
+        grain = .014
+    elif grade == "cinema":
+        a = y + (a - y) * .82
+        a = a + (1 - y) ** 2 * np.array([-.03, .015, .05], dtype=np.float32) + y ** 1.6 * np.array([.06, .02, -.05], dtype=np.float32)
+        a = .02 + (.5 + (a - .5) * 1.1) * .96
+        grain = .012
+    elif grade == "mono":
+        g = np.clip(.5 + (a @ np.array([.36, .54, .10], dtype=np.float32) - .5) * 1.12, 0, 1)
+        a = np.repeat((g * .55 + g * g * (3 - 2 * g) * .45)[..., None], 3, axis=2)
+        grain = .02
+    else:
+        raise ValueError(f"No grade {grade}. There are ccd, cinema and mono")
+    return grained(Image.fromarray((np.clip(a, 0, 1) * 255).round().astype(np.uint8)), grain, seed)
+
+
 def stamp(image, text, height):
     """The date a film camera prints in the corner: orange segments, a little slanted, with a glow."""
     w, t = height * .56, height * .13
@@ -595,15 +620,30 @@ def perforated(alpha, spec):
 
 def place(canvas, image, e, design, seed, values=None):
     """A photograph into its slot, with the shape, the frame and its caption, the turn and the shadow
-    that the slot asks for."""
+    that the slot asks for. A photograph set whole on a mat fills the part of the slot named `within`.
+    On a mat of one colour it takes its tone there and leaves the mat as it is, and on any mat the date
+    a film camera prints goes in its own corner."""
     x, y, w, h = e["box"]
+    within = e.get("within")
+    flat = within if within and e.get("mat") != "blur" else None
+    toned = image.crop(flat) if flat else image
     if e.get("mono"):
-        image = ImageOps.grayscale(image).convert("RGB")
+        toned = ImageOps.grayscale(toned).convert("RGB")
     if e.get("film"):
-        image = film(image, seed)
+        toned = film(toned, seed)
+    if e.get("grade"):
+        toned = graded(toned, e["grade"], seed)
+    if flat:
+        image = image.copy()
+        image.paste(toned, flat[:2])
+    else:
+        image = toned
     if e.get("stamp") and values:
-        # A stamp of true is a fifteenth of the slot's height, a number its height in pixels.
-        stamp(image, values["film"], max(26, h // 15) if e["stamp"] is True else int(e["stamp"]))
+        # A stamp of true is a fifteenth of the photograph's height, a number its height in pixels.
+        dated = image.crop(within) if within else image
+        stamp(dated, values["film"], max(26, (within[3] - within[1] if within else h) // 15) if e["stamp"] is True else int(e["stamp"]))
+        if within:
+            image.paste(dated, within[:2])
     mask = Image.new("L", (w, h), 255)
     shape = e.get("shape", "rect")
     if shape != "rect" or e.get("radius"):

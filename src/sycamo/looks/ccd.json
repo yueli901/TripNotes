@@ -1,0 +1,10 @@
+{
+  "id": "ccd",
+  "version": 1,
+  "name": "数码",
+  "rank": 35,
+  "ground": "black",
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 1440, 1920], "mat": "blur", "grade": "ccd", "stamp": 64}
+  ]
+}

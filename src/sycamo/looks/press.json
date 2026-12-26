@@ -1,0 +1,32 @@
+{
+  "id": "press",
+  "version": 1,
+  "name": "报纸",
+  "rank": 75,
+  "ground": "#ece6d7",
+  "grain": 0.03,
+  "elements": [
+    {"kind": "rule", "box": [96, 92, 1248, 3], "colour": "#1b1916"},
+    {"kind": "text", "text": ["{city}", "{latin}"], "box": [96, 108, 1248, 180], "font": "display", "weight": 800, "size": 160, "lines": 1, "least": 90, "align": "center", "colour": "#1b1916"},
+    {"kind": "rule", "box": [96, 300, 1248, 4], "colour": "#1b1916"},
+    {"kind": "rule", "box": [96, 310, 1248, 1], "colour": "#1b1916"},
+    {"kind": "text", "text": "Nº {issue:02}", "box": [96, 322, 360, 38], "font": "bodoni", "weight": 600, "size": 26, "tracking": 3, "lines": 1, "colour": "#1b1916"},
+    {"kind": "text", "text": ["{weekday_en}  ·  {month:02}.{dayn:02}.{year}", "{month:02}.{dayn:02}.{year}"], "box": [420, 322, 600, 38], "font": "bodoni", "weight": 500, "size": 26, "tracking": 3, "lines": 1, "align": "center", "colour": "#1b1916"},
+    {"kind": "text", "text": "{page}", "box": [984, 322, 360, 38], "font": "bodoni", "weight": 500, "size": 26, "tracking": 3, "lines": 1, "align": "right", "colour": "#1b1916"},
+    {"kind": "rule", "box": [96, 370, 1248, 1], "colour": "#1b1916"},
+    {"kind": "rule", "box": [96, 377, 1248, 4], "colour": "#1b1916"},
+    {"kind": "text", "on": "first", "text": ["{title}", "{latin}"], "box": [96, 416, 1248, 132], "font": "serif", "weight": 800, "size": 104, "lines": 1, "least": 60, "align": "center", "colour": "#1b1916"},
+    {"kind": "text", "on": "rest", "text": ["{title}", "{latin}"], "box": [96, 424, 1248, 116], "font": "serif", "weight": 700, "size": 84, "lines": 1, "least": 52, "align": "center", "colour": "#1b1916"},
+    {"kind": "photo", "box": [96, 580, 856, 1141], "wide": [96, 580, 1248, 832], "mat": "#ece6d7", "grade": "mono"},
+    {"kind": "text", "text": "TIME", "box": [992, 590, 352, 32], "wide_box": [96, 1456, 360, 32], "font": "bodoni", "weight": 600, "size": 26, "tracking": 6, "lines": 1, "colour": "#6b645a"},
+    {"kind": "text", "text": "{time}", "box": [992, 630, 352, 96], "wide_box": [96, 1494, 360, 96], "font": "bodoni", "weight": 500, "size": 76, "lines": 1, "colour": "#1b1916"},
+    {"kind": "rule", "box": [992, 960, 352, 2], "wide_box": [486, 1456, 2, 230], "colour": "#1b1916"},
+    {"kind": "text", "text": "PLACE", "box": [992, 990, 352, 32], "wide_box": [516, 1456, 420, 32], "font": "bodoni", "weight": 600, "size": 26, "tracking": 6, "lines": 1, "colour": "#6b645a"},
+    {"kind": "text", "text": ["{spot}", "{place}", "{latin}"], "box": [992, 1034, 352, 260], "wide_box": [516, 1498, 420, 190], "font": "serif", "weight": 600, "size": 46, "lines": 4, "least": 30, "colour": "#1b1916"},
+    {"kind": "rule", "box": [992, 1330, 352, 2], "wide_box": [966, 1456, 2, 230], "colour": "#1b1916"},
+    {"kind": "text", "text": "DATE", "box": [992, 1360, 352, 32], "wide_box": [996, 1456, 348, 32], "font": "bodoni", "weight": 600, "size": 26, "tracking": 6, "lines": 1, "colour": "#6b645a"},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [992, 1400, 352, 96], "wide_box": [996, 1494, 348, 96], "font": "bodoni", "weight": 500, "size": 76, "lines": 1, "colour": "#1b1916"},
+    {"kind": "text", "text": "{weekday}", "box": [992, 1504, 352, 56], "wide_box": [996, 1598, 348, 56], "font": "serif", "weight": 600, "size": 40, "lines": 1, "colour": "#1b1916"},
+    {"kind": "rule", "box": [96, 1786, 1248, 4], "colour": "#1b1916"}
+  ]
+}
