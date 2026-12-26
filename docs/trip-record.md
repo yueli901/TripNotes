@@ -34,7 +34,7 @@ This page describes layout 1. The number stands in `trip.private.json`, and it c
 - The identifier of a photograph or a recording is the SHA-256 of the file read: its original file, or the edit of a photograph made in Photos, which is read in its place. It changes only when such an edit arrives.
 - Taking the same file in twice changes nothing. A file found again adds a source to the entry it already has.
 - Only files with the same bytes are the same file. Likeness never makes two files one.
-- A choice is tied to an identifier. When the file is gone the choice moves to `lost`, and no other file takes it. Only an edit made in Photos takes the choices tied to the files it stands in for, with the times given them and the posts that show them, but a turn, a crop and the marks on faces name a part of the picture the edit may have changed, so they move to `lost` with that reason under `why`.
+- A choice is tied to an identifier. When the file is gone the choice moves to `lost`, and no other file takes it. Only an edit made in Photos takes the choices tied to the files it stands in for, with the times given them and the posts that show them, but a turn, a crop and the marks on faces name a part of the picture the edit may have changed, so they move to `lost` with that reason under `why`. A day's own `picks` and `captions` under `days` move the same way, and an entry of `lost` for one of them names its `day`.
 
 ## `trip`
 

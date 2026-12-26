@@ -145,11 +145,12 @@ def carry(story, rows, tracks=None):
     mapping = {n: now.get(h, edited.get(h)) for n, h in enumerate(old, 1) if h in now or h in edited}
     track = {n: t for n, h in enumerate(heard or [], 1) for t in tracks or [] if t["sha"] == h}
 
-    def move(key, n, value=None):
+    def move(key, n, value=None, day=None):
         n = place(key, n, old)
         redrawn = key in DRAWN and old[n - 1] in edited
         if n not in mapping or redrawn:
-            lost.append(dict(choice=key, photograph=n, sha256=old[n - 1], **({} if value is None else dict(value=value)),
+            lost.append(dict(choice=key, **({} if day is None else dict(day=day)), photograph=n, sha256=old[n - 1],
+                             **({} if value is None else dict(value=value)),
                              **(dict(why="the photograph was edited in Photos since") if redrawn else {})))
             return None
         return mapping[n]
@@ -183,6 +184,11 @@ def carry(story, rows, tracks=None):
                 if target and not (key in NAMED and v in (None, target)):
                     moved[str(target)] = v
             story[key] = moved
+    for when, own in story.get("days", {}).items():
+        if "picks" in own:
+            own["picks"] = list(dict.fromkeys(m for m in [move("picks", n, day=when) for n in own["picks"]] if m))
+        if "captions" in own:
+            own["captions"] = {str(t): v for t, v in ((move("captions", k, v, day=when), v) for k, v in own["captions"].items()) if t}
     if "punctuation" in story:
         marks = [(spoken("punctuation", k, v), v) for k, v in story["punctuation"].items()]
         story["punctuation"] = {k: v for k, v in marks if k}

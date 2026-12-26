@@ -257,6 +257,22 @@ class Record(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Chapter 3 no longer starts after chapter 2"):
             carry(gone, rows("a", "c"))
 
+    def test_a_days_own_picks_and_words_follow_their_photographs(self):
+        story = dict(sources=dict(photos=["a", "b", "c"]),
+                     days={"2026-06-04": dict(title="望湖台", picks=[3, 2], captions={"2": "雾散了", "3": "海风"}), "2026-06-05": dict(title="听松亭")})
+        new = carry(story, rows("x", "a", "b", "c"))
+        self.assertEqual(new["days"], {"2026-06-04": dict(title="望湖台", picks=[4, 3], captions={"3": "雾散了", "4": "海风"}),
+                                       "2026-06-05": dict(title="听松亭")})
+        self.assertNotIn("lost", new)
+        self.assertEqual(story["days"]["2026-06-04"]["picks"], [3, 2])
+        # The second photograph is gone, and the third now stands in its place.
+        gone = carry(story, rows("a", "c"))
+        self.assertEqual(gone["days"]["2026-06-04"], dict(title="望湖台", picks=[2], captions={"2": "海风"}))
+        self.assertEqual(gone["lost"], [dict(choice="picks", day="2026-06-04", photograph=2, sha256="b"),
+                                        dict(choice="captions", day="2026-06-04", photograph=2, sha256="b", value="雾散了")])
+        with self.assertRaisesRegex(ValueError, "names photograph 4 under captions"):
+            carry(dict(story, days={"2026-06-04": dict(captions={"4": "灯下"})}), rows("a", "c"))
+
     def test_another_order_of_the_same_photographs(self):
         story = dict(sources=dict(photos=["a", "b", "c", "d"]), keep=[1], cover=4, omit={"2": "blurred"},
                      chapters=[{"from": 1}, {"from": 3}])
