@@ -56,7 +56,7 @@ function signIn() {
 
 async function watch(job, then) {
   const bar = document.getElementById("job");
-  const names = {prepare: "整理照片", make: "做书", day: "做这一天", post: "收投稿"};
+  const names = {prepare: "整理照片", make: "做书", day: "做这一天", post: "收投稿", reel: "做视频"};
   bar.hidden = false;
   for (;;) {
     const j = await api("jobs/" + job.id);
@@ -281,9 +281,10 @@ async function day(name, date) {
         <h3>封面</h3><div class="strip" id="covers"></div>
         <h3>样式</h3><div class="strip" id="looks"></div>
         <h3>页面<small>点一下去掉或放回，按住拖动换顺序</small></h3><div class="pages" id="pages"></div>
-        ${video ? `<h3>视频<small>${Math.round(record.video.seconds)} 秒${record.video.sound ? "，带原声" : ""} · <a href="${full(video)}" download>下载</a></small></h3>
-          <video class="film" controls playsinline preload="metadata" src="${full(video)}"></video>` : ""}
-        ${record.video && record.video.skipped ? `<p class="quiet">视频没做：${esc(record.video.skipped)}</p>` : ""}
+        <h3>视频<small id="filmnote"></small></h3>
+        <div class="shapes" id="shapes"><button class="small light" data-shape="3:4">小红书 3:4</button><button class="small light" data-shape="9:16">抖音 9:16</button></div>
+        <video class="film" id="film" controls playsinline preload="metadata" hidden></video>
+        <div class="row"><button id="filmgo" class="light"></button></div>
         ${settingsFold(on, made)}
         <details class="fold"><summary>为什么这样选</summary><table><tr><th>精选</th><th>时间</th><th>为什么</th></tr>
           ${record.picks.map(p => `<tr><td>#${p.number}</td><td>${esc((p.time || "").slice(11, 16))}</td><td>${esc(RULES[p.rule] || p.rule)}${p.lead ? " · 主图" : ""}</td></tr>`).join("")}</table>
@@ -310,6 +311,27 @@ async function day(name, date) {
     label();
     note.textContent = !lives ? "" : state.look === "original" ? `原图里 ${lives} 张是实况照片，用 iPhone 上的梧桐记存进相册时会动。`
       : `这个样式里 ${lives} 张也会做成实况照片，用 iPhone 上的梧桐记存进相册时会动。`;
+    paintFilm();
+  }
+  // The share as one movie in a shape, when there is one: the one the service made of these pictures, or the day's video
+  // for the share as the day makes it in 3:4, which shows the same.
+  let shape = localStorage.getItem("shape") === "9:16" ? "9:16" : "3:4";
+  const same = (a, b) => a.length === b.length && a.every((f, k) => f === b[k]);
+  const movie = () => {
+    const made = record.reels && record.reels[shape];
+    if (made && same(made.pictures, slides())) return made;
+    const own = [...(posters[0] ? [posters[0].file] : []), ...pages];
+    return shape === "3:4" && video && same(slides(), own) ? record.video : null;
+  };
+  function paintFilm() {
+    const made = movie(), film = $("film");
+    [...$("shapes").children].forEach(b => b.classList.toggle("on", b.dataset.shape === shape));
+    $("filmnote").textContent = made ? `${Math.round(made.seconds)} 秒${made.sound ? "，带原声" : ""}` : "按这一组的顺序和样式做";
+    film.classList.toggle("tall", shape === "9:16");
+    if (made && film.getAttribute("src") !== full(made.file)) film.src = full(made.file);
+    if (!made && film.hasAttribute("src")) { film.removeAttribute("src"); film.load(); }
+    film.hidden = !made;
+    $("filmgo").textContent = made ? "下载视频" : "做成视频";
   }
   const label = () => { $("zip").textContent = `下载这一组 · ${slides().length} 张`; };
   function paintPages() {
@@ -352,6 +374,31 @@ async function day(name, date) {
   $("prev").onclick = () => go(Math.max(0, at() - 1));
   $("next").onclick = () => go(Math.min(strip.children.length - 1, at() + 1));
   $("reset").onclick = () => { Object.assign(state, fresh()); paint(false); save(); };
+  $("shapes").onclick = e => {
+    const button = e.target.closest("[data-shape]");
+    if (!button) return;
+    shape = button.dataset.shape; localStorage.setItem("shape", shape); paintFilm();
+  };
+  $("filmgo").onclick = async () => {
+    const button = $("filmgo"), made = movie();
+    if (made) {
+      const a = document.createElement("a");
+      a.href = full(made.file);
+      a.download = `梧桐记-${date}-${look().name}-${shape.replace(":", "x")}.mp4`;
+      a.click();
+      return;
+    }
+    button.disabled = true; button.textContent = "正在做视频…";
+    try {
+      const job = await watch(await post(`trips/${name}/days/${date}/reel`, {shape, pictures: slides()}));
+      if (job.state !== "done") throw new Error((job.log || "").trim().split("\n").pop() || job.error || "退出码 " + job.exit);
+      const again = await api(`trips/${name}/days/${date}/day.private.json`);
+      if (again.made.finished !== record.made.finished) throw new Error("这一天在服务上重做过，刷新后再试");
+      record.reels = again.reels;
+      if (!movie()) note.textContent = "这一组在做的时候又改过，再点一次“做成视频”。";
+    } catch (err) { note.textContent = "视频没做成：" + err.message; }
+    button.disabled = false; paintFilm();
+  };
   $("zip").onclick = async () => {
     const button = $("zip"), list = slides();
     button.disabled = true; button.textContent = "正在打包…";

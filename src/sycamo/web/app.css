@@ -104,6 +104,9 @@ label { display: block; font-size: 13px; color: var(--soft); margin: 12px 0 4px;
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; margin: 22px 0 0; }
 .note { text-align: center; min-height: 1.5em; margin: 10px 0 0; }
 .film { display: block; width: 100%; max-width: 360px; aspect-ratio: 3 / 4; border-radius: 12px; box-shadow: var(--shadow); background: var(--line); }
+.film.tall { max-width: 270px; aspect-ratio: 9 / 16; }
+.shapes { display: flex; gap: 8px; margin: 0 0 14px; }
+.shapes button.on { background: var(--ink); color: var(--paper); box-shadow: none; }
 details.fold { border-top: 1px solid var(--line); padding: 14px 0 0; margin: 28px 0 0; }
 details.fold summary { cursor: pointer; font-size: 14px; color: var(--soft); list-style: none; }
 details.fold summary::-webkit-details-marker { display: none; }
