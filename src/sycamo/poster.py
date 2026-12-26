@@ -602,7 +602,8 @@ def place(canvas, image, e, design, seed, values=None):
     if e.get("film"):
         image = film(image, seed)
     if e.get("stamp") and values:
-        stamp(image, values["film"], max(26, h // 15))
+        # A stamp of true is a fifteenth of the slot's height, a number its height in pixels.
+        stamp(image, values["film"], max(26, h // 15) if e["stamp"] is True else int(e["stamp"]))
     mask = Image.new("L", (w, h), 255)
     shape = e.get("shape", "rect")
     if shape != "rect" or e.get("radius"):

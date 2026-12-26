@@ -1,0 +1,20 @@
+{
+  "id": "postcard",
+  "version": 1,
+  "name": "明信片",
+  "rank": 60,
+  "ground": "#f3eee3",
+  "grain": 0.015,
+  "elements": [
+    {"kind": "photo", "box": [140, 150, 1160, 870], "mat": "white", "shadow": true, "frame": {"side": 22, "colour": "white"}, "edge": {"perforated": {"radius": 10, "pitch": 36}}},
+    {"kind": "text", "text": "POST CARD", "box": [140, 1150, 700, 60], "font": "bodoni", "weight": 600, "size": 44, "tracking": 18, "lines": 1, "colour": "ink"},
+    {"kind": "text", "text": ["{city}", "{latin}"], "box": [140, 1220, 700, 50], "font": "display-italic", "size": 38, "lines": 1, "colour": "accent"},
+    {"kind": "stamp", "box": [1000, 1080, 320, 320], "top": "{city}", "bottom": "{month:02}.{dayn:02}.{year}", "centre": "{weekday_en}", "angle": 12, "colour": "accent", "alpha": 0.7},
+    {"kind": "rule", "box": [140, 1480, 1160, 3], "colour": "#cfc5b3"},
+    {"kind": "rule", "box": [140, 1600, 1160, 3], "colour": "#cfc5b3"},
+    {"kind": "rule", "box": [140, 1720, 1160, 3], "colour": "#cfc5b3"},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [150, 1386, 1100, 88], "font": "brush", "size": 70, "lines": 1, "least": 44, "colour": "ink"},
+    {"kind": "text", "on": "rest", "text": ["{time}  {spot}", "{time}", "{month:02}.{dayn:02}"], "box": [150, 1396, 1100, 80], "font": "brush", "size": 60, "lines": 1, "least": 40, "colour": "ink"},
+    {"kind": "text", "text": "{page}", "box": [1000, 1780, 300, 50], "font": "bodoni", "weight": 500, "size": 28, "tracking": 3, "lines": 1, "align": "right", "colour": "accent"}
+  ]
+}

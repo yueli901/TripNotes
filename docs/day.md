@@ -31,6 +31,8 @@ An unknown template or a name that is not a member stops the command before any 
 | `food/01.jpg` and on | The photographs of the food page, developed, best first |
 | `video/day.mp4` | The day's video, unless `--disable video` switches it off, described below |
 | `live/01.mov` and on | The movies of the share's Live Photos, one for each picture of the carousel that shows a photograph, under the picture's own number, unless `--disable live` switches them off, described below |
+| `looks/LOOK/01.jpg` and on | The carousel drawn again in each look, the same pictures in the same order under the same numbers, unless `--disable looks` switches them off, described below |
+| `small/` | A copy a third of the side of each poster, each picture of the carousel and each page of a look, under its own path, for the screens on which a person chooses |
 
 ## The best photographs
 
@@ -86,6 +88,21 @@ Each picture of the carousel that shows a photograph is also a Live Photo of the
 
 Making them needs PyAV, as the video does, and without it the record of each picture says so. No key of the story file keeps one picture from being a Live Photo yet.
 
+## The looks
+
+Each look draws every picture of the carousel again in one frame, with the same ground, type and page number on every page, as a series posted to 小红书 keeps them, unless `--disable looks` switches them off. The carousel itself is the look `original`, named 原图, and the only one whose pictures are Live Photos. A look is a JSON file in `src/sycamo/looks/` in the vocabulary of the posters below: its `id`, `version`, `name`, `rank`, `ground`, the `grain` of its paper when it has one, and its `elements`. Its `photo` element takes the page's photograph, cut to its box when that loses at most 18 % and nobody and no person cropped it, else set whole on its `mat`, a colour or `blur`, the photograph itself enlarged, blurred and darkened. A landscape photograph that its box would cut more takes the element's `wide` box when it has one, and the other elements then take their `wide_box` when they have one. An element drawn only on the first page, on the pages after it or on the last says so with `on` (`first`, `rest` or `last`), and `angles` turns the photograph of each page by the next angle of its list, round again. `holes` draws a rounded window down each of its `x` from `from` to `to` every `pitch` pixels, with `width`, `height`, `radius` and `colour`, as the sprocket holes of a strip of film. The route card and the food page are set whole in the photo element, without film, stamp or grey. A text may also name `n`, the page's number, `total`, the number of pages, and `page`, such as `01 / 09`.
+
+| Look | Shows |
+| --- | --- |
+| `gallery` (留白) | The photograph on warm white with a soft shadow, the day's number and the city above, the title on the first page and each photograph's time and stop on the others, the page number in red |
+| `polaroid` (拍立得) | An instant print turned a little on each page, with the title or the photograph's time and stop in a brush script on the print's broad foot |
+| `film` (胶片) | A frame of film between sprocket holes, with the date a film camera prints, the frame's number, the time and stop and the page number |
+| `kraft` (手账) | A print taped to brown paper and turned a little, a postmark of the city and the date, the words in a brush script |
+| `night` (夜色) | The photograph on a blurred and darkened copy of itself in a fine frame, with the weekday, the date and light type |
+| `postcard` (明信片) | The photograph as the perforated picture of a postcard, with a postmark, the lines of the address and the words in a brush script |
+| `magazine` (杂志) | The photograph across the page under two shades, white type, and the title in large letters on the first page |
+| `exif` (参数) | The photograph on white with what its camera said of it beside the date and time |
+
 ## Switches
 
 `--disable` switches off one of the day's own rules, the cutting of stops into visits that the book shares, or a part of the carousel, and may be repeated. A person's own choices in the story file hold with any of them off: a photograph under `lead` leads, one that `food` sets true goes on the food page, and a kept photograph is chosen. `day.private.json` lists the switches under `off`. The photo essay is off unless `--enable essay` turns it on, and `--disable essay` keeps it off even then.
@@ -104,6 +121,7 @@ Making them needs PyAV, as the video does, and without it the record of each pic
 | `video` | Making the day's video. The day goes without it |
 | `motion` | Moving each still photograph of the day's video and dissolving each picture into the next. Each photograph stands still and each picture cuts to the next |
 | `live` | Making each picture of the carousel that shows a photograph a Live Photo of the share. The share goes without them |
+| `looks` | Drawing the carousel again in each look. The day has only the carousel itself, the look `original` |
 
 ## The posters
 
@@ -137,7 +155,7 @@ A template the day cannot fill is skipped, with the reason: too few chosen photo
 
 | Element | Draws | Keys besides `kind` |
 | --- | --- | --- |
-| `photo` | A chosen photograph in its `box` | `clear`, the parts kept calm for words, `shape` (`rect`, `arch` or `circle`), `radius`, `frame` (`side`, `top`, `bottom`, `colour`) with a `caption` that is a text, `edge` (`torn` with `sides` and `depth`, or `perforated` with `radius` and `pitch`), `angle`, `shadow`, `mono`, `film`, `stamp`, the date a film camera prints, and `exif` |
+| `photo` | A chosen photograph in its `box` | `clear`, the parts kept calm for words, `shape` (`rect`, `arch` or `circle`), `radius`, `frame` (`side`, `top`, `bottom`, `colour`) with a `caption` that is a text, `edge` (`torn` with `sides` and `depth`, or `perforated` with `radius` and `pitch`), `angle`, `shadow`, `mono`, `film`, `stamp`, the date a film camera prints, a fifteenth of the box's height when `true` or as many pixels high as a number says, and `exif` |
 | `text` | Words in its `box` | `text`, one or a list in order of preference, `font` (`serif`, `bodoni`, `bodoni-italic`, `display`, `display-italic`, `script` or `brush`), `weight`, `size`, `least`, `lines`, `leading`, `tracking`, `align`, `valign`, `colour` (a colour, or `auto` with `dark`, `light` and `shade`), `glow`, `plate`, `slot`, `name`, `need` and `vertical` |
 | `shade` | A dark veil that fades from one edge | `from`, `to`, `alpha` |
 | `rule` | A bar or a card | `box`, `colour`, `radius`, `alpha`, `shadow` |
@@ -174,4 +192,7 @@ The fields a text may name are `title`, `latin`, `city`, `place` (the stop with 
 | `posters` | For each template its `template`, `version` and `name`, then either the `file`, the `words` it printed and its `photos` (each with its `slot`, `number`, `strangers`, its cut as `box`, the share of the photograph `lost`, the share of its people under words, `covered`, and how `busy` the part under the words is) or the reason it was `skipped` |
 | `carousel` | The pictures in order. A chosen photograph is cut to the shape when that loses at most 18 % and nobody and no person cropped it, with its `box` and `lost`, else set on the paper of the day with its time and stop, as `mat`, with its place on the picture as `rect`, its left, top, width and height in pixels, and the `words` printed under it. The route card lists the names of its marks in `route`. The food page has its `columns`, its `rows` and its photographs in `food`, each with its cut as `box` and `lost`, or `whole`. A picture that shows a photograph has its `live` unless `live` is off, with the movie's `file`, its length in `seconds`, the time of its `key` photo in seconds, whether it has `sound`, and `broken` as its beat of the video has it, or the reason it has none as `skipped` (`its photograph stands still with motion off`, `its travellers fill the picture` or `its print is missing`, or without PyAV that it needs it) |
 | `video` | The day's video: its `file`, its length in `seconds`, its `rate` in frames a second, whether it has `sound`, the length of each `dissolve` in seconds unless `motion` is off, and its `beats` in order. Each beat has its `picture`, its `start` and its `seconds`, and a chosen photograph's beat its `number` and either the `movie` it plays or why it plays none (`still`). A movie has its `kind` (`live` or `clip`), its `file` among the photographs, the `start` and `end` it plays from and to in seconds, for a frame of a clip the `moment` its photograph was taken at, whether it has `sound`, and its `turn`, the degrees counterclockwise the scan turned its photograph by, when it did. A photograph plays no movie because `it has no movie`, because `its movie has another shape than the photograph`, or because `its movie cannot be read`, with what went wrong. Unless `motion` is off it then has its `motion`: its `kind` (`push`, `pull` or `still`), for a push or a pull the part of its print shown `first` and `last`, as shares of the print's left, top, width and height, and `why` (`towards the travellers it shows`, `it shows no traveller`, `its travellers fill the picture` or `its print is missing`). A movie that gave fewer frames than its beat is `broken`, with how many it gave, and its picture fills the rest of the beat. Without PyAV the reason it was `skipped`. Absent with `video` off |
+| `looks` | The looks of the day, `original` first and the others by their rank, each with its `id`, its `name`, for a file of `looks/` its `version`, and its `files`, one for each picture of the carousel in its order. Only `original` with `looks` off |
+| `previews` | `small`, the folder of the small copies |
+| `story` | A digest of what the day read of the story file, every key with only the day's own entry under `days`. The household service compares it with the story it holds, to tell whether a later story could change the day |
 | `made` | The version, the time it `started` to the microsecond, the time it `finished`, the `seconds` it took, its `peak_memory` in bytes and the `cores` it could use |

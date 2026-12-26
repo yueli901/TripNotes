@@ -22,6 +22,7 @@ from sycamo.cli import main as command
 from sycamo.example import ROLLS
 from sycamo.insight import recurring
 from sycamo.lodging import public
+from sycamo.looks import looks
 from sycamo.video import degrees
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
@@ -457,7 +458,7 @@ class Day(unittest.TestCase):
             with patch("sycamo.insight.Judge", Judge):
                 quiet(book, ["--photos", str(photos), "--story", str(story), "--lite", "--insights", str(Path(tmp) / "models"),
                              "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"])
-                quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live"])
+                quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live", "--disable", "looks"])
             out = root / "days" / "2026-03-12"
             day = record(out)
             picks = day["picks"]
@@ -467,23 +468,23 @@ class Day(unittest.TestCase):
             self.assertEqual((plate["rule"], plate["print"], plate["time"]), ("held food", "food/01.jpg", "2026-03-12T13:00:00"))
             self.assertEqual(size(out / plate["print"])[1], "JPEG")
             carousel = day["carousel"]
-            self.assertEqual((day["off"], day["on"], day["essay"], day["route"]["marks"]), (["essay", "live", "video"], [], None, []))
+            self.assertEqual((day["off"], day["on"], day["essay"], day["route"]["marks"]), (["essay", "live", "looks", "video"], [], None, []))
             self.assertFalse("video" in day or (out / "video").exists())
             self.assertEqual([c["file"] for c in carousel], [f"carousel/{k:02}.jpg" for k in range(1, len(picks) + 2)])
             self.assertEqual([c.get("number") for c in carousel], [p["number"] for p in picks] + [None])
             self.assertEqual([c["number"] for c in carousel[-1]["food"]], [plate["number"]])
-            quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "essay"), "--enable", "essay", "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "essay"), "--enable", "essay", "--disable", "video", "--disable", "live", "--disable", "looks"])
             told = record(Path(tmp) / "essay")
             essay, carousel = told["essay"], told["carousel"]
             self.assertEqual((told["off"], told["on"], essay["rule"], essay["lead"]),
-                             (["live", "video"], ["essay"], "essay", next(p["number"] for p in picks if p["lead"])))
+                             (["live", "looks", "video"], ["essay"], "essay", next(p["number"] for p in picks if p["lead"])))
             self.assertEqual([c.get("number") for c in carousel], essay["order"][:-1] + [None, essay["ending"]])
             self.assertEqual([c["number"] for c in carousel[-2]["food"]], [plate["number"]])
             quiet(command, ["day", str(root), "2026-03-12", "--out", str(Path(tmp) / "alone"), "--disable", "travellers", "--disable", "food",
-                            "--enable", "essay", "--disable", "essay", "--disable", "route", "--disable", "video", "--disable", "live"])
+                            "--enable", "essay", "--disable", "essay", "--disable", "route", "--disable", "video", "--disable", "live", "--disable", "looks"])
             alone = record(Path(tmp) / "alone")
             self.assertEqual((alone["off"], alone["on"], alone["food"]["photos"], len(alone["carousel"])),
-                             (["essay", "food", "live", "route", "travellers", "video"], [], [], len(alone["picks"])))
+                             (["essay", "food", "live", "looks", "route", "travellers", "video"], [], [], len(alone["picks"])))
             self.assertEqual((alone["essay"], alone["route"]), (None, None))
             self.assertFalse(any("travellers" in p or p["lead"] for p in alone["picks"]))
             for wrong in (["--disable", "nonesuch"], ["--enable", "food"]):
@@ -512,7 +513,7 @@ class Day(unittest.TestCase):
                          "--project", str(root), "--prepare"])
             for off in ([], ["--disable", "route"]):
                 out = Path(tmp) / f"day{len(off)}"
-                quiet(command, ["day", str(root), "2026-03-12", "--out", str(out), *off, "--disable", "video", "--disable", "live"])
+                quiet(command, ["day", str(root), "2026-03-12", "--out", str(out), *off, "--disable", "video", "--disable", "live", "--disable", "looks"])
                 day = record(out)
                 self.assertEqual([s["name"] for s in day["stops"]], ["湖畔宾馆", "听松亭", "望湖台", "云谷寺"])
                 self.assertEqual([(h["stop"], h["reason"]) for h in day["hidden"]],
@@ -524,7 +525,7 @@ class Day(unittest.TestCase):
                 self.assertTrue(any(c.get("mat") and any("云谷寺" in w for w in c["words"]) for c in day["carousel"]), off)
             self.assertEqual(day["route"], None)
             out = Path(tmp) / "later"
-            quiet(command, ["day", str(root), "2026-03-13", "--out", str(out), "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-13", "--out", str(out), "--disable", "video", "--disable", "live", "--disable", "looks"])
             day = record(out)
             self.assertEqual([s.get("name") for s in day["stops"]], ["", "望湖台", ""])
             self.assertEqual([(h["stop"], h["reason"]) for h in day["hidden"]], [
@@ -568,9 +569,23 @@ class Day(unittest.TestCase):
             self.assertFalse(any(n in w for n in names for p in [*made.values(), *day["carousel"]] for w in p.get("words", [])))
             for c in day["carousel"]:
                 self.assertEqual(size(out / c["file"]), ((1440, 1920), "JPEG"))
+            # Every look draws the carousel's pages in its order, and each picture to choose from has a small copy.
+            self.assertEqual([(t["id"], t["name"]) for t in day["looks"]], [("original", "原图")] + [(t["id"], t["name"]) for t in looks()])
+            self.assertEqual(day["looks"][0]["files"], [c["file"] for c in day["carousel"]])
+            for look in day["looks"][1:]:
+                self.assertEqual(look["files"], [f"looks/{look['id']}/{Path(c['file']).name}" for c in day["carousel"]])
+                for f in look["files"]:
+                    self.assertEqual(size(out / f), ((1440, 1920), "JPEG"))
+            shown = [p["file"] for p in day["posters"] if "file" in p] + [f for look in day["looks"] for f in look["files"]]
+            self.assertEqual(day["previews"], "small")
+            self.assertEqual(sorted(p.relative_to(out / "small").as_posix() for p in (out / "small").rglob("*.jpg")), sorted(shown))
+            for f in shown:
+                self.assertEqual(size(out / "small" / f), ((480, 640), "JPEG"))
+            self.assertEqual(day["story"], D.story_digest(json.loads(project.latest(root).read_text(encoding="utf8")), "2025-12-03"))
             again = Path(tmp) / "again"
-            quiet(command, ["day", str(root), "2025-12-03", "--out", str(again), "--templates", "magazine", "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2025-12-03", "--out", str(again), "--templates", "magazine", "--disable", "video", "--disable", "live", "--disable", "looks"])
             second = record(again)
+            self.assertEqual(([t["id"] for t in second["looks"]], sorted(p.name for p in (again / "small").iterdir())), (["original"], ["carousel", "posters"]))
             self.assertEqual([p["template"] for p in second["posters"]], ["magazine"])
             self.assertEqual([p["number"] for p in second["picks"]], [p["number"] for p in picks])
             self.assertEqual((again / "posters/magazine.jpg").read_bytes(), (out / "posters/magazine.jpg").read_bytes())
@@ -610,7 +625,7 @@ class Day(unittest.TestCase):
             ]
             (base / "posts.json").write_text(json.dumps(sent, ensure_ascii=False), encoding="utf8")
             quiet(command, ["post", str(root), str(base / "posts.json")])
-            quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live", "--disable", "looks"])
             trip = record(root / "days/2026-03-12")
             self.assertEqual({p["id"] for p in trip["posts"]}, {"a-1", "b-1", "a-3"})
             home = {n: m["moment"] for m in trip["moments"] for n in m["posts"]}
@@ -623,11 +638,11 @@ class Day(unittest.TestCase):
             words = " ".join(w for p in trip["posters"] for w in p.get("words", []))
             for post in sent:
                 self.assertNotIn(post["text"], words)
-            quiet(command, ["day", str(root), "2026-03-12", "--member", "b", "--out", str(base / "b"), "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--member", "b", "--out", str(base / "b"), "--disable", "video", "--disable", "live", "--disable", "looks"])
             mine = record(base / "b")
             self.assertEqual((mine["member"], {p["id"] for p in mine["posts"]}), ("b", {"a-1", "b-1", "a-3", "b-9"}))
             self.assertEqual({p["sha256"]: p["rule"] for p in mine["picks"]}[sha["last"]], "posted")
-            quiet(command, ["day", str(root), "2026-03-12", "--member", "a", "--out", str(base / "a"), "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--member", "a", "--out", str(base / "a"), "--disable", "video", "--disable", "live", "--disable", "looks"])
             self.assertNotIn("b-9", {p["id"] for p in record(base / "a")["posts"]})
             for out in (None, root / "days" / "2026-03-13", root / "days" / "b"):
                 with self.assertRaisesRegex(ValueError, "folder of its own"):
@@ -661,12 +676,12 @@ class Day(unittest.TestCase):
 
             kept = number("IMG_0004.jpg")
             tell(keep=[kept])
-            quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live", "--disable", "looks"])
             first = record(root / "days/2026-03-12")
             self.assertIn((kept, "kept"), [(p["number"], p["rule"]) for p in first["picks"]])
             before = scan()
             tell(theme="porto")
-            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "porto"), "--templates", "magazine", "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "porto"), "--templates", "magazine", "--disable", "video", "--disable", "live", "--disable", "looks"])
             porto = record(base / "porto")
             self.assertEqual(scan(), before)
             self.assertNotEqual(porto["design"], first["design"])
@@ -677,7 +692,7 @@ class Day(unittest.TestCase):
             quiet(project.run, root, "prepare")
             moved = number("IMG_0004.jpg")
             self.assertEqual(moved, kept + 1)
-            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "camera"), "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "camera"), "--disable", "video", "--disable", "live", "--disable", "looks"])
             later = record(base / "camera")
             self.assertIn((moved, "kept"), [(p["number"], p["rule"]) for p in later["picks"]])
             self.assertTrue(next(p["name"] for p in later["picks"] if p["rule"] == "kept").endswith("IMG_0004.jpg"))
@@ -687,7 +702,7 @@ class Day(unittest.TestCase):
             self.assertLess({m["id"] for m in first["moments"]}, {m["id"] for m in later["moments"]})
             joined = number("IMG_0002.jpg")
             tell(join=[joined])
-            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "joined"), "--disable", "video", "--disable", "live"])
+            quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "joined"), "--disable", "video", "--disable", "live", "--disable", "looks"])
             together = record(base / "joined")
             gone = next(m["id"] for m in later["moments"] if m["photographs"] == [joined])
             self.assertEqual({m["id"] for m in together["moments"]}, {m["id"] for m in later["moments"]} - {gone})

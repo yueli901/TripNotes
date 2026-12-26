@@ -1,0 +1,18 @@
+{
+  "id": "polaroid",
+  "version": 1,
+  "name": "拍立得",
+  "rank": 20,
+  "ground": "#e8e3da",
+  "grain": 0.02,
+  "elements": [
+    {"kind": "text", "text": "{month:02}.{dayn:02}  {weekday}", "box": [270, 118, 900, 56], "font": "bodoni", "weight": 500, "size": 34, "tracking": 4, "lines": 1, "align": "center", "colour": "ink"},
+    {"kind": "photo", "on": "first", "box": [270, 290, 900, 1216], "wide": [170, 600, 1100, 688], "mat": "white", "shadow": true, "angles": [-1.8],
+     "frame": {"side": 50, "top": 50, "bottom": 230, "colour": "white"},
+     "caption": {"text": ["{title}", "{city}", "{month:02}.{dayn:02}"], "font": "brush", "size": 72, "lines": 1, "least": 44, "align": "center", "colour": "ink"}},
+    {"kind": "photo", "on": "rest", "box": [270, 290, 900, 1216], "wide": [170, 600, 1100, 688], "mat": "white", "shadow": true, "angles": [1.6, -1.2, 2.2, -2.0, 1.0, -1.6],
+     "frame": {"side": 50, "top": 50, "bottom": 230, "colour": "white"},
+     "caption": {"text": ["{time}  {spot}", "{time}", "{month:02}.{dayn:02}"], "font": "brush", "size": 64, "lines": 1, "least": 40, "align": "center", "colour": "ink"}},
+    {"kind": "text", "text": "{page}", "box": [1000, 1800, 300, 50], "font": "bodoni", "weight": 500, "size": 28, "tracking": 3, "lines": 1, "align": "right", "colour": "accent"}
+  ]
+}

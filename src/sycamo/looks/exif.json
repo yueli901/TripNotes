@@ -1,0 +1,15 @@
+{
+  "id": "exif",
+  "version": 1,
+  "name": "参数",
+  "rank": 80,
+  "ground": "white",
+  "elements": [
+    {"kind": "photo", "box": [72, 72, 1296, 1626], "wide": [72, 420, 1296, 864], "mat": "white"},
+    {"kind": "text", "text": ["{camera}", "{city}"], "box": [96, 1740, 700, 56], "font": "serif", "weight": 600, "size": 38, "lines": 1, "least": 28, "colour": "ink"},
+    {"kind": "text", "text": ["{month:02}.{dayn:02}  {time}", "{month:02}.{dayn:02}  {weekday}"], "box": [96, 1800, 700, 44], "font": "bodoni", "weight": 500, "size": 28, "tracking": 2, "lines": 1, "colour": "#8a8277"},
+    {"kind": "rule", "box": [870, 1748, 3, 90], "colour": "#d6cfc3"},
+    {"kind": "text", "text": ["{focal}  {aperture}  {shutter}  {iso}", "{latin}", "{page}"], "box": [900, 1752, 444, 56], "font": "bodoni", "weight": 500, "size": 32, "lines": 1, "least": 22, "align": "right", "colour": "ink"},
+    {"kind": "text", "text": "{page}", "box": [1044, 1808, 300, 40], "font": "bodoni", "weight": 500, "size": 26, "tracking": 3, "lines": 1, "align": "right", "colour": "#8a8277"}
+  ]
+}

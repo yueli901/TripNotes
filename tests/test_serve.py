@@ -66,6 +66,15 @@ def test_a_day_counts_what_came_after_it_began_to_be_made():
             got = S.detail(folder, [])["days"]["2026-06-02"]
             seen.append((got["photos_since"], got["story_since"]))
         assert seen == [(1, False), (1, True)]
+        # A day that keeps a digest of the story it read is stale when a key it reads changed, whenever the story was saved.
+        from sycamo.day import story_digest
+        (day / "day.private.json").write_text(json.dumps(dict(picks=[], posters=[], carousel=[], made=made, story=story_digest({}, "2026-06-02"))),
+                                              encoding="utf8")
+        found = []
+        for told in ({}, dict(days={"2026-06-03": dict(title="t")}), dict(days={"2026-06-02": dict(title="t")}), dict(theme="catalogue")):
+            story.write_text(json.dumps(told), encoding="utf8")
+            found.append(S.detail(folder, [])["days"]["2026-06-02"]["story_since"])
+        assert found == [False, False, True, True]
 
 
 class Service(unittest.TestCase):
@@ -172,6 +181,25 @@ class Service(unittest.TestCase):
         self.assertEqual(json.loads(stopped.read_text())["state"], "failed")
         self.assertEqual(self.wait(self.call("POST", "/v1/trips/coast/make")[1])["error"], "Prepare the trip first")
 
+    def test_a_choice_for_a_days_share_is_kept_for_every_device_of_the_trip(self):
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
+        choice = "/v1/trips/coast/days/2025-12-03/choice"
+        self.assertEqual(self.call("GET", choice)[:2], (200, {}))
+        given = dict(cover="posters/film.jpg", look="gallery", order=["carousel/02.jpg", "carousel/01.jpg", "carousel/02.jpg"], drop=["carousel/03.jpg"])
+        status, kept, _ = self.call("PUT", choice, given)
+        self.assertEqual((status, kept["cover"], kept["look"], kept["order"], kept["drop"], kept["device"]),
+                         (200, "posters/film.jpg", "gallery", ["carousel/02.jpg", "carousel/01.jpg"], ["carousel/03.jpg"], "phone-a"))
+        other = S.add_device(self.root, "phone-b")
+        self.assertEqual(self.call("GET", choice, token=other)[:2], (200, kept))
+        self.assertEqual(self.call("PUT", choice, dict(look="film"), token=other)[1], dict(cover=None, look="film", order=[], drop=[],
+                                                                                           saved=self.call("GET", choice)[1]["saved"], device="phone-b"))
+        for wrong in (dict(cover="../trip.json"), dict(cover="posters/film.png"), dict(look="Film!"), dict(look=3), dict(order="carousel/01.jpg"),
+                      dict(order=["carousel/1.jpg"]), dict(drop=["posters/film.jpg"]), dict(order=[f"carousel/{k:02}.jpg" for k in range(41)])):
+            self.assertEqual(self.call("PUT", choice, wrong)[0], 400, wrong)
+        self.assertEqual(self.call("PUT", choice, b"[]")[0], 400)
+        self.assertEqual(self.call("PUT", "/v1/trips/coast/days/2025-13/choice", given)[0], 404)
+        self.assertEqual(self.call("GET", choice)[1]["look"], "film")
+
     @unittest.skipUnless(av, "needs PyAV (extra: video)")
     def test_the_frames_of_the_clips_a_trip_was_sent_are_prepared_as_one_more_roll(self):
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="walk", title="走", city="Coast", zone="Europe/Lisbon"))[0], 201)
@@ -237,8 +265,18 @@ class Service(unittest.TestCase):
         one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["story_since"]),
-                         (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False))
+        self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["story_since"], day["previews"], day["chosen"]),
+                         (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False, True, None))
+        cover = next(p["file"] for p in one["posters"] if "file" in p)
+        self.assertEqual(self.call("PUT", "/v1/trips/example/days/2025-12-03/choice", dict(cover=cover, look="film"))[0], 200)
+        self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["chosen"], cover)
+        for name in [*one["looks"][1]["files"], "small/" + cover, "small/" + one["looks"][1]["files"][0], "small/carousel/01.jpg"]:
+            status, picture, response = self.call("GET", f"/v1/trips/example/days/2025-12-03/{name}")
+            self.assertEqual((status, response.getheader("Content-Type"), picture), (200, "image/jpeg", (served / name).read_bytes()), name)
+        self.assertEqual(self.call("GET", "/v1/trips/example/days/2025-12-03/looks/film/../../day.private.json")[0], 404)
+        # A picture asked for by the version of its day may be kept, and one asked for without it is read anew.
+        kept = [self.call("GET", f"/v1/trips/example/days/2025-12-03/{cover}{query}")[2].getheader("Cache-Control") for query in ("?v=1", "")]
+        self.assertEqual(kept, ["private, max-age=31536000, immutable", "no-store"])
         record = served / "day.private.json"
         kept = record.read_text(encoding="utf8")
         for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []), (dict(off=["food"], on=["essay", "video"]), ["essay"])):
@@ -271,6 +309,15 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("GET", "/v1/trips/example/book/review.html")[0], 404)
         status, current, _ = self.call("GET", "/v1/trips/example/story")
         self.assertEqual(status, 200)
+
+        def stale(story):
+            self.assertEqual(self.call("POST", "/v1/trips/example/story", story)[0], 200)
+            return self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["story_since"]
+
+        titled = current.get("days", {})
+        # Another day's title leaves the day as it was made, its own title does not, and the story it read is fresh again.
+        self.assertEqual([stale(dict(current, days=dict(titled, **{date: dict(titled.get(date, {}), title="新的标题")})))
+                          for date in ("2025-12-04", "2025-12-03")] + [stale(current)], [False, True, False])
         (project / ".running").touch()
         self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 409)
         (project / ".running").unlink()

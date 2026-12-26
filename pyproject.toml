@@ -62,7 +62,7 @@ where = ["src"]
 version = { attr = "sycamo.__version__" }
 
 [tool.setuptools.package-data]
-sycamo = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json", "web/*"]
+sycamo = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json", "looks/*.json", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

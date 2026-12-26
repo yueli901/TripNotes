@@ -31,6 +31,8 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `food/01.jpg` 起 | 美食页上的照片，已显影，按好坏排列 |
 | `video/day.mp4` | 这一天的视频，除非用 `--disable video` 关掉，见下文 |
 | `live/01.mov` 起 | 分享里实况照片的动态部分，组图里每张有照片的图一个，编号和图相同，除非用 `--disable live` 关掉，见下文 |
+| `looks/样式/01.jpg` 起 | 组图在每种样式里重画一遍，图、顺序和编号都不变，除非用 `--disable looks` 关掉，见下文 |
+| `small/` | 每张海报、组图里每张图和每种样式里每一页的小图，边长是原图的三分之一，路径和原图相同，供挑选的界面用 |
 
 ## 精选照片
 
@@ -86,6 +88,21 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 
 做实况和做视频一样需要 PyAV，没有它时每张图的记录里写明。目前还没有哪个键能让某一张图不做成实况。
 
+## 样式
+
+每种样式把组图里的每张图重画在同一种画框里，每一页的底色、字体和页码都一样，就像小红书上发的一组图那样，除非用 `--disable looks` 关掉。组图本身是样式 `original`，叫“原图”，也只有它的图做成实况照片。样式是 `src/sycamo/looks/` 里的一个 JSON 文件，用下文海报模板的那套写法，写明 `id`、`version`、`name`、`rank`、`ground`、纸有颗粒时的 `grain`，以及 `elements`。它的 `photo` 元素放这一页的照片，裁掉不超过 18%、不切到人，而且人没有裁过时裁成它的框，否则整张放在衬底 `mat` 上。衬底是一种颜色，或者 `blur`，也就是把这张照片放大、模糊、压暗后垫在下面。横幅照片放进它的框要裁掉更多时，改用元素的 `wide` 框（写了才有），其他元素这时也改用各自的 `wide_box`（写了才有）。只画在第一页、第一页之后各页或最后一页的元素用 `on` 写明（`first`、`rest` 或 `last`），`angles` 让每一页的照片依次转列表里的下一个角度，转完从头再来。`holes` 在每个 `x` 上从 `from` 到 `to` 每隔 `pitch` 像素画一个圆角方孔，带 `width`、`height`、`radius` 和 `colour`，就是胶片两边的齿孔。路线卡和美食页整张放进照片元素，不加胶片效果、日期和黑白。文字还可以用 `n`（这一页的序号）、`total`（总页数）和 `page`（例如 `01 / 09`）。
+
+| 样式 | 样子 |
+| --- | --- |
+| `gallery`（留白） | 照片放在暖白底上，带柔和的投影，上方是这一天的期数和城市，第一页下方印标题，其余各页印照片的时间和停留点，页码是红色的 |
+| `polaroid`（拍立得） | 每一页一张微微转开的拍立得，宽宽的下边用毛笔字写标题，或者这张照片的时间和停留点 |
+| `film`（胶片） | 两排齿孔中间的一格胶片，带胶片相机印的日期、这一格的编号、时间和停留点，以及页码 |
+| `kraft`（手账） | 一张照片用胶带贴在牛皮纸上，微微转开，旁边是印着城市和日期的邮戳，文字用毛笔字 |
+| `night`（夜色） | 照片放在它自己模糊压暗后的底上，带细边框，印星期、日期和浅色的字 |
+| `postcard`（明信片） | 照片做成明信片上带齿边的图，旁边有邮戳、写地址的横线，文字用毛笔字 |
+| `magazine`（杂志） | 照片铺满整页，上下两道暗影，白色的字，第一页印大号标题 |
+| `exif`（参数） | 照片放在白底上，旁边是相机记下的拍摄参数、日期和时间 |
+
 ## 开关
 
 `--disable` 关掉这一天自己的某条规则、和书共用的把停留点切成到访，或者组图的某一部分，可以重复。无论关掉哪条，故事文件里人自己的选择照样有效：列在 `lead` 里的照片做主图，`food` 设为 `true` 的照片上美食页，保留的照片入选。`day.private.json` 在 `off` 里列出关掉的开关。叙事顺序默认关着，用 `--enable essay` 打开，同时写了 `--disable essay` 时仍然关着。
@@ -104,6 +121,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `video` | 做这一天的视频。关掉以后这一天没有视频 |
 | `motion` | 让视频里的静态照片移动，前后两张图交叠着淡入淡出。关掉以后照片不动，每张图直接切到下一张 |
 | `live` | 把组图里有照片的图做成分享用的实况照片。关掉以后分享里没有实况 |
+| `looks` | 把组图在每种样式里重画一遍。关掉以后只有组图本身，也就是样式 `original` |
 
 ## 海报
 
@@ -137,7 +155,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 
 | 元素 | 画什么 | `kind` 以外的键 |
 | --- | --- | --- |
-| `photo` | 在 `box` 里放一张选中的照片 | `clear`（留给文字、要清净的部分），`shape`（`rect`、`arch` 或 `circle`），`radius`，`frame`（`side`、`top`、`bottom`、`colour`）和其中的图注 `caption`（一段文字），`edge`（带 `sides` 和 `depth` 的 `torn`，或带 `radius` 和 `pitch` 的 `perforated`），`angle`，`shadow`，`mono`，`film`，`stamp`（胶片相机印的日期）和 `exif` |
+| `photo` | 在 `box` 里放一张选中的照片 | `clear`（留给文字、要清净的部分），`shape`（`rect`、`arch` 或 `circle`），`radius`，`frame`（`side`、`top`、`bottom`、`colour`）和其中的图注 `caption`（一段文字），`edge`（带 `sides` 和 `depth` 的 `torn`，或带 `radius` 和 `pitch` 的 `perforated`），`angle`，`shadow`，`mono`，`film`，`stamp`（胶片相机印的日期，写 `true` 时高是框高的十五分之一，写数字时高是这么多像素）和 `exif` |
 | `text` | 在 `box` 里写字 | `text`（一个说法，或按优先顺序排列的一组），`font`（`serif`、`bodoni`、`bodoni-italic`、`display`、`display-italic`、`script` 或 `brush`），`weight`，`size`，`least`，`lines`，`leading`，`tracking`，`align`，`valign`，`colour`（一种颜色，或者 `auto` 配 `dark`、`light` 和 `shade`），`glow`，`plate`，`slot`，`name`，`need` 和 `vertical` |
 | `shade` | 从一边渐隐的暗角 | `from`、`to`、`alpha` |
 | `rule` | 一条线或一张卡片 | `box`、`colour`、`radius`、`alpha`、`shadow` |
@@ -174,4 +192,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
 | `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole`。有照片的图在没关 `live` 时还带它的实况 `live`，包括动态部分的文件 `file`、长度 `seconds`、主照片所在的秒数 `key`、有没有声音 `sound`，以及和视频里那一拍一样的 `broken`，或者没有实况的原因 `skipped`（`its photograph stands still with motion off`、`its travellers fill the picture` 或 `its print is missing`，没有 PyAV 时写明需要它） |
 | `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，没关 `motion` 时还有每次交叠的秒数 `dissolve`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或不播放的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、截自视频片段时拍下照片的那一秒 `moment`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不播放的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。没关 `motion` 时，这样的照片还带它的移动 `motion`：类别 `kind`（`push`、`pull` 或 `still`），推拉时先后显示的部分 `first` 和 `last`，写成占成片左、上、宽、高的比例，以及原因 `why`（`towards the travellers it shows`、`it shows no traveller`、`its travellers fill the picture` 或 `its print is missing`）。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
+| `looks` | 这一天的样式，`original` 在最前，其余按 `rank` 排，每种带 `id`、`name`，`looks/` 里的样式还带文件的 `version`，以及和组图顺序相同、每张图一个的文件 `files`。关掉 `looks` 时只有 `original` |
+| `previews` | 小图所在的目录 `small` |
+| `story` | 这一天读到的故事内容的摘要，算进所有键，但 `days` 下只算这一天自己的那一项。家用服务拿它和现在的故事比，看后来的故事会不会改变这一天 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

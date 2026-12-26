@@ -1,0 +1,15 @@
+{
+  "id": "film",
+  "version": 1,
+  "name": "胶片",
+  "rank": 30,
+  "ground": "#151311",
+  "elements": [
+    {"kind": "holes", "x": [62, 1338], "width": 40, "height": 58, "pitch": 96, "from": 30, "to": 1890, "radius": 9, "colour": "#d8d1c4"},
+    {"kind": "text", "text": "SYCAMO 400", "box": [140, 92, 600, 44], "font": "bodoni", "weight": 600, "size": 28, "tracking": 8, "lines": 1, "colour": "#d79a3c"},
+    {"kind": "text", "text": "{n:02}A", "box": [900, 92, 400, 44], "font": "bodoni", "weight": 600, "size": 28, "tracking": 6, "lines": 1, "align": "right", "colour": "#d79a3c"},
+    {"kind": "photo", "box": [140, 210, 1160, 1500], "mat": "#151311", "film": true, "stamp": 56, "wide": [140, 560, 1160, 773]},
+    {"kind": "text", "text": ["{time}    {spot}", "{time}", "{month:02}.{dayn:02}"], "box": [140, 1760, 860, 56], "font": "serif", "weight": 430, "size": 34, "tracking": 2, "lines": 1, "colour": "#e9e3d6"},
+    {"kind": "text", "text": "{page}", "box": [1000, 1764, 300, 50], "font": "bodoni", "weight": 500, "size": 30, "tracking": 3, "lines": 1, "align": "right", "colour": "#d79a3c"}
+  ]
+}

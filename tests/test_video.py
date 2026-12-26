@@ -751,7 +751,7 @@ class ExampleDayVideo(unittest.TestCase):
                 book(args)
                 # Two frames a second keep the pictures of the posters' size few enough for a test.
                 with mock.patch.object(video, "RATE", 2):
-                    command(["day", str(root), "2025-12-03"])
+                    command(["day", str(root), "2025-12-03", "--disable", "looks"])
             out = root / "days" / "2025-12-03"
             day = json.loads((out / "day.private.json").read_text(encoding="utf8"))
             names = {r["number"]: r["name"] for r in json.loads((root / "work" / "stills" / "photos.private.json").read_text(encoding="utf8"))}
@@ -797,9 +797,9 @@ class ExampleDayVideo(unittest.TestCase):
             # motion, and one made with --disable live makes none.
             with mock.patch.object(video, "film", return_value=dict(skipped="not made in this test")) as made, \
                     mock.patch.object(video, "lives", return_value={}) as lived, contextlib.redirect_stdout(io.StringIO()):
-                command(["day", str(root), "2025-12-03", "--disable", "motion"])
+                command(["day", str(root), "2025-12-03", "--disable", "motion", "--disable", "looks"])
                 self.assertFalse(made.call_args.kwargs["moving"] or lived.call_args.kwargs["moving"])
-                command(["day", str(root), "2025-12-03", "--disable", "live"])
+                command(["day", str(root), "2025-12-03", "--disable", "live", "--disable", "looks"])
             self.assertEqual(lived.call_count, 1)
             day = json.loads((out / "day.private.json").read_text(encoding="utf8"))
             self.assertFalse([e for e in day["carousel"] if "live" in e])

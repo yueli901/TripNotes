@@ -41,7 +41,10 @@ DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 # The folder beside the devices' folders that holds the frames of a trip's clips, which no device takes as its name.
 FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
-OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|live/\d{2}\.mov")
+OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|live/\d{2}\.mov"
+                    r"|looks/[a-z0-9-]+/\d{2}\.jpg|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2})\.jpg")
+# A device's choice for a day's share: a page of the carousel by its file.
+PAGE = re.compile(r"carousel/\d{2}\.jpg")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
 TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".html": "text/html; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".mp4": "video/mp4",
@@ -416,8 +419,18 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refused(400, "the service makes a day as the whole trip sees it: "
                                        "a member's own view is made by sycamo day --member into a folder of its own")
                 return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), on=sorted(on))))
+            if rest[2:] == ["choice"] and method == "GET":
+                return self.reply(200, read(folder / "choices" / f"{rest[1]}.json", {}))
+            if rest[2:] == ["choice"] and method == "PUT":
+                choice = dict(chosen(self.body()), saved=now(), device=self.device)
+                (folder / "choices").mkdir(exist_ok=True)
+                write(folder / "choices" / f"{rest[1]}.json", choice)
+                return self.reply(200, choice)
             if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
-                return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD")
+                # A request that names the version of the day it shows, as the pages and the phone do, may be kept,
+                # since a day made again has another version.
+                return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD",
+                                 cache="private, max-age=31536000, immutable" if "v" in query else "no-store")
         if rest[:1] == ["book"] and len(rest) == 2 and rest[1] in BOOK and method in ("GET", "HEAD"):
             path = project / "book" / rest[1]
             if rest[1] == "review.html" and path.is_file():
@@ -471,14 +484,14 @@ class Handler(BaseHTTPRequestHandler):
             if temp.exists():
                 temp.unlink()
 
-    def send(self, path, head=False):
+    def send(self, path, head=False, cache="no-store"):
         """A file, or the one range of its bytes a request asks for, which a browser needs to play a video."""
         if not path.is_file():
             raise Refused(404, "not made yet")
         size, kind = path.stat().st_size, TYPES.get(path.suffix, "application/octet-stream")
         asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
         if not asked or asked.groups() == ("", ""):
-            return self.reply(200, b"" if head else path.read_bytes(), kind=kind, length=size, more={"Accept-Ranges": "bytes"})
+            return self.reply(200, b"" if head else path.read_bytes(), kind=kind, length=size, more={"Accept-Ranges": "bytes"}, cache=cache)
         first, last = asked.groups()
         start, end = (max(0, size - int(last)), size - 1) if not first else (int(first), min(size - 1, int(last)) if last else size - 1)
         if start > end:
@@ -486,14 +499,14 @@ class Handler(BaseHTTPRequestHandler):
         with path.open("rb") as f:
             f.seek(start)
             data = b"" if head else f.read(end - start + 1)
-        self.reply(206, data, kind=kind, length=end - start + 1, more={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"})
+        self.reply(206, data, kind=kind, length=end - start + 1, more={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"}, cache=cache)
 
-    def reply(self, status, value, kind="application/json", cookie=None, length=None, more=None):
+    def reply(self, status, value, kind="application/json", cookie=None, length=None, more=None, cache="no-store"):
         data = value if isinstance(value, bytes) else b"" if value is None else json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(length if length is not None else len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in (more or {}).items():
             self.send_header(key, value)
@@ -542,6 +555,23 @@ def summary(folder):
     return dict(info, photos=len(read(folder / "files.json", [])), prepared=(folder / "project" / "project.private.json").is_file())
 
 
+def chosen(given):
+    """A device's choice for a day's share, which the service keeps beside the trip, so that a day made again
+    keeps it: the cover, the look, the order of the pages and the pages left out."""
+    cover, look = given.get("cover"), given.get("look", "original")
+    if cover is not None and not (isinstance(cover, str) and re.fullmatch(r"posters/[a-z0-9-]+\.jpg", cover)):
+        raise Refused(400, "cover names a poster of the day, such as posters/film.jpg")
+    if not isinstance(look, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", look):
+        raise Refused(400, "look names a look of the day, such as gallery")
+    pages = {}
+    for key in ("order", "drop"):
+        value = given.get(key, [])
+        if not isinstance(value, list) or len(value) > 40 or not all(isinstance(f, str) and PAGE.fullmatch(f) for f in value):
+            raise Refused(400, f"{key} lists pages of the carousel, such as carousel/01.jpg")
+        pages[key] = list(dict.fromkeys(value))
+    return dict(cover=cover, look=look, **pages)
+
+
 def detail(folder, jobs):
     """A trip as a device sees it: its photographs by device, the dates of its scan, its days and its book.
     Each day counts the originals received since it began to be made and says whether the story was saved
@@ -549,12 +579,14 @@ def detail(folder, jobs):
     project = folder / "project"
     files = read(folder / "files.json", [])
     told = project / "story.private.json"
+    from .project import latest
+    story = json.loads(latest(project).read_text(encoding="utf8")) if told.is_file() else None
     told = told.stat().st_mtime if told.is_file() else None
     devices = {}
     for f in files:
         devices[f["device"]] = devices.get(f["device"], 0) + 1
     rows = read(project / "work" / "stills" / "photos.private.json", [])
-    from .day import ASKED
+    from .day import ASKED, story_digest
     from .sequence import day as day_of
     dates = sorted({day_of(r) for r in rows if r.get("time")})
     days = {}
@@ -574,7 +606,11 @@ def detail(folder, jobs):
                                 title=day.get("title"), off=off, on=on, made=day["made"]["finished"],
                                 photos_since=sum(datetime.fromisoformat(f["received"]) >= began.replace(microsecond=0)
                                                  for f in files if f.get("received")),
-                                story_since=told is not None and told >= began.timestamp())
+                                # A day made with a digest of the story it read is stale when that part changed, and
+                                # one made before by the time the story was saved.
+                                story_since=(story_digest(story, d.name) != day["story"] if "story" in day and story is not None
+                                             else told is not None and told >= began.timestamp()),
+                                previews=bool(day.get("previews")), chosen=read(folder / "choices" / f"{d.name}.json", {}).get("cover"))
     return dict(summary(folder), devices=devices, dates=dates, days=days, jobs=jobs,
                 book=[f for f in BOOK if (project / "book" / f).is_file()])
 

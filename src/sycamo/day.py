@@ -8,6 +8,7 @@ colours the book would give them. No page is composed and the book stays as it w
 import argparse
 from collections import Counter
 from datetime import date, datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,8 @@ MODULES = dict(
     route="draw the day's route between its named stops after the carousel's first picture, leaving out any place to stay",
     video="make the day's video: the cover and the carousel, a Live Photo or a frame of a clip playing its movie with its sound",
     motion="in the video, move each still photograph slowly towards the faces in it that come back across the trip, or back from its middle when it has none, and dissolve each picture into the next",
-    live="make each picture of the carousel that shows a photograph a Live Photo of the share, which plays its movie as the video does, or its slow move")
+    live="make each picture of the carousel that shows a photograph a Live Photo of the share, which plays its movie as the video does, or its slow move",
+    looks="draw the carousel again in every look of looks/, the same pages in one frame each with the ground, type and page number of the look")
 # The rules of MODULES that stay off unless a person turns them on with `sycamo day --enable`: the photo essay,
 # until its order is measured against the order taken.
 ASKED = ("essay",)
@@ -89,6 +91,13 @@ def seen(r, party):
     return dict(travellers=sorted({m[1] for m in mine}), kind=kind, subject=subject, held=held, lead=lead,
                 smile=float(np.mean([looks[m[0]]["feelings"][happy] for m in mine])) if mine else 1.,
                 credit=min(1.1, 2.5 * travel) + .42 * min(2, len(mine)))
+
+
+def story_digest(story, when):
+    """What a day reads of the story, to tell whether a later story could change it: every key, with only
+    the day's own entry under days, so that another day's title or theme leaves it as it was made."""
+    own = dict(story, days={d: v for d, v in story.get("days", {}).items() if d == when})
+    return hashlib.sha256(json.dumps(own, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=(), off=()):
@@ -279,7 +288,8 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
     from .essay import order
     from .itinerary import survey
     from .lodging import hidden, public
-    from .poster import render, templates
+    from .looks import dress, looks, previews
+    from .poster import BASE, render, templates
     from .project import latest, locked, settings
     from .record import carriers, device
     from .routecard import route
@@ -312,6 +322,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
         try:
             args = argparse.Namespace(**dict(settings(root), stills=folder, trip=root / "trip"))
             story = json.loads(latest(root).read_text(encoding="utf8"))
+            read = story_digest(story, when.isoformat())
             members = sent.members(story)
             if member and member not in (members or {}):
                 raise ValueError(f"{member} is not a member of the trip")
@@ -383,8 +394,16 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                                if k in s} for s in halts],
                        hidden=[dict(stop=i, start=halts[i]["start"], reason=why) for i, why in sorted(hide.items())],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
-                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)))
-            day["posters"], day["carousel"] = render(public(day, hide), temp, design, folder, {r["number"]: r for r in rows}, only)
+                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)), story=read)
+            shown = public(day, hide)
+            day["posters"], day["carousel"] = render(shown, temp, design, folder, {r["number"]: r for r in rows}, only)
+            # "原图" is the carousel itself, and the only look whose pages are Live Photos.
+            day["looks"] = [dict(id="original", name="原图", files=[c["file"] for c in day["carousel"]])]
+            if "looks" not in off:
+                day["looks"] += [dict(id=t["id"], version=t["version"], name=t["name"], files=dress(t, shown, temp, {**BASE, **design}, day["carousel"]))
+                                 for t in looks()]
+            previews(temp, [p["file"] for p in day["posters"] if "file" in p] + [f for look in day["looks"] for f in look["files"]])
+            day["previews"] = "small"
             if "video" not in off:
                 from .video import film
                 day["video"] = film(day, temp, Path(args.photos), {r["number"]: r for r in rows}, moving="motion" not in off)

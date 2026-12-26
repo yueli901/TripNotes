@@ -1,0 +1,16 @@
+{
+  "id": "night",
+  "version": 1,
+  "name": "夜色",
+  "rank": 50,
+  "ground": "#14161b",
+  "grain": 0.01,
+  "elements": [
+    {"kind": "text", "text": "{weekday_en}", "box": [160, 96, 600, 44], "font": "bodoni", "weight": 500, "size": 26, "tracking": 10, "lines": 1, "colour": "#9aa2b1"},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [900, 84, 380, 64], "font": "bodoni", "weight": 500, "size": 52, "lines": 1, "align": "right", "colour": "#ece6da"},
+    {"kind": "photo", "box": [160, 200, 1120, 1493], "wide": [100, 520, 1240, 827], "mat": "blur", "frame": {"side": 3, "colour": "#cfc8ba"}},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [160, 1748, 900, 80], "font": "serif", "weight": 600, "size": 56, "lines": 1, "least": 40, "colour": "#ece6da"},
+    {"kind": "text", "on": "rest", "text": ["{time}    {spot}", "{time}", "{latin}"], "box": [160, 1756, 900, 64], "font": "bodoni", "weight": 500, "size": 44, "tracking": 2, "lines": 1, "colour": "#ece6da"},
+    {"kind": "text", "text": "{page}", "box": [1000, 1764, 280, 50], "font": "bodoni", "weight": 500, "size": 30, "tracking": 3, "lines": 1, "align": "right", "colour": "#9aa2b1"}
+  ]
+}

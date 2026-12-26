@@ -1,0 +1,16 @@
+{
+  "id": "gallery",
+  "version": 1,
+  "name": "留白",
+  "rank": 10,
+  "ground": "#f6f3ec",
+  "grain": 0.01,
+  "elements": [
+    {"kind": "text", "text": "Nº {issue:02}", "box": [160, 96, 360, 48], "font": "bodoni-italic", "weight": 600, "size": 32, "lines": 1, "colour": "#a4553a"},
+    {"kind": "text", "text": ["{city}", "{latin}"], "box": [920, 100, 360, 44], "font": "serif", "weight": 500, "size": 28, "tracking": 8, "lines": 1, "align": "right", "colour": "#2a2622"},
+    {"kind": "photo", "box": [200, 250, 1040, 1387], "wide": [160, 560, 1120, 747], "mat": "#f6f3ec", "shadow": true},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [160, 1690, 1120, 84], "font": "serif", "weight": 600, "size": 60, "lines": 1, "least": 40, "align": "center", "colour": "#2a2622"},
+    {"kind": "text", "on": "rest", "text": ["{time}    {spot}", "{time}", "{month:02}.{dayn:02}  {weekday}"], "box": [160, 1700, 1120, 64], "font": "serif", "weight": 430, "size": 38, "tracking": 3, "lines": 1, "align": "center", "colour": "#2a2622"},
+    {"kind": "text", "text": "{page}", "box": [520, 1800, 400, 48], "font": "bodoni", "weight": 500, "size": 28, "tracking": 4, "lines": 1, "align": "center", "colour": "#a4553a"}
+  ]
+}

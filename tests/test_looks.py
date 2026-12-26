@@ -1,0 +1,103 @@
+"""The looks of the carousel: every page of the day's share drawn again in each look, with the same ground,
+type and page number on every page, and the small copies that the screens choose from."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from sycamo import looks as L
+from sycamo.poster import BASE, SIZE
+from sycamo.themes import resolve
+
+PORTRAIT, LANDSCAPE, ROUTE = (40, 150, 90), (200, 40, 40), (20, 120, 200)
+DESIGN = {**BASE, **resolve("catalogue")}
+
+
+def made_up(tmp):
+    """The prints of a day of two picks, a portrait and a wide landscape, and a third page of the carousel
+    that shows no photograph of its own, as the route card does."""
+    prints = Path(tmp)
+    for name in ("picks", "carousel"):
+        (prints / name).mkdir()
+    Image.new("RGB", (300, 400), PORTRAIT).save(prints / "picks" / "01.jpg")
+    Image.new("RGB", (640, 360), LANDSCAPE).save(prints / "picks" / "02.jpg")
+    for k, shade in enumerate((PORTRAIT, LANDSCAPE, ROUTE), 1):
+        Image.new("RGB", SIZE, shade).save(prints / "carousel" / f"{k:02}.jpg")
+    picks = [dict(number=1, print="picks/01.jpg", width=300, height=400, time="2026-03-12T09:10:00", place="湖边", exif={}),
+             dict(number=2, print="picks/02.jpg", width=640, height=360, time="2026-03-12T11:20:00", place="山脚", exif={})]
+    day = dict(date="2026-03-12", title="湖光山色", latin="Lago", city="Vila", issue=3, stops=[], moments=[], picks=picks)
+    carousel = [dict(file="carousel/01.jpg", number=1), dict(file="carousel/02.jpg", number=2), dict(file="carousel/03.jpg")]
+    return prints, day, carousel
+
+
+def at(path, x, y):
+    """The mean colour of the nine by nine pixels about x, y, which grain and JPEG leave as drawn."""
+    with Image.open(path) as image:
+        return np.asarray(image.convert("RGB"), dtype=float)[y - 4:y + 5, x - 4:x + 5].mean((0, 1)).round()
+
+
+def near(found, shade, within=10):
+    return bool(np.all(np.abs(np.asarray(found) - shade) <= within))
+
+
+class Looks(unittest.TestCase):
+    def test_every_look_draws_each_page_of_the_carousel_in_its_order_and_a_small_copy(self):
+        found = L.looks()
+        self.assertEqual([(t["rank"], t["id"]) for t in found], sorted((t["rank"], t["id"]) for t in found))
+        self.assertEqual(len({t["id"] for t in found}), len(found))
+        self.assertNotIn("original", {t["id"] for t in found})
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            files = []
+            for look in found:
+                # One photograph on every page: the first, one between and the last.
+                for k in (1, 2, 3):
+                    self.assertEqual(sum(e["kind"] == "photo" and L.shown_on(e, k, 3) for e in look["elements"]), 1, (look["id"], k))
+                made = L.dress(look, day, prints, DESIGN, carousel)
+                self.assertEqual(made, [f"looks/{look['id']}/{k:02}.jpg" for k in (1, 2, 3)])
+                for name in made:
+                    with Image.open(prints / name) as image:
+                        self.assertEqual((image.size, image.format), (SIZE, "JPEG"), name)
+                files += made
+            kept = (prints / files[0]).read_bytes()
+            L.dress(found[0], day, prints, DESIGN, carousel)
+            self.assertEqual((prints / files[0]).read_bytes(), kept)
+            L.previews(prints, files)
+            for name in files:
+                with Image.open(prints / "small" / name) as image:
+                    self.assertEqual((image.size, image.format), ((SIZE[0] // L.PREVIEW, SIZE[1] // L.PREVIEW), "JPEG"), name)
+
+    def test_a_landscape_photograph_takes_the_wide_box_and_a_page_without_one_is_set_whole(self):
+        gallery, film = (L.looks([name])[0] for name in ("gallery", "film"))
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            first, second, third = (prints / f for f in L.dress(gallery, day, prints, DESIGN, carousel))
+            x, y, w, h = next(e for e in gallery["elements"] if e["kind"] == "photo")["wide"]
+            ground = tuple(int(gallery["ground"][i:i + 2], 16) for i in (1, 3, 5))
+            # Above the wide box, inside the box of a page standing up.
+            self.assertTrue(near(at(first, 720, 300), PORTRAIT), at(first, 720, 300))
+            self.assertTrue(near(at(second, 720, 300), ground), at(second, 720, 300))
+            # The wide box is filled to its top, where the whole photograph set on the mat in the other box would leave the mat.
+            for down in (40, h // 2):
+                self.assertTrue(near(at(second, x + w // 2, y + down), LANDSCAPE), (down, at(second, x + w // 2, y + down)))
+            self.assertTrue(near(at(third, 720, 960), ROUTE), at(third, 720, 960))
+            # The page number is the only words in its box, and it counts the pages.
+            x, y, w, h = next(e for e in gallery["elements"] if e.get("text") == "{page}")["box"]
+            crops = [np.asarray(Image.open(p).convert("L"), dtype=int)[y:y + h, x:x + w] for p in (first, second)]
+            self.assertGreater(crops[0].std(), 8)
+            self.assertGreater(np.abs(crops[0] - crops[1]).mean(), 1)
+            # Film colours a photograph of the day and leaves a page that is no photograph as it is.
+            first, _, third = (prints / f for f in L.dress(film, day, prints, DESIGN, carousel))
+            self.assertFalse(near(at(first, 720, 960), PORTRAIT), at(first, 720, 960))
+            self.assertTrue(near(at(third, 720, 960), ROUTE), at(third, 720, 960))
+
+    def test_a_look_names_what_it_draws(self):
+        with self.assertRaisesRegex(ValueError, "No look nonesuch"):
+            L.looks(["nonesuch"])
+        gallery = L.looks(["gallery"])[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            with self.assertRaisesRegex(ValueError, "Unknown element spiral in the look gallery"):
+                L.dress(dict(gallery, elements=[*gallery["elements"], dict(kind="spiral")]), day, prints, DESIGN, carousel)

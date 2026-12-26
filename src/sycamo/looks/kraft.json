@@ -1,0 +1,18 @@
+{
+  "id": "kraft",
+  "version": 1,
+  "name": "手账",
+  "rank": 40,
+  "ground": "#c7aa80",
+  "grain": 0.035,
+  "elements": [
+    {"kind": "photo", "box": [250, 270, 940, 1250], "wide": [170, 520, 1100, 733], "mat": "white", "shadow": true, "angles": [-1.4, 1.2, -0.8, 1.7, -1.9, 0.9],
+     "frame": {"side": 30, "top": 30, "bottom": 30, "colour": "white"}},
+    {"kind": "tape", "box": [196, 222, 250, 64], "wide_box": [116, 472, 250, 64], "angle": 32, "colour": "#efe6d1", "alpha": 0.82},
+    {"kind": "tape", "box": [994, 222, 250, 64], "wide_box": [1074, 472, 250, 64], "angle": -32, "colour": "#efe6d1", "alpha": 0.82},
+    {"kind": "stamp", "box": [1010, 1560, 300, 300], "top": "{city}", "bottom": "{month:02}.{dayn:02}", "centre": "{year}", "angle": -14, "colour": "#6e3324", "alpha": 0.72},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [210, 1600, 760, 110], "font": "brush", "size": 84, "lines": 1, "least": 50, "colour": "ink"},
+    {"kind": "text", "on": "rest", "text": ["{time}  {spot}", "{time}", "{month:02}.{dayn:02}"], "box": [210, 1610, 760, 90], "font": "brush", "size": 64, "lines": 1, "least": 40, "colour": "ink"},
+    {"kind": "text", "text": "{page}", "box": [210, 1760, 300, 50], "font": "bodoni", "weight": 500, "size": 28, "tracking": 3, "lines": 1, "colour": "#5a4632"}
+  ]
+}
