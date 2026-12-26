@@ -85,7 +85,7 @@ One entry for each distinct file. Photographs come first, in the order of the bo
 | `unplaced` | The file holds no time, and none was worked out |
 | `zone` | Converted from the device's own zone offset to the trip's zone |
 | `neighbours` | The file holds no time. The frames before and after it are of one day, and the photograph goes to that day |
-| `outlier` | The device's time lies outside the trip and is not used. Without a `window`, the trip is the stretches of its photographs that hold one from a phone, which records its zone, or else the stretch with the most photographs, a stretch ending where a month passes without a photograph. Only a clock that records no zone, such as a camera's, lies outside them |
+| `outlier` | The device's time lies outside the trip and is not used. Without a `window`, a photograph alone, a month or more from every other while others lie together, lies outside the trip |
 | `offset` | The device's clock was wrong by one amount, measured against another device |
 | `copy`, `matched`, `spread`, `aligned` | Estimated from photographs that show the same view. The book prints only the date of such a photograph |
 | `said` | A person gave it under `times` in the story file. It bounds the frames of its camera that hold no time, and the book prints only its date |

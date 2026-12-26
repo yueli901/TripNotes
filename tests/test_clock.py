@@ -201,7 +201,7 @@ class ClockTest(unittest.TestCase):
         self.assertEqual([(r["name"], r["clock"]) for r in said],
                          [("cam/0.jpg", "said"), ("phone/0.jpg", "original"), ("cam/1.jpg", "matched"), ("phone/1.jpg", "original")])
 
-    def test_without_the_trips_dates_a_frame_a_month_from_its_main_stretch_is_an_outlier(self):
+    def test_without_the_trips_dates_a_photograph_a_month_from_all_the_others_is_an_outlier(self):
         def clocks(rolls, window=None, said=None):
             with tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
@@ -218,19 +218,18 @@ class ClockTest(unittest.TestCase):
 
         def outliers(found):
             return sorted(name for name, clock in found.items() if clock == "outlier")
-        reset, trip = ("2000:01:01 00:05:50", None), [("2026:06:03 10:00:00", None), ("2026:06:04 11:00:00", None)]
-        # A phone sets its clock from the network and records its zone, so each stretch that holds one of its
-        # photographs is of the trip, even one alone a year before with a frame of the camera beside it.
-        phone = [("2025:06:01 12:00:00", "+01:00"), ("2026:06:03 09:00:00", "+01:00"), ("2026:06:04 18:00:00", "+01:00")]
-        self.assertEqual(outliers(clocks(dict(cam=[reset, ("2025:06:02 12:00:00", None), *trip], phone=phone))), ["cam/0.jpg"])
-        # Without a phone, the trip is the stretch with the most photographs, and a run of frames after a reset lies outside it.
-        run = [reset, ("2000:01:01 00:20:00", None), *trip, ("2026:06:05 08:00:00", None)]
-        self.assertEqual(outliers(clocks(dict(cam=run))), ["cam/0.jpg", "cam/1.jpg"])
+        trip = [("2026:06:03 10:00:00", None), ("2026:06:04 11:00:00", None)]
+        phone = [("2026:06:03 09:00:00", "+01:00"), ("2026:06:04 18:00:00", "+01:00")]
+        # A camera reset to 2000 may still record a zone, so the frame alone is taken out whatever it records.
+        self.assertEqual(outliers(clocks(dict(cam=[("2000:01:01 00:05:50", "+00:00"), *trip], phone=phone))), ["cam/0.jpg"])
+        # Two journeys a year apart, each of several photographs, are both of the trip.
+        self.assertEqual(outliers(clocks(dict(cam=[("2025:06:01 12:00:00", None), ("2025:06:02 12:00:00", None), *trip]))), [])
+        alone = [("2000:01:01 00:05:50", None), *trip]
         # The trip's dates, when the story gives them, say alone what lies outside the trip.
-        self.assertEqual(outliers(clocks(dict(cam=run), window=["1999-12-31", "2026-06-05"])), [])
-        said = clocks(dict(cam=run), said={"cam/0.jpg": "2026-01-01T12:00:00"})
-        self.assertEqual((said["cam/0.jpg"], outliers(said)), ("said", ["cam/1.jpg"]))
-
+        self.assertEqual(outliers(clocks(dict(cam=alone), window=["1999-12-31", "2026-06-05"])), [])
+        self.assertEqual(clocks(dict(cam=alone), said={"cam/0.jpg": "2026-01-01T12:00:00"})["cam/0.jpg"], "said")
+        # With no photographs together, none of them is the one astray.
+        self.assertEqual(outliers(clocks(dict(cam=[("2000:01:01 00:05:50", None), ("2026:06:03 10:00:00", None)]))), [])
 
 if __name__ == "__main__":
     unittest.main()

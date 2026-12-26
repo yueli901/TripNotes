@@ -132,22 +132,19 @@ def place(part,refs,vectors,lo,hi,pinned=(False,False)):
 
 
 def stray(rows):
-    """Without the trip's dates, the trip is its main stretches of photographs, a stretch ending where a month
-    passes without one: those that hold a photograph from a clock that records the zone, as a phone's, set from
-    the network, or else the stretch with the most photographs. A frame outside them from a clock that records
-    no zone was taken with the clock reset or set wrong, and becomes an outlier, which takes its day from the
-    frames beside it on its roll. A time a person gave stays."""
+    """Without the trip's dates, a photograph alone, a month or more from every other while others lie
+    together, was taken with a clock reset or set wrong, or on another journey, whatever zone its clock
+    records. It becomes an outlier, which takes its day from the frames beside it on its roll, unless a person
+    gave its time."""
     stretches=[]
     for r in sorted((r for r in rows if r["time"]),key=lambda r:seconds(r["time"])):
         if not stretches or seconds(r["time"])-seconds(stretches[-1][-1]["time"])>MONTH:
             stretches.append([])
         stretches[-1].append(r)
-    main=[s for s in stretches if any(r.get("offset") for r in s)] or stretches and [max(stretches,key=len)]
-    for s in stretches:
-        if not any(s is m for m in main):
-            for r in s:
-                if r.get("clock")!="said":
-                    r.update(time=None,clock="outlier")
+    if any(len(s)>1 for s in stretches):
+        for s in stretches:
+            if len(s)==1 and s[0].get("clock")!="said":
+                s[0].update(time=None,clock="outlier")
 
 
 def recover(rows,lookup,window=None):
