@@ -3,7 +3,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "src/sycamo/web/**", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - run: cp src/sycamo/web/app.js src/sycamo/web/app.css site/demo/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

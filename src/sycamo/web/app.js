@@ -1,5 +1,7 @@
 "use strict";
 const view = document.getElementById("view");
+// Where the service answers, unless the page names another place, as a static copy of the pages does.
+const ROOT = document.documentElement.dataset.root || "/v1/";
 const RULES = {lead: "主图", cover: "封面", featured: "精选", kept: "保留", posted: "投稿里有", chosen: "换上的", "best of the rest": "评分最高"};
 const REASONS = {
   "looks like a chosen photograph": "和选中的照片太像", "its moment holds enough chosen photographs": "这个场景选够了",
@@ -37,7 +39,7 @@ const weekday = d => "周" + WEEK[new Date(d + "T12:00:00").getDay()];
 const dotted = d => d.slice(5).replace("-", ".");
 
 async function api(path, options = {}) {
-  const r = await fetch("/v1/" + path, {credentials: "same-origin", ...options});
+  const r = await fetch(ROOT + path, {credentials: "same-origin", ...options});
   if (r.status === 401) { signIn(); throw new Error("需要登录"); }
   const kind = r.headers.get("Content-Type") || "";
   const data = kind.startsWith("application/json") && r.status !== 204 ? await r.json() : null;
@@ -52,7 +54,7 @@ function signIn() {
     <form class="box" id="in"><label>设备口令</label><input id="token" autocomplete="off"><div class="row"><button>登录</button></div><p id="msg" class="quiet"></p></form>`;
   document.getElementById("in").onsubmit = async e => {
     e.preventDefault();
-    const r = await fetch("/v1/session", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: document.getElementById("token").value.trim()})});
+    const r = await fetch(ROOT + "session", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: document.getElementById("token").value.trim()})});
     if (r.ok) { location.hash = "#/"; route(); } else document.getElementById("msg").textContent = "口令不对";
   };
 }
@@ -79,7 +81,7 @@ async function watch(job, then) {
 function face(trip, date, made) {
   const file = made.chosen || made.posters[0] || made.carousel[0];
   if (!file) return "";
-  return `/v1/trips/${encodeURIComponent(trip)}/days/${date}/${made.previews ? "small/" : ""}${file}?v=${encodeURIComponent(made.made)}`;
+  return `${ROOT}trips/${encodeURIComponent(trip)}/days/${date}/${made.previews ? "small/" : ""}${file}?v=${encodeURIComponent(made.made)}`;
 }
 
 async function trips() {
@@ -140,7 +142,7 @@ async function upload(trip, files, deviceName, done) {
     while (next < todo.length) {
       const f = todo[next++];
       try {
-        await sendFile(`/v1/trips/${trip}/files?device=${encodeURIComponent(deviceName)}&name=${encodeURIComponent(f.name)}`, f, n => { sent.set(f, n); show(); });
+        await sendFile(`${ROOT}trips/${trip}/files?device=${encodeURIComponent(deviceName)}&name=${encodeURIComponent(f.name)}`, f, n => { sent.set(f, n); show(); });
         sent.set(f, f.size); finished++;
       } catch (err) { failed++; console.warn(f.name, err); }
       show();
@@ -201,7 +203,7 @@ async function trip(name) {
     <details class="fold"><summary>设置和整本书</summary>
       <label>这台设备的名字（相机、手机甲……，同一台设备一直用同一个名字）</label><input id="device" value="${esc(deviceName)}" placeholder="camera">
       <div class="row"><button id="make" class="light"${t.prepared ? "" : " disabled"}>做整本书</button>
-      ${t.book.map(f => `<a href="/v1/trips/${esc(name)}/book/${f}" target="_blank">${({"album.pdf": "画册 PDF", "spreads.pdf": "跨页 PDF", "review.html": "选片和改动", "adjustments.html": "调色前后"})[f]}</a>`).join(" · ")}</div>
+      ${t.book.map(f => `<a href="${ROOT}trips/${esc(name)}/book/${f}" target="_blank">${({"album.pdf": "画册 PDF", "spreads.pdf": "跨页 PDF", "review.html": "选片和改动", "adjustments.html": "调色前后"})[f]}</a>`).join(" · ")}</div>
       ${t.jobs.length ? `<table><tr><th>最近的任务</th><th>结果</th><th>用时</th></tr>${t.jobs.map(j => `<tr><td>${esc(j.kind)} ${esc(j.options && j.options.date || "")}</td><td>${esc(j.state)}${j.exit ? " · " + j.exit : ""}</td><td>${j.seconds ? j.seconds + " 秒" : ""}</td></tr>`).join("")}</table>` : ""}
     </details>`;
   const deviceInput = document.getElementById("device");
@@ -298,7 +300,7 @@ async function day(name, date) {
   }
   const [record, choice] = await Promise.all([api(`trips/${name}/days/${date}/day.private.json`), api(`trips/${name}/days/${date}/choice`).catch(() => ({}))]);
   const v = "?v=" + encodeURIComponent(record.made.finished);
-  const base = `/v1/trips/${encodeURIComponent(name)}/days/${date}/`;
+  const base = `${ROOT}trips/${encodeURIComponent(name)}/days/${date}/`;
   const full = f => base + f + v, small = f => record.previews ? base + "small/" + f + v : full(f);
   const posters = record.posters.filter(p => p.file), skipped = record.posters.filter(p => !p.file);
   const pages = record.carousel.map(c => c.file);

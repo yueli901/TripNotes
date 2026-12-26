@@ -1,0 +1,461 @@
+{
+ "title": "最后一个黄昏",
+ "latin": "A última luz",
+ "city": "Porto",
+ "date": "2025-12-05",
+ "previews": "small",
+ "made": {
+  "finished": "2026-12-26T11:05:29+00:00"
+ },
+ "posters": [
+  {
+   "file": "posters/magazine.jpg",
+   "name": "杂志封面"
+  },
+  {
+   "file": "posters/quad.jpg",
+   "name": "四宫格题字"
+  },
+  {
+   "name": "编号步行线",
+   "skipped": "needs 4 named stops, the day has 0"
+  },
+  {
+   "file": "posters/block.jpg",
+   "name": "上图下色块"
+  },
+  {
+   "file": "posters/vertical.jpg",
+   "name": "竖排题字"
+  },
+  {
+   "file": "posters/frames.jpg",
+   "name": "一日五帧"
+  },
+  {
+   "file": "posters/torn.jpg",
+   "name": "撕纸拼贴"
+  },
+  {
+   "file": "posters/film.jpg",
+   "name": "胶片手账"
+  },
+  {
+   "file": "posters/quiet.jpg",
+   "name": "留白日签"
+  },
+  {
+   "name": "八图一字格",
+   "skipped": "needs 8 photographs, the day has 6"
+  },
+  {
+   "file": "posters/stamps.jpg",
+   "name": "邮票集章"
+  },
+  {
+   "file": "posters/booth.jpg",
+   "name": "人生四格"
+  },
+  {
+   "name": "车票票根",
+   "skipped": "needs 2 named stops, the day has 0"
+  },
+  {
+   "file": "posters/press.jpg",
+   "name": "报纸头版"
+  },
+  {
+   "file": "posters/camcorder.jpg",
+   "name": "DV 取景框"
+  },
+  {
+   "name": "参数边框",
+   "skipped": "no photograph for slot 1 gives its camera's settings"
+  },
+  {
+   "name": "一日路线",
+   "skipped": "needs 3 named stops, the day has 0"
+  }
+ ],
+ "carousel": [
+  {
+   "number": 36,
+   "file": "carousel/01.jpg",
+   "rect": [
+    72,
+    458,
+    1296,
+    864
+   ],
+   "live": {
+    "file": "live/01.mov"
+   }
+  },
+  {
+   "number": 37,
+   "file": "carousel/02.jpg",
+   "rect": [
+    72,
+    458,
+    1296,
+    864
+   ],
+   "live": {
+    "file": "live/02.mov"
+   }
+  },
+  {
+   "number": 38,
+   "file": "carousel/03.jpg",
+   "rect": [
+    72,
+    458,
+    1296,
+    864
+   ],
+   "live": {
+    "file": "live/03.mov"
+   }
+  },
+  {
+   "number": 39,
+   "file": "carousel/04.jpg",
+   "rect": [
+    72,
+    404,
+    1296,
+    972
+   ],
+   "live": {
+    "file": "live/04.mov"
+   }
+  },
+  {
+   "number": 40,
+   "file": "carousel/05.jpg",
+   "rect": [
+    72,
+    458,
+    1296,
+    864
+   ],
+   "live": {
+    "file": "live/05.mov"
+   }
+  },
+  {
+   "number": 41,
+   "file": "carousel/06.jpg",
+   "rect": [
+    72,
+    404,
+    1296,
+    972
+   ],
+   "live": {
+    "file": "live/06.mov"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "id": "original",
+   "name": "原图",
+   "files": [
+    "carousel/01.jpg",
+    "carousel/02.jpg",
+    "carousel/03.jpg",
+    "carousel/04.jpg",
+    "carousel/05.jpg",
+    "carousel/06.jpg"
+   ]
+  },
+  {
+   "id": "gallery",
+   "name": "留白",
+   "files": [
+    "looks/gallery/01.jpg",
+    "looks/gallery/02.jpg",
+    "looks/gallery/03.jpg",
+    "looks/gallery/04.jpg",
+    "looks/gallery/05.jpg",
+    "looks/gallery/06.jpg"
+   ]
+  },
+  {
+   "id": "block",
+   "name": "色卡",
+   "files": [
+    "looks/block/01.jpg",
+    "looks/block/02.jpg",
+    "looks/block/03.jpg",
+    "looks/block/04.jpg",
+    "looks/block/05.jpg",
+    "looks/block/06.jpg"
+   ]
+  },
+  {
+   "id": "polaroid",
+   "name": "拍立得",
+   "files": [
+    "looks/polaroid/01.jpg",
+    "looks/polaroid/02.jpg",
+    "looks/polaroid/03.jpg",
+    "looks/polaroid/04.jpg",
+    "looks/polaroid/05.jpg",
+    "looks/polaroid/06.jpg"
+   ]
+  },
+  {
+   "id": "frost",
+   "name": "毛玻璃",
+   "files": [
+    "looks/frost/01.jpg",
+    "looks/frost/02.jpg",
+    "looks/frost/03.jpg",
+    "looks/frost/04.jpg",
+    "looks/frost/05.jpg",
+    "looks/frost/06.jpg"
+   ]
+  },
+  {
+   "id": "mono",
+   "name": "黑白",
+   "files": [
+    "looks/mono/01.jpg",
+    "looks/mono/02.jpg",
+    "looks/mono/03.jpg",
+    "looks/mono/04.jpg",
+    "looks/mono/05.jpg",
+    "looks/mono/06.jpg"
+   ]
+  },
+  {
+   "id": "player",
+   "name": "播放器",
+   "files": [
+    "looks/player/01.jpg",
+    "looks/player/02.jpg",
+    "looks/player/03.jpg",
+    "looks/player/04.jpg",
+    "looks/player/05.jpg",
+    "looks/player/06.jpg"
+   ]
+  },
+  {
+   "id": "film",
+   "name": "胶片",
+   "files": [
+    "looks/film/01.jpg",
+    "looks/film/02.jpg",
+    "looks/film/03.jpg",
+    "looks/film/04.jpg",
+    "looks/film/05.jpg",
+    "looks/film/06.jpg"
+   ]
+  },
+  {
+   "id": "ccd",
+   "name": "数码",
+   "files": [
+    "looks/ccd/01.jpg",
+    "looks/ccd/02.jpg",
+    "looks/ccd/03.jpg",
+    "looks/ccd/04.jpg",
+    "looks/ccd/05.jpg",
+    "looks/ccd/06.jpg"
+   ]
+  },
+  {
+   "id": "camcorder",
+   "name": "录像",
+   "files": [
+    "looks/camcorder/01.jpg",
+    "looks/camcorder/02.jpg",
+    "looks/camcorder/03.jpg",
+    "looks/camcorder/04.jpg",
+    "looks/camcorder/05.jpg",
+    "looks/camcorder/06.jpg"
+   ]
+  },
+  {
+   "id": "kraft",
+   "name": "手账",
+   "files": [
+    "looks/kraft/01.jpg",
+    "looks/kraft/02.jpg",
+    "looks/kraft/03.jpg",
+    "looks/kraft/04.jpg",
+    "looks/kraft/05.jpg",
+    "looks/kraft/06.jpg"
+   ]
+  },
+  {
+   "id": "museum",
+   "name": "画框",
+   "files": [
+    "looks/museum/01.jpg",
+    "looks/museum/02.jpg",
+    "looks/museum/03.jpg",
+    "looks/museum/04.jpg",
+    "looks/museum/05.jpg",
+    "looks/museum/06.jpg"
+   ]
+  },
+  {
+   "id": "night",
+   "name": "夜色",
+   "files": [
+    "looks/night/01.jpg",
+    "looks/night/02.jpg",
+    "looks/night/03.jpg",
+    "looks/night/04.jpg",
+    "looks/night/05.jpg",
+    "looks/night/06.jpg"
+   ]
+  },
+  {
+   "id": "cinema",
+   "name": "电影",
+   "files": [
+    "looks/cinema/01.jpg",
+    "looks/cinema/02.jpg",
+    "looks/cinema/03.jpg",
+    "looks/cinema/04.jpg",
+    "looks/cinema/05.jpg",
+    "looks/cinema/06.jpg"
+   ]
+  },
+  {
+   "id": "postcard",
+   "name": "明信片",
+   "files": [
+    "looks/postcard/01.jpg",
+    "looks/postcard/02.jpg",
+    "looks/postcard/03.jpg",
+    "looks/postcard/04.jpg",
+    "looks/postcard/05.jpg",
+    "looks/postcard/06.jpg"
+   ]
+  },
+  {
+   "id": "ticket",
+   "name": "票根",
+   "files": [
+    "looks/ticket/01.jpg",
+    "looks/ticket/02.jpg",
+    "looks/ticket/03.jpg",
+    "looks/ticket/04.jpg",
+    "looks/ticket/05.jpg",
+    "looks/ticket/06.jpg"
+   ]
+  },
+  {
+   "id": "magazine",
+   "name": "杂志",
+   "files": [
+    "looks/magazine/01.jpg",
+    "looks/magazine/02.jpg",
+    "looks/magazine/03.jpg",
+    "looks/magazine/04.jpg",
+    "looks/magazine/05.jpg",
+    "looks/magazine/06.jpg"
+   ]
+  },
+  {
+   "id": "headline",
+   "name": "大字",
+   "files": [
+    "looks/headline/01.jpg",
+    "looks/headline/02.jpg",
+    "looks/headline/03.jpg",
+    "looks/headline/04.jpg",
+    "looks/headline/05.jpg",
+    "looks/headline/06.jpg"
+   ]
+  },
+  {
+   "id": "press",
+   "name": "报纸",
+   "files": [
+    "looks/press/01.jpg",
+    "looks/press/02.jpg",
+    "looks/press/03.jpg",
+    "looks/press/04.jpg",
+    "looks/press/05.jpg",
+    "looks/press/06.jpg"
+   ]
+  },
+  {
+   "id": "exif",
+   "name": "参数",
+   "files": [
+    "looks/exif/01.jpg",
+    "looks/exif/02.jpg",
+    "looks/exif/03.jpg",
+    "looks/exif/04.jpg",
+    "looks/exif/05.jpg",
+    "looks/exif/06.jpg"
+   ]
+  }
+ ],
+ "passed": [],
+ "picks": [
+  {
+   "number": 36,
+   "time": "2025-12-05T11:05:04",
+   "rule": "best of the rest",
+   "lead": false
+  },
+  {
+   "number": 37,
+   "time": "2025-12-05T11:37:32",
+   "rule": "best of the rest",
+   "lead": false
+  },
+  {
+   "number": 38,
+   "time": "2025-12-05T12:44:51",
+   "rule": "best of the rest",
+   "lead": false
+  },
+  {
+   "number": 39,
+   "time": "2025-12-05T17:13:40",
+   "rule": "best of the rest",
+   "lead": false
+  },
+  {
+   "number": 40,
+   "time": "2025-12-05T17:18:05",
+   "rule": "best of the rest",
+   "lead": false
+  },
+  {
+   "number": 41,
+   "time": "2025-12-05T17:23:23",
+   "rule": "best of the rest",
+   "lead": false
+  }
+ ],
+ "food": {
+  "photos": []
+ },
+ "video": null,
+ "reels": {
+  "3:4": {
+   "file": "video/reel-3x4-9671e3b9.mp4",
+   "pictures": [
+    "posters/magazine.jpg",
+    "looks/magazine/01.jpg",
+    "looks/magazine/02.jpg",
+    "looks/magazine/03.jpg",
+    "looks/magazine/04.jpg",
+    "looks/magazine/05.jpg",
+    "looks/magazine/06.jpg"
+   ],
+   "seconds": 18.0,
+   "sound": false
+  }
+ }
+}

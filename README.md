@@ -10,7 +10,7 @@ Sycamo turns the photographs from one trip, and optionally a few voice memos, in
 
 The printed book is the product. There is no feed, no account and no cloud service. Recordings are never played back or embedded in the book. They exist only to recover the traveller's own words for the page.
 
-[Website](https://yueli901.github.io/Sycamo/) · [Interactive demo](https://yueli.dev/labs/sycamo/) · [中文说明](README.zh-CN.md) · [Workflow diagram](docs/workflow.en.svg) · [Example trip](examples/lisboa-porto/)
+[Website](https://yueli901.github.io/Sycamo/) · [Demo](https://yueli901.github.io/Sycamo/demo/) · [Book demo](https://yueli.dev/labs/sycamo/) · [中文说明](README.zh-CN.md) · [Workflow diagram](docs/workflow.en.svg) · [Example trip](examples/lisboa-porto/)
 
 ## Try it
 

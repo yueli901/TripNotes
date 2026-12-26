@@ -10,7 +10,7 @@
 
 成品是印刷的书。没有信息流、账号或云端服务。录音不会被播放，也不会嵌入书中，只用于找回旅行者自己的原话。
 
-[网站](https://yueli901.github.io/Sycamo/zh/) · [在线演示](https://yueli.dev/labs/sycamo/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
+[网站](https://yueli901.github.io/Sycamo/zh/) · [在线演示](https://yueli901.github.io/Sycamo/demo/) · [画册演示](https://yueli.dev/labs/sycamo/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
 
 ## 先跑一遍示例
 

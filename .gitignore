@@ -10,6 +10,9 @@ models/
 # Transcripts of the synthetic example voices are public; they let the example skip speech recognition.
 !examples/*/transcripts/*.private.json
 .running
+# The studio's own script and style, copied beside the demo when the site is published.
+/site/demo/app.js
+/site/demo/app.css
 .proof-*
 .story-*
 
