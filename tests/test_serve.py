@@ -145,6 +145,20 @@ def test_a_prepare_leaves_to_make_each_day_without_one_or_made_from_another_scan
                     assert len(jobs.queue.queue) - before == 1 + more, days
 
 
+def test_a_new_trip_is_built_with_the_switches_the_settings_name():
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(S.Jobs, "work", lambda self: None):
+        root = Path(tmp)
+        trip = root / "trips" / "t"
+        (trip / "photos" / "phone-a").mkdir(parents=True)
+        (trip / "photos" / "phone-a" / "1.jpg").write_bytes(b"a photograph")
+        (trip / "trip.json").write_text(json.dumps(dict(trip="t", title="t", city="c")), encoding="utf8")
+        job = dict(trip="t", kind="prepare", options={})
+        built = S.Jobs(root, dict(lite=True, disable=["recognition", "visits"])).command(job)
+        assert built[:2] == ["build", "--photos"] and "--project" in built
+        assert [built[k + 1] for k, word in enumerate(built) if word == "--disable"] == ["recognition", "visits"]
+        assert "--disable" not in S.Jobs(root, dict(lite=True)).command(job)
+
+
 class Service(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -91,7 +91,8 @@ def prepare(args,folder,story,watch,cached=False,tracks=None,store=None):
     watch.lap("record")
     if getattr(args,"insights",None):
         from .insight import faces_marked, inspect
-        inspect(photos,folder,args.insights,folder/"insights.private.json",store,faces_marked(story))
+        inspect(photos,folder,args.insights,folder/"insights.private.json",store,faces_marked(story),
+                "recognition" not in getattr(args,"disable",[]))
         watch.lap("insights",rows=photos)
     return photos,story
 
@@ -328,10 +329,12 @@ def main(argv=None):
     dest=parser.add_mutually_exclusive_group(required=True)
     dest.add_argument("--out",type=Path,help="new output folder")
     dest.add_argument("--project",type=Path,help="new project folder, rebuilt later with make, render and reflow")
-    parser.add_argument("--disable",action="append",choices=["tone","level","zoom","clock","route","recap","mentions","visits"],
+    parser.add_argument("--disable",action="append",
+                        choices=["tone","level","zoom","clock","route","recap","mentions","visits","recognition"],
                         default=[],help="switch off one photo adjustment, clock recovery, the trip, day and route pages, "
                              "the move of a recap recording to the day it tells, the following of places a recording names, "
-                             "or the visits within a stop. Repeatable")
+                             "the visits within a stop, or the recognition of faces and their expressions, which leaves "
+                             "only where each face is. Repeatable")
     parser.add_argument("--city",required=True,help="large place name on the cover")
     parser.add_argument("--title",required=True,help="book title, set under the place name")
     parser.add_argument("--country",default="",help="small line at the top of the cover")

@@ -161,7 +161,7 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
 
     class Judge:
         """A stand-in for the models: the first four stills show one face, the fifth none."""
-        def __init__(self, folder):
+        def __init__(self, folder, recognition=True):
             ran["loaded"] += 1
 
         def __call__(self, path, image=True):

@@ -477,7 +477,7 @@ class Day(unittest.TestCase):
     def test_a_day_knows_its_travellers_by_the_faces_marked_on_the_trip(self):
         class Judge:
             """A stand-in for the models: every still a view with one happy face, the same face throughout."""
-            def __init__(self, folder):
+            def __init__(self, folder, recognition=True):
                 pass
 
             def __call__(self, path, image=True):

@@ -1,11 +1,20 @@
 """What the local photo review reads from a still apart from the models themselves: the share of each
-kind it shows, how far each face turns from the camera, and which member of the trip each face is."""
+kind it shows, how far each face turns from the camera, which member of the trip each face is, and what
+it never reads of a face without recognition."""
+from collections import Counter
+import contextlib
+import io
+import json
+from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from sycamo.insight import FEELINGS, KINDS, faces_marked, placed, shares, tally, travellers, turn
+from sycamo.insight import FEELINGS, KINDS, WEIGHTS, faces_marked, placed, shares, tally, travellers, turn
+
+FACE = [.3, .2, .55, .5]
 
 
 def test_every_kind_is_written_in_words_the_prompt_tokenizer_takes():
@@ -117,7 +126,7 @@ def test_only_large_clear_faces_count_as_coming_back(tmp_path):
 
     class Judge:
         """One face alike in every still, large and clear in the first four and small in the last four."""
-        def __init__(self, folder):
+        def __init__(self, folder, recognition=True):
             pass
 
         def __call__(self, path, image=True):
@@ -128,3 +137,169 @@ def test_only_large_clear_faces_count_as_coming_back(tmp_path):
     with patch("sycamo.insight.Judge", Judge):
         inspect(rows, tmp_path, tmp_path / "models")
     assert [r.get("recurring") for r in rows] == [[0]] * 4 + [None] * 4
+
+
+def taken(folder, count=5):
+    """Photographs two hours apart, each of its own colour, written once, and their rows afresh at each call."""
+    from PIL import Image
+
+    if not folder.is_dir():
+        folder.mkdir()
+        for n in range(1, count + 1):
+            tags = Image.Exif()
+            tags[36867] = f"2026:06:03 {6 + 2 * n:02}:00:00"
+            Image.new("RGB", (640, 480), (40 * n, 90, 60)).save(folder / f"{n}.jpg", exif=tags)
+    return [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{6 + 2 * n:02}:00:00")
+            for n in range(1, count + 1)]
+
+
+@contextlib.contextmanager
+def judged(made):
+    """The review's own Judge over stand-ins for its weights, counting in made each face model it makes and
+    each time one runs. CLIP and the aesthetic head give fixed numbers, YuNet finds one large clear face in
+    every still, SFace gives that face the same features in every still and the expression net reads it as happy."""
+    from unittest.mock import patch
+
+    class Detector:
+        def setInputSize(self, size):
+            self.size = size
+
+        def detect(self, frame):
+            made["detections"] += 1
+            w, h = self.size
+            x, y, a, b = FACE[0] * w, FACE[1] * h, (FACE[2] - FACE[0]) * w, (FACE[3] - FACE[1]) * h
+            points = [x + .3 * a, y + .4 * b, x + .7 * a, y + .4 * b, x + .5 * a, y + .6 * b, x + .35 * a, y + .8 * b, x + .65 * a, y + .8 * b]
+            return 1, np.array([[x, y, a, b, *points, .95]], np.float32)
+
+    class Recognizer:
+        def alignCrop(self, frame, box):
+            return np.zeros((112, 112, 3), np.uint8)
+
+        def feature(self, aligned):
+            made["features"] += 1
+            return np.ones((1, 128), np.float32)
+
+    class Expressions:
+        def setInput(self, blob):
+            pass
+
+        def forward(self, name):
+            made["expressions"] += 1
+            return np.array([[0, 0, 0, 4, 0, 0, 0]], np.float32)
+
+    class Session:
+        def __init__(self, path):
+            pass
+
+        def run(self, names, feeds):
+            n = len(feeds.get("input_ids", [None]))
+            return [np.random.default_rng(n).normal(size=(n, 512)).astype(np.float32)]
+
+    class Archive:
+        def __init__(self, path):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *raised):
+            return False
+
+        def read(self, name):
+            return np.full(512 if name.endswith("0") else 1, .01, "<f4").tobytes()
+
+    def one(name, model):
+        made[name] += 1
+        return model
+
+    with patch("sycamo.insight.models", lambda folder: {name: Path(folder) / name for name in WEIGHTS}), \
+            patch("sycamo.insight.ZipFile", Archive), patch("sycamo.insight.session", Session), \
+            patch("sycamo.insight.tokens", lambda path, phrases: np.zeros((len(phrases), 77), np.int64)), \
+            patch("cv2.FaceDetectorYN", SimpleNamespace(create=lambda *given: one("YuNet", Detector()))), \
+            patch("cv2.FaceRecognizerSF", SimpleNamespace(create=lambda *given: one("SFace", Recognizer()))), \
+            patch("cv2.dnn.readNet", lambda *given: one("expression net", Expressions())), \
+            patch("cv2.setNumThreads", lambda n: None):
+        yield
+
+
+def test_without_recognition_a_still_keeps_where_its_faces_are_and_nothing_tells_them_apart(tmp_path):
+    from sycamo.insight import Judge, inspect
+
+    folder, made, marks = tmp_path / "stills", Counter(), {"1": [["a", FACE]]}
+    rows = taken(folder)
+    with judged(made):
+        found, features = Judge(tmp_path / "models", recognition=False)(folder / "1.jpg")
+        inspect(rows, folder, tmp_path / "models", marks=marks, recognition=False)
+    assert (found["faces"], features, "looks" in found) == ([FACE], [], False)
+    # SFace and the expression net are never made, so no feature or expression of a face exists even in memory.
+    assert made == Counter({"YuNet": 2, "detections": 6})
+    assert all(r["faces"] == [FACE] and {"topics", "aesthetic", "kinds"} <= set(r) for r in rows)
+    assert not any({"looks", "recurring", "members"} & set(r) for r in rows)
+    # By default the same stills give the expressions of each face, the faces that come back and the members.
+    made.clear()
+    rows = taken(folder)
+    with judged(made):
+        inspect(rows, folder, tmp_path / "models", marks=marks)
+    assert made == Counter({"YuNet": 1, "SFace": 1, "expression net": 1, "detections": 5, "features": 5, "expressions": 5})
+    assert [r["faces"] for r in rows] == [[FACE]] * 5 and [r["recurring"] for r in rows] == [[0]] * 5
+    assert [r["members"] for r in rows] == [[[0, "a", "marked", None]]] + [[[0, "a", "strict", 1.0]]] * 4
+    assert all(len(r["looks"]) == 1 and int(np.argmax(r["looks"][0]["feelings"])) == FEELINGS.index("happy") for r in rows)
+
+
+def test_a_review_with_recognition_is_never_served_to_one_without_it_nor_the_reverse(tmp_path):
+    from sycamo.insight import inspect
+    from sycamo.store import Store
+
+    folder, made, marks = tmp_path / "stills", Counter(), {"1": [["a", FACE]]}
+
+    def reviewed(recognition, store=None, cache=None):
+        rows = taken(folder)
+        with judged(made):
+            inspect(rows, folder, tmp_path / "models", cache, store, marks, recognition)
+        ran = dict(detections=made["detections"], features=made["features"])
+        made.clear()
+        return rows, ran, store and store.counts()["insights"]
+
+    def told(rows):
+        return [sorted({"looks", "recurring", "members"} & set(r)) for r in rows]
+
+    shelves = tmp_path / "store"
+    seen, ran, kept = reviewed(True, Store(shelves))
+    assert (told(seen), ran, kept) == ([["looks", "members", "recurring"]] * 5, dict(detections=5, features=5), dict(found=0, kept=6))
+    blind, ran, kept = reviewed(False, Store(shelves))
+    assert (told(blind), ran, kept) == ([[]] * 5, dict(detections=5, features=0), dict(found=0, kept=6))
+    assert [r["faces"] for r in blind] == [[FACE]] * 5
+    [shelf] = (shelves / "insights").iterdir()
+    entries = [json.loads(p.read_text()) for p in shelf.iterdir()]
+    assert sorted(tuple(e) for e in entries) == [("results",)] + [("topics", "aesthetic", "kinds", "faces", "described")] * 5
+    assert all(e.get("described", []) == [] for e in entries)
+    assert reviewed(False, Store(shelves)) == (blind, dict(detections=0, features=0), dict(found=1, kept=0))
+    assert reviewed(True, Store(shelves)) == (seen, dict(detections=5, features=5), dict(found=0, kept=6))
+    # Nor is the cache of the whole trip read across the switch.
+    cache = tmp_path / "insights.private.json"
+    assert reviewed(True, cache=cache)[0] == seen
+    assert reviewed(False, cache=cache)[:2] == (blind, dict(detections=5, features=0))
+    assert reviewed(True, cache=cache)[:2] == (seen, dict(detections=5, features=5))
+    assert reviewed(True, cache=cache)[:2] == (seen, dict(detections=0, features=0))
+
+
+def test_a_project_built_without_recognition_keeps_it_for_its_later_scans_and_days(tmp_path):
+    from sycamo import project
+    from sycamo.book import main as book
+    from sycamo.cli import main as command
+
+    photos, root, story, made = tmp_path / "photos", tmp_path / "project", tmp_path / "story.json", Counter()
+    taken(photos)
+    story.write_text(json.dumps(dict(members={"a": "Ana"}, theme="catalogue", faces={"1": [["a", FACE]]})), encoding="utf8")
+    with judged(made), contextlib.redirect_stdout(io.StringIO()):
+        book(["--photos", str(photos), "--story", str(story), "--lite", "--insights", str(tmp_path / "models"), "--disable", "recognition",
+              "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"])
+        project.run(root, "prepare")
+        command(["day", str(root), "2026-06-03", "--disable", "video", "--disable", "live", "--disable", "looks"])
+    assert project.settings(root)["disable"] == ["recognition"]
+    # The later prepare and the day take the scan without recognition from the store and the cache, and a scan with it would make SFace.
+    assert made == Counter({"YuNet": 1, "detections": 5})
+    scan = json.loads((root / "work" / "stills" / "insights.private.json").read_text(encoding="utf8"))["results"]
+    assert len(scan) == 5 and all(r["faces"] == [FACE] and not {"looks", "recurring", "members"} & set(r) for r in scan.values())
+    day = json.loads((root / "days" / "2026-06-03" / "day.private.json").read_text(encoding="utf8"))
+    assert day["picks"] and all(p["recurring"] == [] and "travellers" not in p for p in day["picks"])

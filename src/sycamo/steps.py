@@ -84,7 +84,7 @@ STEPS = (
          calls=("insight.inspect",),
          reads=("stills", "rows", "models", "story"),
          adds=dict(rows=("topics", "aesthetic", "kinds", "faces", "looks", "recurring", "members")),
-         files=("stills/insights.private.json",), switch=("--insights",),
+         files=("stills/insights.private.json",), switch=("--insights", "--disable recognition"),
          scores=(("recurring_photos", "photographs in print with a face that comes back"),
                  ("members.marked", "faces a person marked"), ("members.strict", "faces taken for a member"),
                  ("members.loose", "faces taken loosely for a member"), ("members.unplaced", "marks on no face found"))),

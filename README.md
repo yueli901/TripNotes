@@ -229,6 +229,7 @@ Every model runs on the CPU, apart from speech recognition, which prefers a CUDA
 - Originals are never modified. Derived JPEGs carry no EXIF, and the delivery check fails if any image embedded in a PDF still has metadata.
 - Files named `*.private.*` hold personal material such as transcripts, selections and local paths. The `.gitignore` excludes them. Share the PDFs, never a project folder.
 - Face vectors exist only in memory. They notice faces that recur across a trip, in photographs taken more than an hour apart, and with the marks of `faces` in the story file they take a face for the member of the trip whose marked faces it is like. Sycamo tells apart only the members a person marked, never tries to identify anyone else, and keeps only which member each face was taken for.
+- `--disable recognition` keeps face recognition out of a build, and out of every later run of a project built with it. Faces are still found and kept as boxes, so no cut passes through one, but SFace and the expression model are never loaded, no face vector exists even in memory, and no face comes back across the trip or is taken for a member. What rests on the travellers' faces goes without them. No photograph scores for a face that comes back, a day knows no traveller, and its video pulls back from the middle of every still.
 - The example material was prepared for publication: faces covered in the pixels, metadata rebuilt, dates shifted and memos synthesised. See the [example README](examples/lisboa-porto/README.md).
 
 ## Repository layout

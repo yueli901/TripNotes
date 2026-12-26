@@ -279,6 +279,8 @@ class Jobs:
                 command += [f"--{key}", trip[key]] if trip.get(key) else []
             command += ["--lite"] if self.settings.get("lite") else ["--models", self.settings["models"]] if self.settings.get("models") else []
             command += ["--insights", self.settings["insights"]] if self.settings.get("insights") and not self.settings.get("lite") else []
+            for rule in self.settings.get("disable", []):
+                command += ["--disable", rule]
             return command
         if not (project / "project.private.json").is_file():
             raise ValueError("Prepare the trip first")

@@ -21,6 +21,7 @@ sycamo serve /srv/sycamo
 | `port` | The port, 8765 by default |
 | `cores` | The cores a job may use, as `taskset -c` takes them, such as `8-11`. Every core by default |
 | `models`, `insights` | The model folders a trip's scan uses, as `sycamo build` takes them. `lite: true` scans without models |
+| `disable` | The switches a new trip's project is built with, as `sycamo build --disable` takes them, such as `["recognition"]`, which finds faces but never tells one from another. The project keeps them for every later prepare and day. None by default |
 | `python` | The interpreter that runs the jobs. The service's own by default |
 | `days` | `false` leaves every day for a device to ask for. By default a prepare that ends well makes the days that wait |
 

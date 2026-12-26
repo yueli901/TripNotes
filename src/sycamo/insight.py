@@ -178,7 +178,7 @@ def turn(points):
 
 
 class Judge:
-    def __init__(self,folder):
+    def __init__(self,folder,recognition=True):
         paths=models(folder)
         with ZipFile(paths["aesthetic"]) as archive:
             self.weights,self.bias=[np.frombuffer(archive.read("archive/data/"+i),dtype="<f4") for i in ("0","1")]
@@ -189,14 +189,17 @@ class Judge:
         self.kinds=unit(text.run(None,{"input_ids":tokens(paths["lex"],[p for v in KINDS.values() for p in v])})[0])
         self.net=session(str(paths["image"]))
         self.det=cv2.FaceDetectorYN.create(str(paths["yunet"]),"",(640,640),.83,.3)
-        self.rec=cv2.FaceRecognizerSF.create(str(paths["sface"]),"")
-        self.feel=cv2.dnn.readNet(str(paths["feelings"]))
+        self.rec=self.feel=None
+        if recognition:
+            self.rec=cv2.FaceRecognizerSF.create(str(paths["sface"]),"")
+            self.feel=cv2.dnn.readNet(str(paths["feelings"]))
         cv2.setNumThreads(1)
 
     def __call__(self,path,image=True):
         """The topics, the aesthetic score, the share of each kind and the faces of a still, each face with its
         seven expressions and its turn, and the features of every face by its index, with whether the face is
-        large and clear enough to be compared across the trip. Without image, the faces and their features alone."""
+        large and clear enough to be compared across the trip. Without image, the faces and their features alone.
+        A judge made without recognition gives the faces alone, with neither their expressions nor their features."""
         with Image.open(path) as im:
             im.draft("RGB",(625,625))
             im=im.convert("RGB")
@@ -222,6 +225,8 @@ class Judge:
                 continue
             rect=np.clip([x/w,y/h,(x+a)/w,(y+b)/h],0,1)
             face_boxes.append([round(float(x),5) for x in rect])
+            if self.rec is None:
+                continue
             aligned=self.rec.alignCrop(frame,box)
             if image:
                 rgb=cv2.cvtColor(aligned,cv2.COLOR_BGR2RGB).astype(np.float32)/255
@@ -231,7 +236,7 @@ class Judge:
                 looks.append(dict(feelings=[round(float(v),4) for v in p/p.sum()],turn=round(turn(box[4:14]),3)))
             features.append((len(face_boxes)-1,unit(self.rec.feature(aligned)[0].copy()),bool(min(a,b)>=36 and box[-1]>.88)))
         found["faces"]=face_boxes
-        if image:
+        if image and self.rec is not None:
             found["looks"]=looks
         return found,features
 
@@ -324,16 +329,18 @@ def tally(photos,story):
     return dict(marked=hows["marked"],strict=hows["strict"],loose=hows["loose"],unplaced=len(off)),off
 
 
-def inspect(rows,folder,model_dir,cache=None,store=None,marks=None):
+def inspect(rows,folder,model_dir,cache=None,store=None,marks=None,recognition=True):
     """Topics, kinds, an aesthetic score and faces with their expressions for each photograph with a still,
     the faces that come back across the trip, and with the marks of the story file on faces, which member
     of the trip each face is. A store keeps what each still gave by the bytes of the still, with the indices
     of the faces that were described but never their features, and the result for the whole trip with its
     marks. A still kept there is looked at again only for the features of its faces, when the faces of the
-    trip are compared."""
+    trip are compared. Without recognition the faces are found and nothing else is read of them: no
+    expression, no feature, no face that comes back and no member. The store and the cache keep the results
+    with recognition apart from those without, so that neither is ever taken for the other."""
     marks=marks or {}
     fingerprint=hashlib.sha256(json.dumps([[(r.get("sha256"),r.get("rotation",{}).get("ccw"),r.get("time"),r.get("clock"))
-                                            for r in rows],marks],sort_keys=True).encode()).hexdigest()
+                                            for r in rows],marks,recognition],sort_keys=True).encode()).hexdigest()
     key=hashlib.sha256(Path(__file__).read_bytes()+fingerprint.encode()).hexdigest()
     if cache and cache.is_file():
         saved=json.loads(cache.read_text())
@@ -344,7 +351,7 @@ def inspect(rows,folder,model_dir,cache=None,store=None,marks=None):
                 r.update(saved["results"].get(str(r["number"]),{}))
             return
     from . import curate
-    shelf=store and store.shelf("insights",[__file__,vision.__file__],("onnxruntime","cv2"))
+    shelf=store and store.shelf("insights",[__file__,vision.__file__],("onnxruntime","cv2"),recognition=recognition)
     stills={r["number"]:digest(folder/r["file"]) for r in rows if r.get("file")} if shelf else {}
     trip=shelf and shelf.key(hashlib.sha256(Path(curate.__file__).read_bytes()).hexdigest(),
                              [(stills.get(r["number"]),r.get("time"),r.get("clock"),r.get("roll"),r.get("local_time")) for r in rows],
@@ -363,9 +370,9 @@ def inspect(rows,folder,model_dir,cache=None,store=None,marks=None):
             known=shelf and shelf.get(shelf.key(stills[k]))
             faces=[]
             if known:
-                item={n:known[n] for n in ("topics","aesthetic","kinds","faces","looks")}
+                item={n:known[n] for n in ("topics","aesthetic","kinds","faces","looks") if n in known}
             if not known or known["described"]:
-                judge=judge or Judge(model_dir)
+                judge=judge or Judge(model_dir,recognition)
                 found,faces=judge(folder/r["file"],image=not known)
                 if not known:
                     item=found

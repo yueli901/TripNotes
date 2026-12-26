@@ -21,6 +21,7 @@ sycamo serve /srv/sycamo
 | `port` | 端口，默认 8765 |
 | `cores` | 任务能用的核，写法和 `taskset -c` 一样，例如 `8-11`。默认全部 |
 | `models`、`insights` | 扫描旅行用的模型目录，和 `sycamo build` 的写法一样。`lite: true` 表示不用模型扫描 |
+| `disable` | 新旅行建项目时关掉的开关，和 `sycamo build --disable` 的写法一样，例如 `["recognition"]` 只找出人脸，不分辨是谁。项目记下这些开关，之后的整理和每一天都照样关着。默认一个也不关 |
 | `python` | 运行任务的解释器。默认用服务自己的 |
 | `days` | 写 `false` 时每一天都等设备来要。默认整理顺利做完后，把等着做的每一天都做出来 |
 
