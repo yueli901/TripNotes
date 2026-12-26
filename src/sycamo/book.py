@@ -288,7 +288,7 @@ def main(argv=None):
     import sys
     argv=sys.argv[1:] if argv is None else list(argv)
     if argv[:1]==["rebuild"]:
-        parser=argparse.ArgumentParser(prog="tripnotes rebuild",usage="%(prog)s [-h] EDITION OUT",
+        parser=argparse.ArgumentParser(prog="sycamo rebuild",usage="%(prog)s [-h] EDITION OUT",
                                        description="Replay a saved edition with its own settings and story.")
         parser.add_argument("rebuild",help=argparse.SUPPRESS)
         parser.add_argument("edition",type=Path,help="output folder of an earlier build (holds rebuild.private.json)")
@@ -300,19 +300,19 @@ def main(argv=None):
                 options[k]=Path(options[k])
         build(argparse.Namespace(**options,out=args.out,story=args.edition/"story.private.json"))
         return
-    parser=argparse.ArgumentParser(prog="tripnotes build",description=__doc__,epilog=(
-        "example: tripnotes build --photos trip/ --zone Europe/Lisbon --out trip-book "
+    parser=argparse.ArgumentParser(prog="sycamo build",description=__doc__,epilog=(
+        "example: sycamo build --photos trip/ --zone Europe/Lisbon --out trip-book "
         "--city Lisboa --title 'December in Lisbon'"))
     source=parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--photos",type=Path,help="folder of original photos: JPEG, HEIC, HEIF or PNG")
     source.add_argument("--stills",type=Path,help="reuse the stills folder of an earlier build instead of scanning")
     parser.add_argument("--audio",type=Path,help="folder of voice memos (needs --cache)")
-    parser.add_argument("--cache",type=Path,help="transcript cache written by 'tripnotes voice'")
-    parser.add_argument("--punctuation",type=Path,help="punct.onnx from 'tripnotes models --punctuation'")
-    parser.add_argument("--alignment",type=Path,help="second-pass timings from 'tripnotes retime run'")
+    parser.add_argument("--cache",type=Path,help="transcript cache written by 'sycamo voice'")
+    parser.add_argument("--punctuation",type=Path,help="punct.onnx from 'sycamo models --punctuation'")
+    parser.add_argument("--alignment",type=Path,help="second-pass timings from 'sycamo retime run'")
     vision=parser.add_mutually_exclusive_group()
     vision.add_argument("--models",type=Path,default=model_dir(),
-                        help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+                        help="model folder (default: $SYCAMO_MODELS or ~/.cache/sycamo/models)")
     vision.add_argument("--lite",dest="models",action="store_const",const=None,
                         help="no models: heuristic orientation and pixel-level duplicate checks")
     parser.add_argument("--style",choices=["catalogue","tiles"],default="catalogue",help="page style (default: catalogue)")
@@ -343,7 +343,7 @@ def main(argv=None):
     if (args.roll and not args.photos) or (args.prepare and not args.project):
         parser.error("--roll requires --photos and --prepare requires --project")
     if args.trip and args.project:
-        parser.error("a project keeps its posts in its own trip folder: send them with 'tripnotes post'")
+        parser.error("a project keeps its posts in its own trip folder: send them with 'sycamo post'")
     stage=vars(args).pop("prepare")
     if args.audio and not args.cache:
         parser.error("Use voice.py first and supply --cache with --audio")

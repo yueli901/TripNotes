@@ -44,7 +44,7 @@ def create(root,args):
     (root/"story.private.json").write_text(story,encoding="utf8")
     for cmd in ("make","clean"):
         launcher=root/(cmd+".command")
-        launch=shlex.join([sys.executable,"-B","-m","tripnotes",cmd])
+        launch=shlex.join([sys.executable,"-B","-m","sycamo",cmd])
         launcher.write_text('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec '+launch+' .\n',encoding="utf8")
         with suppress(OSError):
             # A Windows drive seen from WSL refuses permissions, and a project there is made from the command line.
@@ -62,7 +62,7 @@ def locked(root):
 
 
 def clear(work,token,only_scenes=False,validate_only=False):
-    marker=work/".tripnotes"
+    marker=work/".sycamo"
     if work.is_symlink() or marker.is_symlink():
         raise ValueError("Refusing a linked workspace")
     if not work.exists():
@@ -73,7 +73,7 @@ def clear(work,token,only_scenes=False,validate_only=False):
         name=path.relative_to(work).as_posix()
         if path.is_symlink():
             raise ValueError("Linked cache entry "+name)
-        if path.name==".DS_Store" or name==".tripnotes":
+        if path.name==".DS_Store" or name==".sycamo":
             continue
         if path.is_dir() and (name in ("stills","scenes") or re.fullmatch(r"scenes/\d+_[\dT-]+|scenes/\d+_undated",name)):
             continue
@@ -133,7 +133,7 @@ def run(root,cmd,selection=None):
         if cmd not in ACTIONS:
             raise ValueError("Unknown project command")
         if cmd in ("render","reflow"):
-            if work.is_symlink() or (work/".tripnotes").read_text()!=token or not (work/"stills"/"photos.private.json").is_file():
+            if work.is_symlink() or (work/".sycamo").read_text()!=token or not (work/"stills"/"photos.private.json").is_file():
                 raise ValueError("Run prepare or make first")
             clear(work,token,only_scenes=True,validate_only=cmd=="reflow")
         else:
@@ -147,7 +147,7 @@ def run(root,cmd,selection=None):
         from .steps import Watch
         if cmd not in ("render","reflow"):
             work.mkdir(mode=0o700)
-            (work/".tripnotes").write_text(token)
+            (work/".sycamo").write_text(token)
         draft=root/(".proof-"+uuid4().hex[:10])
         story=root/"story.private.json"
         last=next((d for d in (book/"record",root/"record") if (d/"assets.private.json").is_file()),None)
@@ -193,10 +193,10 @@ def main(argv=None):
     from .cli import COMMANDS
     argv=sys.argv[1:] if argv is None else list(argv)
     action=argv[0] if argv and argv[0] in ACTIONS else "make"
-    parser=argparse.ArgumentParser(prog=f"tripnotes {action}",usage="%(prog)s [-h] PROJECT [--story STORY]",
+    parser=argparse.ArgumentParser(prog=f"sycamo {action}",usage="%(prog)s [-h] PROJECT [--story STORY]",
                                    description=COMMANDS[action][2])
     parser.add_argument("action",choices=ACTIONS,help=argparse.SUPPRESS)
-    parser.add_argument("project",type=Path,help="project folder created by 'tripnotes build --project'")
+    parser.add_argument("project",type=Path,help="project folder created by 'sycamo build --project'")
     parser.add_argument("--story",type=Path,help="edited story JSON to import (make, render and reflow)")
     args=parser.parse_args(argv)
     run(args.project,args.action,args.story)

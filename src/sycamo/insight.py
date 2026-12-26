@@ -111,7 +111,7 @@ def models(folder,download=False):
                     raise ValueError("Weight hash "+name)
                 first.replace(path)
         if not path.is_file():
-            raise FileNotFoundError(f"Missing {name} weights in {folder}. Run 'tripnotes models --insights'.")
+            raise FileNotFoundError(f"Missing {name} weights in {folder}. Run 'sycamo models --insights'.")
         if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
             raise ValueError("Weight hash "+name)
         files[name]=path

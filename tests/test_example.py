@@ -85,7 +85,7 @@ def test_example_transcripts_match_their_memos():
 
 
 def test_example_builds_without_models(tmp_path):
-    from tripnotes.example import main
+    from sycamo.example import main
 
     out = tmp_path / "book"
     main(["--lite", "--out", str(out)])
@@ -103,7 +103,7 @@ def test_example_builds_without_models(tmp_path):
     assert [a["kind"] for a in record["assets"]] == ["photograph"] * 41 + ["recording"] * 11
     assert len({a["id"] for a in record["assets"]}) == 52 and all(a["variants"] == [] for a in record["assets"])
     assert record["trails"] == []
-    from tripnotes.scores import card
+    from sycamo.scores import card
 
     lines, odd = card(out)
     assert odd == [] and lines[2] == "Checks      passed"

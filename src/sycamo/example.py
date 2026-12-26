@@ -29,11 +29,11 @@ def destination(out):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes example", description=__doc__)
+    parser = argparse.ArgumentParser(prog="sycamo example", description=__doc__)
     parser.add_argument("--source", type=Path, help=f"example folder (default: examples/{NAME} in this checkout)")
     parser.add_argument("--out", type=Path, help=f"new output folder (default: output/{NAME}, numbered if taken)")
     parser.add_argument("--models", type=Path, default=model_dir(),
-                        help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+                        help="model folder (default: $SYCAMO_MODELS or ~/.cache/sycamo/models)")
     parser.add_argument("--lite", action="store_true", help="no models: heuristics only, nothing downloaded")
     args = parser.parse_args(argv)
     source = locate(args.source)

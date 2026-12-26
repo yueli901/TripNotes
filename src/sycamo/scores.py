@@ -116,7 +116,7 @@ def card(folder):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes scorecard", description=__doc__)
+    parser = argparse.ArgumentParser(prog="sycamo scorecard", description=__doc__)
     parser.add_argument("folder", type=Path, help="project folder, or the output folder of one build")
     lines, odd = card(parser.parse_args(argv).folder)
     print("\n".join(lines))

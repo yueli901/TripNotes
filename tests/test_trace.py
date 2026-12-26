@@ -11,10 +11,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from tripnotes import project
-from tripnotes.book import main
-from tripnotes.scores import card
-from tripnotes.trace import carrier, said
+from sycamo import project
+from sycamo.book import main
+from sycamo.scores import card
+from sycamo.trace import carrier, said
 
 
 def photo(path, minute, shade):

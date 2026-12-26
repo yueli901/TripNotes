@@ -5,7 +5,7 @@ import re
 import numpy as np
 import pytest
 
-from tripnotes.insight import FEELINGS, KINDS, faces_marked, placed, shares, tally, travellers, turn
+from sycamo.insight import FEELINGS, KINDS, faces_marked, placed, shares, tally, travellers, turn
 
 
 def test_every_kind_is_written_in_words_the_prompt_tokenizer_takes():
@@ -93,7 +93,7 @@ def test_the_review_counts_how_faces_were_taken_and_the_marks_on_no_face():
 def test_the_board_lets_a_person_mark_each_face_for_a_member_or_nobody(tmp_path):
     from PIL import Image
 
-    from tripnotes.contact import board
+    from sycamo.contact import board
 
     rows = [dict(number=n, name=f"{n}.jpg", file=f"{n}.jpg", sha256=f"h{n}", time=f"2026-06-03T1{n}:00:00", scene=1) for n in (1, 2)]
     rows[0].update(faces=[[.1, .1, .3, .3]], members=[[0, "a", "loose", .41]])
@@ -113,7 +113,7 @@ def test_the_board_lets_a_person_mark_each_face_for_a_member_or_nobody(tmp_path)
 def test_only_large_clear_faces_count_as_coming_back(tmp_path):
     from unittest.mock import patch
 
-    from tripnotes.insight import inspect
+    from sycamo.insight import inspect
 
     class Judge:
         """One face alike in every still, large and clear in the first four and small in the last four."""
@@ -125,6 +125,6 @@ def test_only_large_clear_faces_count_as_coming_back(tmp_path):
             return found, [(0, np.full(4, .5), int(path.stem) <= 4)]
 
     rows = [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{4 + 2 * n:02}:00:00") for n in range(1, 9)]
-    with patch("tripnotes.insight.Judge", Judge):
+    with patch("sycamo.insight.Judge", Judge):
         inspect(rows, tmp_path, tmp_path / "models")
     assert [r.get("recurring") for r in rows] == [[0]] * 4 + [None] * 4

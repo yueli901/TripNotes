@@ -171,7 +171,7 @@ def extract(source, code, target):
     try:
         import osmium
     except ImportError as err:
-        raise ValueError("Reading an OpenStreetMap extract needs pyosmium: pip install 'tripnotes[osm]'") from err
+        raise ValueError("Reading an OpenStreetMap extract needs pyosmium: pip install 'sycamo[osm]'") from err
     from .visits import wanted
     code = country(code)
     found = Tiles()
@@ -246,13 +246,13 @@ def rings(feature):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes places", description=(
+    parser = argparse.ArgumentParser(prog="sycamo places", description=(
         "Fetch the GeoNames place names of one country, used to propose names for the stops of a day, or keep "
         "the named features of an OpenStreetMap extract of it, used to name the visits within a stop."))
     parser.add_argument("country", help="two-letter country code, such as PT or CN")
     parser.add_argument("--osm", type=Path, help="an OpenStreetMap extract of the country (.osm.pbf), downloaded whole, "
                         "to read in place of fetching the GeoNames file")
-    parser.add_argument("--dir", type=Path, default=model_dir(), help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+    parser.add_argument("--dir", type=Path, default=model_dir(), help="model folder (default: $SYCAMO_MODELS or ~/.cache/sycamo/models)")
     args = parser.parse_args(argv)
     if args.osm:
         out, counts = extract(args.osm, args.country, folder(args.dir))

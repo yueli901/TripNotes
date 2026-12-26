@@ -3,13 +3,13 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tripnotes"
+name = "sycamo"
 dynamic = ["version"]
 description = "Local-first pipeline that turns travel photographs and optional voice memos into a printable, magazine-style travel book."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "FSL-1.1-MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/tripnotes/fonts/*-license.txt"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/sycamo/fonts/*-license.txt"]
 authors = [{ name = "Yue Li" }]
 keywords = ["photo book", "computational photography", "editorial layout", "pdf", "travel", "onnx", "speech recognition"]
 classifiers = [
@@ -48,21 +48,21 @@ osm = ["osmium>=4.0"]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
-tripnotes = "tripnotes.cli:main"
+sycamo = "sycamo.cli:main"
 
 [project.urls]
-Homepage = "https://yueli.dev/labs/tripnotes/"
-Source = "https://github.com/yueli901/TripNotes"
-Issues = "https://github.com/yueli901/TripNotes/issues"
+Homepage = "https://yueli.dev/labs/sycamo/"
+Source = "https://github.com/yueli901/Sycamo"
+Issues = "https://github.com/yueli901/Sycamo/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.dynamic]
-version = { attr = "tripnotes.__version__" }
+version = { attr = "sycamo.__version__" }
 
 [tool.setuptools.package-data]
-tripnotes = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json", "web/*"]
+sycamo = ["themes.json", "fonts/*.ttf", "fonts/*.txt", "posters/*.json", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

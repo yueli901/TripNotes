@@ -1,7 +1,7 @@
 import unittest
 
-from tripnotes import press
-from tripnotes.spacing import GAP, NO_START, gaps, spans, tokens, wrap
+from sycamo import press
+from sycamo.spacing import GAP, NO_START, gaps, spans, tokens, wrap
 
 
 def measure(text, font, size):

@@ -41,7 +41,7 @@ async function api(path, options = {}) {
 const post = (path, body) => api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
 
 function signIn() {
-  view.innerHTML = `<h1>登录</h1><p class="quiet">在服务上运行 <code>tripnotes serve 目录 --add-device 名字</code>，把它给出的口令贴在这里。这台设备会记住它。</p>
+  view.innerHTML = `<h1>登录</h1><p class="quiet">在服务上运行 <code>sycamo serve 目录 --add-device 名字</code>，把它给出的口令贴在这里。这台设备会记住它。</p>
     <form class="box" id="in"><label>设备口令</label><input id="token" autocomplete="off"><div class="row"><button>登录</button></div><p id="msg" class="quiet"></p></form>`;
   document.getElementById("in").onsubmit = async e => {
     e.preventDefault();

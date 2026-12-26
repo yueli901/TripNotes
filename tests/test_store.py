@@ -12,14 +12,14 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from tripnotes import develop, measures, project
-from tripnotes.book import main
-from tripnotes.curate import select
-from tripnotes.insight import inspect
-from tripnotes.poster import strangers
-from tripnotes.stills import listing, scan
-from tripnotes.store import Hashes, Store
-from tripnotes.voice import digest
+from sycamo import develop, measures, project
+from sycamo.book import main
+from sycamo.curate import select
+from sycamo.insight import inspect
+from sycamo.poster import strangers
+from sycamo.stills import listing, scan
+from sycamo.store import Hashes, Store
+from sycamo.voice import digest
 
 
 def photo(path, stamp, colour):
@@ -56,9 +56,9 @@ def models():
         v = np.asarray(image.convert("RGB").resize((4, 4)), np.float32).ravel() + 1
         return v / np.linalg.norm(v)
 
-    with patch("tripnotes.vision.Upright", Upright), patch("tripnotes.vision.People", People), \
-            patch("tripnotes.vision.scene_vector", vector), patch("tripnotes.vision.weights", lambda *a: "scene.onnx"), \
-            patch("tripnotes.vision.session", lambda path: object()), contextlib.redirect_stdout(io.StringIO()):
+    with patch("sycamo.vision.Upright", Upright), patch("sycamo.vision.People", People), \
+            patch("sycamo.vision.scene_vector", vector), patch("sycamo.vision.weights", lambda *a: "scene.onnx"), \
+            patch("sycamo.vision.session", lambda path: object()), contextlib.redirect_stdout(io.StringIO()):
         yield ran
 
 
@@ -127,8 +127,8 @@ def test_the_measures_of_stills_are_kept_by_their_bytes(tmp_path):
         rows = [dict(number=n, name=f"p{n}.jpg", file=f"{n}.jpg", sha256=f"h{n}", day="2026-06-03", ratio=1.5, pixels=12e6,
                      time=f"2026-06-03T10:{seconds * n // 60:02}:{seconds * n % 60:02}", people=[[.1, .2, .5, .9, .8]])
                 for n in range(1, 5)]
-        with patch("tripnotes.measures.still", wraps=measures.still) as looked, \
-                patch("tripnotes.measures.pair", wraps=measures.pair) as paired, contextlib.redirect_stdout(io.StringIO()):
+        with patch("sycamo.measures.still", wraps=measures.still) as looked, \
+                patch("sycamo.measures.pair", wraps=measures.pair) as paired, contextlib.redirect_stdout(io.StringIO()):
             pairs = select(rows, folder, {}, store=store)
         return ([{k: r.get(k) for k in ("quality", "highlights", "human_share", "duplicate")} for r in rows], pairs,
                 looked.call_count, paired.call_count, store and store.counts()["measures"])
@@ -176,7 +176,7 @@ def test_the_review_of_each_still_is_kept_and_the_features_of_faces_are_not(tmp_
     def reviewed(store=None, times=("10:00", "11:30", "13:00", "14:30", "16:00"), marks=None):
         rows = [dict(number=n, file=f"{n}.jpg", sha256=f"h{n}", clock="original", time=f"2026-06-03T{t}:00")
                 for n, t in enumerate(times, 1)]
-        with patch("tripnotes.insight.Judge", Judge):
+        with patch("sycamo.insight.Judge", Judge):
             inspect(rows, folder, tmp_path / "models", store=store, marks=marks)
         counts = dict(ran)
         ran.update(loaded=0, image=0, faces=0)
@@ -245,7 +245,7 @@ def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     review, book, scenes = made()
     assert set(review["store"]) == {"developed", "hashes"} and review["build"]["kind"] == "cold"
     assert review["store"]["developed"] == dict(found=0, kept=3) and originals(review) == 3
-    with patch("tripnotes.develop.source", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()):
+    with patch("sycamo.develop.source", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "make")
     again, same, kept = made()
     assert again["store"]["developed"] == dict(found=3, kept=0) and originals(again) == 3
@@ -255,7 +255,7 @@ def test_a_second_make_takes_every_print_from_the_store(tmp_path):
     # Another option for one photograph develops that one again, from its original.
     story = tmp_path / "edit.json"
     story.write_text(json.dumps({"develop": {"2": {"tone": False}}}), encoding="utf8")
-    with patch("tripnotes.develop.source", wraps=develop.source) as read, contextlib.redirect_stdout(io.StringIO()):
+    with patch("sycamo.develop.source", wraps=develop.source) as read, contextlib.redirect_stdout(io.StringIO()):
         project.run(root, "make", story)
     assert [c.args[0]["number"] for c in read.call_args_list] == [2]
     assert json.loads((root / "book" / "review.private.json").read_text())["store"]["developed"] == dict(found=2, kept=1)
@@ -295,7 +295,7 @@ def test_an_original_is_read_again_only_once_it_changes(tmp_path):
     def listed():
         store, read = Store(tmp_path / "store"), []
         hashes = Hashes(store)
-        with patch("tripnotes.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)):
+        with patch("sycamo.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)):
             rows = listing(folder, hashes)
         hashes.save()
         return [r["sha256"] for r in rows], read, store.counts()["hashes"]
@@ -303,7 +303,7 @@ def test_an_original_is_read_again_only_once_it_changes(tmp_path):
     # Just written, so hashed and not kept: a second write within 2 seconds could leave the same times.
     assert listed() == (plain, ["0.jpg", "1.jpg", "2.jpg"], dict(found=0, kept=0, hashed=3))
     assert Hashes()(folder / "0.jpg") == plain[0]
-    with patch("tripnotes.store.time_ns", return_value=later):
+    with patch("sycamo.store.time_ns", return_value=later):
         assert listed() == (plain, ["0.jpg", "1.jpg", "2.jpg"], dict(found=0, kept=3, hashed=3))
         assert listed() == (plain, [], dict(found=3, kept=0))
         # An edit that keeps the size and sets back the modified time still moves the inode time.
@@ -332,8 +332,8 @@ def test_a_second_prepare_reads_no_original_for_its_hash(tmp_path):
     args = ["book.py", "--lite", "--project", str(root), "--prepare", "--photos", str(photos), "--roll", "phone-a", "--roll", "phone-b",
             "--title", "花园", "--city", "Garden"]
     read = []
-    with patch("tripnotes.store.time_ns", return_value=time.time_ns() + 3 * 10**9), \
-            patch("tripnotes.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)), \
+    with patch("sycamo.store.time_ns", return_value=time.time_ns() + 3 * 10**9), \
+            patch("sycamo.store.digest", side_effect=lambda p: read.append(p.name) or digest(p)), \
             patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
         main()
         assert sorted(read) == ["0.jpg", "1.jpg", "2.jpg"]

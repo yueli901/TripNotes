@@ -126,7 +126,7 @@ def publish(work,book):
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(prog="tripnotes adjustments",description=__doc__)
+    parser=argparse.ArgumentParser(prog="sycamo adjustments",description=__doc__)
     parser.add_argument("project",type=Path,help="project folder")
     root=parser.parse_args(argv).project
     from .project import locked

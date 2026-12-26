@@ -11,24 +11,24 @@ import wave
 
 import cv2
 from PIL import Image
-from tripnotes.book import main
-from tripnotes.curate import cluster,similar,same_view,representative
-from tripnotes.develop import finish, intact
-from tripnotes.framing import estimate, apply, plan
-from tripnotes.layout import aligned, cuts
-from tripnotes.museum import Catalogue, fit, panorama
-from tripnotes import project
-from tripnotes.rolls import inventory, normalized
+from sycamo.book import main
+from sycamo.curate import cluster,similar,same_view,representative
+from sycamo.develop import finish, intact
+from sycamo.framing import estimate, apply, plan
+from sycamo.layout import aligned, cuts
+from sycamo.museum import Catalogue, fit, panorama
+from sycamo import project
+from sycamo.rolls import inventory, normalized
 from zoneinfo import ZoneInfo
-from tripnotes.review import flush_edges
-from tripnotes import tone
-from tripnotes.retime import apply_alignment
-from tripnotes.vision import Upright
+from sycamo.review import flush_edges
+from sycamo import tone
+from sycamo.retime import apply_alignment
+from sycamo.vision import Upright
 import numpy as np
-from tripnotes.passages import track_clock, assign
-from tripnotes.sequence import partition, edited, choose_cover
-from tripnotes.audit import audit,metrics
-from tripnotes.voice import digest, save
+from sycamo.passages import track_clock, assign
+from sycamo.sequence import partition, edited, choose_cover
+from sycamo.audit import audit,metrics
+from sycamo.voice import digest, save
 
 
 class Book(unittest.TestCase):
@@ -49,7 +49,7 @@ class Book(unittest.TestCase):
             with patch.object(sys,"argv",args),contextlib.redirect_stdout(io.StringIO()):
                 main()
                 self.assertFalse((project_dir/"book").exists())
-                from tripnotes import sample
+                from sycamo import sample
                 sample.proof(project_dir,base/"sample",sample.numbers(["1-2","4"]))
                 doc=json.loads((base/"sample/book.private.json").read_text())
                 self.assertEqual([r["number"] for r in doc["photos"]],[1,2,4])
@@ -67,7 +67,7 @@ class Book(unittest.TestCase):
                 self.assertNotIn(str(base),(project_dir/"book/audit.html").read_text())
                 story=base/"edit.json"
                 story.write_text(json.dumps(dict(theme="porto")))
-                with patch("tripnotes.develop.source",side_effect=AssertionError):
+                with patch("sycamo.develop.source",side_effect=AssertionError):
                     project.run(project_dir,"reflow",story)
                 new=json.loads((project_dir/"book/book.private.json").read_text())
                 self.assertEqual(new["pages"][0]["design"]["heading"],"smallcaps")
@@ -122,8 +122,8 @@ class Book(unittest.TestCase):
 
     def test_a_proof_that_failed_is_marked_page_by_page(self):
         from reportlab.pdfgen.canvas import Canvas
-        from tripnotes import pdfio
-        from tripnotes.proofs import mark
+        from sycamo import pdfio
+        from sycamo.proofs import mark
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
             for name,count,width in (("album.pdf",6,200),("spreads.pdf",3,400)):
@@ -150,7 +150,7 @@ class Book(unittest.TestCase):
         photos={i:dict(number=i,scene=i) for i in range(1,4)}
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
-            with patch("tripnotes.sequence.cover_score",side_effect=[1.8,1.7,1.6]*2):
+            with patch("sycamo.sequence.cover_score",side_effect=[1.8,1.7,1.6]*2):
                 self.assertEqual(choose_cover(photos,folder),1)
                 np.savez(folder/"features.private.npz",**{"1":[0.,1.],"2":[1.,0.],"3":[.95,.05]})
                 self.assertEqual(choose_cover(photos,folder),2)
@@ -172,8 +172,8 @@ class Book(unittest.TestCase):
         self.assertEqual(report["panoramas"],[dict(page=2,number=1,spread=2)])
 
     def test_window_ignores_earlier_and_later_audio_preserving_ids(self):
-        from tripnotes.passages import trip_tracks
-        from tripnotes.sequence import dates
+        from sycamo.passages import trip_tracks
+        from sycamo.sequence import dates
         tracks=[dict(id=i,rows=[{}],start=datetime(2024,6,i,12)) for i in (1,2,3)]
         result=trip_tracks(tracks,["2024-06-02"]*2)
         self.assertEqual(dates([],result),["2024-06-02"])
@@ -181,9 +181,9 @@ class Book(unittest.TestCase):
         self.assertTrue(tracks[0]["rows"])
 
     def test_one_rule_for_the_start_of_a_day(self):
-        from tripnotes.days import day,inside
-        from tripnotes.passages import trip_tracks
-        from tripnotes.sequence import dates,day as book_day
+        from sycamo.days import day,inside
+        from sycamo.passages import trip_tracks
+        from sycamo.sequence import dates,day as book_day
         self.assertEqual(day(datetime(2026,6,4,2,59)).isoformat(),"2026-06-03")
         self.assertEqual(day(datetime(2026,6,4,3)).isoformat(),"2026-06-04")
         window=["2026-06-02","2026-06-03"]
@@ -204,7 +204,7 @@ class Book(unittest.TestCase):
             self.assertEqual([r["clock"] for r in found],["original","original","outlier"])
 
     def test_screenshot_backup_and_undated_camera(self):
-        from tripnotes.curate import reserve
+        from sycamo.curate import reserve
         photos=[dict(name="a.png",ratio=.5,number=n,file="a.jpg") for n in range(1,6)]
         photos[2].update(device="camera")
         photos[3].update(name="b.jpg",day="undated",clock="outlier",roll="camera")
@@ -220,7 +220,7 @@ class Book(unittest.TestCase):
         self.assertEqual([r["scene"] for r in rows],[1,1,2])
 
     def test_recomposed_view_is_one_photo_unless_people_change(self):
-        from tripnotes.curate import same_view
+        from sycamo.curate import same_view
         a,b=(dict(scene=3,ratio=1.5,human_share=0) for _ in range(2))
         pair=dict(dt=78,cos=.934,mad=35.8,rms=49.9,sift=.21)
         self.assertTrue(same_view(a,b,pair))
@@ -235,7 +235,7 @@ class Book(unittest.TestCase):
         self.assertEqual([r["scene"] for r in rows],[1,1,2])
 
     def test_audit_without_a_matching_photo_preserves_page_and_source(self):
-        from tripnotes.audit import associations
+        from sycamo.audit import associations
         q=dict(track=1,first=0,stop=2,time="2026-06-01 09:05:00",text="只留原话",association="editor")
         data=dict(story=dict(chapters=[dict(quotes=[{"range":"1.1-2","with":5}])]),
                   pages=[dict(photos=[dict(number=7)],quotes=[q])])
@@ -245,8 +245,8 @@ class Book(unittest.TestCase):
         self.assertEqual(line["page"],1)
 
     def test_automatic_palette_and_contrast(self):
-        from tripnotes.themes import resolve,attach
-        from tripnotes.palette import derive
+        from sycamo.themes import resolve,attach
+        from sycamo.palette import derive
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             Image.new("RGB",(32,32),(80,110,180)).save(root/"1.jpg")
@@ -256,7 +256,7 @@ class Book(unittest.TestCase):
             self.assertEqual(theme["cover"],"coast")
             photo=dict(number=1)
             seq=[{},dict(photos=[photo],chapter=1,city="A"),dict(photos=[photo],chapter=2,city="B"),{}]
-            with patch("tripnotes.palette.derive",side_effect=[(theme,{}),(resolve("porto"),{})]) as derive_mock:
+            with patch("sycamo.palette.derive",side_effect=[(theme,{}),(resolve("porto"),{})]) as derive_mock:
                 attach(seq,dict(theme="auto"),root)
                 self.assertEqual(derive_mock.call_count,2)
                 self.assertEqual(seq[0]["design"],theme)
@@ -278,7 +278,7 @@ class Book(unittest.TestCase):
         self.assertFalse(any(p["quotes"] for p in pages))
 
     def test_recollections_avoid_out_of_day_and_wrong_meal(self):
-        from tripnotes.sequence import recollect
+        from sycamo.sequence import recollect
         track=dict(start=datetime(2026,2,2,0,17),id=1,rows=[
             dict(text="今天早餐我们第一次喝到这么好喝的咖啡，非常香。",start=10,end=16)])
         pages=[dict(photos=[dict(number=i,time=t,topics=dict(coffee=s))],quotes=[]) for i,(t,s) in enumerate([
@@ -290,7 +290,7 @@ class Book(unittest.TestCase):
         self.assertEqual(pages[-1]["quotes"][0]["anchor"],2)
 
     def test_focal_blocks_tree_and_face_but_keeps_night(self):
-        from tripnotes.museum import focal
+        from sycamo.museum import focal
         tree=dict(aesthetic=7,topics=dict(plants=.3))
         night=dict(aesthetic=6,topics=dict(night=.29))
         self.assertIs(focal([tree,night]),night)
@@ -406,13 +406,13 @@ class Book(unittest.TestCase):
                 self.assertTrue((root/"book"/"album.pdf").is_file())
                 self.assertEqual(len(list(root.glob("book-*/album.pdf"))),1)
                 self.assertEqual(len(list(roll.iterdir())),3)
-                (work/".tripnotes").write_text("different-owner")
+                (work/".sycamo").write_text("different-owner")
                 with self.assertRaises(ValueError):
                     project.run(root,"clean")
                 self.assertTrue(work.is_dir())
 
     def test_the_fonts_of_a_book_keep_no_build_time(self):
-        from tripnotes import press
+        from sycamo import press
         names=[]
         for moment in (0,10**9):
             with patch("fontTools.ttLib.tables._h_e_a_d.timestampNow",return_value=moment):
@@ -445,7 +445,7 @@ class Book(unittest.TestCase):
         self.assertEqual(rows[-1]["boundary"],"time")
 
     def test_a_scene_splits_where_the_picture_changes_after_a_pause(self):
-        from tripnotes.curate import scenes
+        from sycamo.curate import scenes
         first,other,alike=np.array([1.,0.]),np.array([0.,1.]),np.array([.6,.8])
         def split(pause,story=None,vectors=None,minutes=(0,2,4)):
             rows=[dict(number=n,gps=[50,0],time=f"2025-02-09T14:{minute:02}:00") for n,minute in
@@ -468,7 +468,7 @@ class Book(unittest.TestCase):
         self.assertEqual(split(6,dict(split=[3]),{}),([1,1,2,2,2,2],["first",None,"story",None,None,None]))
 
     def test_a_group_keeps_out_turned_frames_other_people_and_stages_of_light(self):
-        from tripnotes.curate import bursts
+        from sycamo.curate import bursts
         def row(n,ratio=1.5,people=()):
             return dict(number=n,ratio=ratio,human_share=0,highlights=0,people=list(people))
         def pair(a,b,**k):
@@ -490,7 +490,7 @@ class Book(unittest.TestCase):
         self.assertEqual(bursts([row(1),row(2)],[pair(1,2)],{},apart={2})[1],{1})
 
     def test_a_photograph_a_post_shows_is_never_dropped_as_a_duplicate(self):
-        from tripnotes.curate import select
+        from sycamo.curate import select
         def rows():
             return [dict(number=n,name=f"p{n}.jpg",file=f"{n}.jpg",sha256=f"h{n}",time=f"2026-03-12T14:00:0{n}",
                          day="2026-03-12",ratio=1.5,human_share=0,highlights=0,quality=q,pixels=12e6) for n,q in ((1,3.),(2,1.))]
@@ -498,7 +498,7 @@ class Book(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
             np.savez(folder/"features.private.npz",**{"1":np.array([1.,0.]),"2":np.array([1.,0.])})
-            with patch("tripnotes.curate.measurements",side_effect=lambda items,folder,shelf:[dict(pair)]):
+            with patch("sycamo.curate.measurements",side_effect=lambda items,folder,shelf:[dict(pair)]):
                 plain,posted=rows(),rows()
                 select(plain,folder,{})
                 select(posted,folder,{},{"h2"})
@@ -537,7 +537,7 @@ class Book(unittest.TestCase):
             self.assertTrue(all(1<=len(b)<=5 for b in blocks))
 
     def test_punctuation_keeps_recognizer_marks_and_marks_every_pause(self):
-        from tripnotes.passages import restore
+        from sycamo.passages import restore
         self.assertEqual(restore(["岸边停着几条老木船,","铁桥横在两岸中间"]),"岸边停着几条老木船，铁桥横在两岸中间。")
         self.assertEqual(restore(["太阳一点一点沉到海里","最后变成一条红线"]),"太阳一点一点沉到海里，最后变成一条红线。")
         self.assertEqual(restore(["好了,我们回去吧?"]),"好了，我们回去吧？")
@@ -594,7 +594,7 @@ class Book(unittest.TestCase):
             self.assertEqual((data["duplicates"],data["repeated_files"]),(0,1))
             self.assertEqual(data["excerpts"],1)
             self.assertEqual(data["pages"],data["spreads"]*2)
-            from tripnotes import pdfio
+            from sycamo import pdfio
             for file in ("album.pdf","spreads.pdf"):
                 pdf=pdfio.open_pdf(base/"out"/file)
                 try:
@@ -623,8 +623,8 @@ class Book(unittest.TestCase):
 def test_a_spread_shows_its_pages_whatever_their_grain(tmp_path):
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas
-    from tripnotes.press import H, W, spreads
-    from tripnotes.review import check_spreads
+    from sycamo.press import H, W, spreads
+    from sycamo.review import check_spreads
     y, x = np.mgrid[:3200, :2400]
     rings = Image.fromarray(((np.sin(np.hypot(x - 1200, y - 1600) / 2.1) > 0) * 255).astype(np.uint8)).convert("RGB")
     stripes = Image.fromarray(((x // 3) % 2 * 255).astype(np.uint8)).convert("RGB")

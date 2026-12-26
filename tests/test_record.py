@@ -16,18 +16,18 @@ import zlib
 import numpy as np
 from PIL import Image
 
-from tripnotes import edits, pdfio, project
-from tripnotes.book import main, prepare
-from tripnotes.develop import develop
-from tripnotes.passages import load_tracks
-from tripnotes import record as trip
-from tripnotes.record import carry, merge, pieces, turns
-from tripnotes.rolls import inventory
-from tripnotes.scores import card
-from tripnotes.steps import Watch
-from tripnotes.stills import listing
-from tripnotes.voice import digest, save
-from tripnotes.words import correct
+from sycamo import edits, pdfio, project
+from sycamo.book import main, prepare
+from sycamo.develop import develop
+from sycamo.passages import load_tracks
+from sycamo import record as trip
+from sycamo.record import carry, merge, pieces, turns
+from sycamo.rolls import inventory
+from sycamo.scores import card
+from sycamo.steps import Watch
+from sycamo.stills import listing
+from sycamo.voice import digest, save
+from sycamo.words import correct
 
 
 def rows(*hashes, times=()):

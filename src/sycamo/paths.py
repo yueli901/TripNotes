@@ -4,4 +4,4 @@ from pathlib import Path
 
 
 def model_dir():
-    return Path(os.environ.get("TRIPNOTES_MODELS") or Path.home() / ".cache" / "tripnotes" / "models")
+    return Path(os.environ.get("SYCAMO_MODELS") or Path.home() / ".cache" / "sycamo" / "models")

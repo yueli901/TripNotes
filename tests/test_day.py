@@ -14,15 +14,15 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from tripnotes import day as D
-from tripnotes import poster as P
-from tripnotes import project
-from tripnotes.book import main as book
-from tripnotes.cli import main as command
-from tripnotes.example import ROLLS
-from tripnotes.insight import recurring
-from tripnotes.lodging import public
-from tripnotes.video import degrees
+from sycamo import day as D
+from sycamo import poster as P
+from sycamo import project
+from sycamo.book import main as book
+from sycamo.cli import main as command
+from sycamo.example import ROLLS
+from sycamo.insight import recurring
+from sycamo.lodging import public
+from sycamo.video import degrees
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
 MEMBERS = {"a": "旅人甲", "b": "旅人乙"}
@@ -264,7 +264,7 @@ class Posters(unittest.TestCase):
         self.assertLess(np.asarray(canvas.convert("L"))[:, 100:300].min(), 60)
 
     def test_the_camera_settings_of_a_photograph(self):
-        from tripnotes.stills import exposure
+        from sycamo.stills import exposure
         with tempfile.TemporaryDirectory() as tmp:
             tags = Image.Exif()
             tags[272] = "Camera X"
@@ -454,7 +454,7 @@ class Day(unittest.TestCase):
             for k in range(4):
                 photo(photos / f"{k}.jpg", f"2026:03:12 1{k}:00:00", k)
             story.write_text(json.dumps(dict(members=MEMBERS, theme="catalogue", faces={"1": [["a", [.4, .3, .6, .5]]]})), encoding="utf8")
-            with patch("tripnotes.insight.Judge", Judge):
+            with patch("sycamo.insight.Judge", Judge):
                 quiet(book, ["--photos", str(photos), "--story", str(story), "--lite", "--insights", str(Path(tmp) / "models"),
                              "--title", "海边", "--city", "Coast", "--project", str(root), "--prepare"])
                 quiet(command, ["day", str(root), "2026-03-12", "--disable", "video", "--disable", "live"])

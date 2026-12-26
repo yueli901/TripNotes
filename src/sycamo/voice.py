@@ -119,7 +119,7 @@ def process(directory, cache, model, device, batch, language):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes voice", description=__doc__)
+    parser = argparse.ArgumentParser(prog="sycamo voice", description=__doc__)
     parser.add_argument("audio", type=Path, help="folder of recordings: MP3, M4A or WAV")
     parser.add_argument("cache", type=Path, help="transcript cache folder, keyed by each recording's SHA-256")
     parser.add_argument("--model", default="large-v3", help="faster-whisper model (default: large-v3)")

@@ -9,11 +9,11 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image
-from tripnotes import pdfio
-from tripnotes.book import main
-from tripnotes.itinerary import areas, drawable, insert, plan, runs
-from tripnotes.places import load, name, propose
-from tripnotes.stops import attach, find, merge, regions, visited
+from sycamo import pdfio
+from sycamo.book import main
+from sycamo.itinerary import areas, drawable, insert, plan, runs
+from sycamo.places import load, name, propose
+from sycamo.stops import attach, find, merge, regions, visited
 
 QUAY, CAPE, TOWN, HALT, AWAY = [38.7, -9.15], [38.78, -9.5], [41.14, -8.61], [39.6, -9.0], [47.0, 2.0]
 PIER = [38.704, -9.146]
@@ -196,7 +196,7 @@ class Opening(unittest.TestCase):
             (base / "story.json").write_text(json.dumps(story), encoding="utf8")
             args = ["book.py", "--lite", "--photos", str(roll), "--story", str(base / "story.json"),
                     "--out", str(base / "out"), "--title", "海边", "--city", "Costa"]
-            with patch.dict(os.environ, {"TRIPNOTES_MODELS": str(base / "models")}), patch.object(sys, "argv", args), \
+            with patch.dict(os.environ, {"SYCAMO_MODELS": str(base / "models")}), patch.object(sys, "argv", args), \
                     contextlib.redirect_stdout(io.StringIO()):
                 main()
                 report = json.loads((base / "out" / "review.private.json").read_text())

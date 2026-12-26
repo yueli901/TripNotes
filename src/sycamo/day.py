@@ -28,7 +28,7 @@ SUBJECT, FIGURE = .09, .08
 # Two photographs of one moment that show the same travellers within ten seconds are one shot: past it,
 # the gaps between shots of the same travellers thin out.
 WINDOW = 10
-# The day's own rules, each with the switch of `tripnotes day --disable` that turns it off. A person's own
+# The day's own rules, each with the switch of `sycamo day --disable` that turns it off. A person's own
 # choices in the story file hold with any of them off.
 MODULES = dict(
     travellers="know the travellers by the faces marked on the trip, which every rule below needs",
@@ -43,7 +43,7 @@ MODULES = dict(
     video="make the day's video: the cover and the carousel, a Live Photo or a frame of a clip playing its movie with its sound",
     motion="in the video, move each still photograph slowly towards the faces in it that come back across the trip, or back from its middle when it has none, and dissolve each picture into the next",
     live="make each picture of the carousel that shows a photograph a Live Photo of the share, which plays its movie as the video does, or its slow move")
-# The rules of MODULES that stay off unless a person turns them on with `tripnotes day --enable`: the photo essay,
+# The rules of MODULES that stay off unless a person turns them on with `sycamo day --enable`: the photo essay,
 # until its order is measured against the order taken.
 ASKED = ("essay",)
 
@@ -293,7 +293,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
     token = json.loads((root / "project.private.json").read_text(encoding="utf8"))["id"]
     work = root / "work"
     folder = work / "stills"
-    marker = work / ".tripnotes"
+    marker = work / ".sycamo"
     if work.is_symlink() or not marker.is_file() or marker.read_text() != token or not (folder / "photos.private.json").is_file():
         raise ValueError("Run prepare or make first")
     target = (out.resolve() if out else root / "days" / when.isoformat())
@@ -413,7 +413,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes day", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="sycamo day", description=__doc__.split("\n\n")[0])
     parser.add_argument("project", type=Path, help="project folder, after prepare or make")
     parser.add_argument("date", type=date.fromisoformat, help="the day, such as 2025-12-03")
     parser.add_argument("--out", type=Path, help="new folder for the outputs (default: PROJECT/days/DATE)")

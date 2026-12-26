@@ -15,12 +15,12 @@ from unittest.mock import patch
 from PIL import Image
 import pypdfium2 as pdfium
 
-from tripnotes import project
-from tripnotes.book import main
-from tripnotes.cli import main as command
-from tripnotes.posts import accept, place, read, shown, state
-from tripnotes.record import carriers
-from tripnotes.scores import card
+from sycamo import project
+from sycamo.book import main
+from sycamo.cli import main as command
+from sycamo.posts import accept, place, read, shown, state
+from sycamo.record import carriers
+from sycamo.scores import card
 
 MEMBERS = {"a": "旅人甲", "b": "旅人乙"}
 
@@ -128,8 +128,8 @@ class Intake(unittest.TestCase):
 
 class Trip(unittest.TestCase):
     def test_a_post_keeps_its_line_breaks_and_starts_a_paragraph_at_a_blank_line(self):
-        from tripnotes import press
-        from tripnotes.diary import items, note
+        from sycamo import press
+        from sycamo.diary import items, note
         n = dict(id="a-9", author="a", by="a", name="旅人甲", written="2026-03-12T14:12:00+00:00", at="2026-03-12T14:12:00+00:00",
                  day="2026-03-12", text="菜单\r\n烤鱼\n😂\n  \n汤 \t很好\n\n\n最后一句")
         e = note(n)

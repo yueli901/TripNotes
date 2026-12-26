@@ -1,7 +1,7 @@
 import math
 
-from tripnotes.lodging import hidden, nights, public, stays
-from tripnotes.poster import fields
+from sycamo.lodging import hidden, nights, public, stays
+from sycamo.poster import fields
 
 ORIGIN = (10.0, 20.0)
 NORTH = 6371000 * math.radians(1)

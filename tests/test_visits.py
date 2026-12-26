@@ -3,13 +3,13 @@ import math
 import pytest
 from PIL import Image
 
-from tripnotes.contact import WHY
-from tripnotes.doubts import collect
-from tripnotes.itinerary import survey
-from tripnotes.places import Tiles, extract, features, folder, main
-from tripnotes.stops import attach, find, merge
-from tripnotes.video import degrees
-from tripnotes.visits import accuracy, evidence, shown, split, usable
+from sycamo.contact import WHY
+from sycamo.doubts import collect
+from sycamo.itinerary import survey
+from sycamo.places import Tiles, extract, features, folder, main
+from sycamo.stops import attach, find, merge
+from sycamo.video import degrees
+from sycamo.visits import accuracy, evidence, shown, split, usable
 
 ORIGIN = (10.0, 20.0)
 NORTH = 6371000 * math.radians(1)

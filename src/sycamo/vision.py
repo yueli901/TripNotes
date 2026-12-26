@@ -27,7 +27,7 @@ def weights(folder,name,fetch=False):
             weights(target.parent,name)
             target.replace(path)
     if not path.is_file():
-        raise FileNotFoundError(f"Missing {name} weights in {folder}. Run 'tripnotes models', or pass --lite.")
+        raise FileNotFoundError(f"Missing {name} weights in {folder}. Run 'sycamo models', or pass --lite.")
     if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
         raise ValueError("Unexpected weights "+name)
     return path

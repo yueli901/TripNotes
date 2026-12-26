@@ -3,9 +3,9 @@ import json
 
 from PIL import Image
 
-from tripnotes.contact import board
-from tripnotes.curate import metres
-from tripnotes.doubts import counts, questions
+from sycamo.contact import board
+from sycamo.curate import metres
+from sycamo.doubts import counts, questions
 
 DAY, NEXT = "2026-06-03", "2026-06-04"
 

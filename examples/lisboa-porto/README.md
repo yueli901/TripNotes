@@ -1,6 +1,6 @@
 # Example trip: Lisbon and Porto
 
-Four days, three devices and eleven voice memos. `tripnotes example` turns this folder into an 18-page book in four chapters. The [main README](../../README.md) shows the result.
+Four days, three devices and eleven voice memos. `sycamo example` turns this folder into an 18-page book in four chapters. The [main README](../../README.md) shows the result.
 
 | Path | Contents |
 | --- | --- |
@@ -11,7 +11,7 @@ Four days, three devices and eleven voice memos. `tripnotes example` turns this 
 | `transcripts/` | What the speech recogniser heard in each memo, named by the memo's SHA-256 |
 | `story.json` | The trip window, the four day titles and the city of each day |
 
-With the transcripts present, the example needs no speech model. To recreate them, install the `voice` extra and run `tripnotes voice examples/lisboa-porto/voice new-transcripts`. On a machine without CUDA, add `--device cpu --batch 2`.
+With the transcripts present, the example needs no speech model. To recreate them, install the `voice` extra and run `sycamo voice examples/lisboa-porto/voice new-transcripts`. On a machine without CUDA, add `--device cpu --batch 2`.
 
 ## Deliberate difficulties
 
@@ -22,7 +22,7 @@ The roll is small, but it holds the problems a real trip produces.
 - `IMG_2004` has no EXIF at all, so it has no capture time. It joins the scene before it, and must not merge that scene with the next one.
 - `IMG_2007.png` is a screenshot of a to-do list. It is set aside as a reserve and never printed.
 - Several bursts contain near-identical frames and recomposed views of the same scene. The default build prints one frame of each.
-- Two memos, about a lunch and a bookshop, were spoken about a quarter of an hour before the photographs they describe. With the optional CLIP model, each still reaches the right page. `tripnotes example --lite` prints 8 of the 11 memos.
+- Two memos, about a lunch and a bookshop, were spoken about a quarter of an hour before the photographs they describe. With the optional CLIP model, each still reaches the right page. `sycamo example --lite` prints 8 of the 11 memos.
 
 ## How the material was prepared
 
@@ -34,10 +34,10 @@ The roll is small, but it holds the problems a real trip produces.
 
 **Voice memos.** The memos are illustrative and are not recordings of a traveller. Their text was written for this example and spoken by two Mandarin voices of [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0), using the int8 sherpa-onnx export. They were saved as AAC in M4A, with no metadata besides the encoder's gapless-playback tag.
 
-**Transcripts.** `tripnotes voice` produced the transcripts from these memo files with its defaults: faster-whisper large-v3 on a CUDA GPU. They record what the recogniser heard, with its own punctuation and timings, and were not edited.
+**Transcripts.** `sycamo voice` produced the transcripts from these memo files with its defaults: faster-whisper large-v3 on a CUDA GPU. They record what the recogniser heard, with its own punctuation and timings, and were not edited.
 
 **Day titles.** The titles and subtitles in `story.json` were written for this example.
 
 ## Licence
 
-The photographs, memos, transcripts and `story.json` in this folder are © 2026 Yue Li and licensed under [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt them for non-commercial purposes with attribution. The Tripnotes code is MIT-licensed, as stated in the repository's [LICENSE](../../LICENSE).
+The photographs, memos, transcripts and `story.json` in this folder are © 2026 Yue Li and licensed under [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt them for non-commercial purposes with attribution. The Sycamo code is MIT-licensed, as stated in the repository's [LICENSE](../../LICENSE).

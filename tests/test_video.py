@@ -13,13 +13,13 @@ from unittest import mock
 import numpy as np
 from PIL import Image, ImageOps
 
-from tripnotes import poster, video
-from tripnotes.book import main as book
-from tripnotes.cli import COMMANDS
-from tripnotes.cli import main as command
-from tripnotes.example import ROLLS
-from tripnotes.stills import FORMATS
-from tripnotes.stills import photograph_time, position
+from sycamo import poster, video
+from sycamo.book import main as book
+from sycamo.cli import COMMANDS
+from sycamo.cli import main as command
+from sycamo.example import ROLLS
+from sycamo.stills import FORMATS
+from sycamo.stills import photograph_time, position
 
 try:
     import av
@@ -132,7 +132,7 @@ class Notes(unittest.TestCase):
                 self.assertEqual(position(im), [-10.5, 20.25])
                 tags = im.getexif()
                 self.assertEqual(tags.get_ifd(34665)[36881], "+08:00")
-                self.assertEqual((tags[271], tags[272], tags[305], tags[270]), ("Maker", "Phone 9 video", "Tripnotes", "clip.mov at 1.2 s"))
+                self.assertEqual((tags[271], tags[272], tags[305], tags[270]), ("Maker", "Phone 9 video", "Sycamo", "clip.mov at 1.2 s"))
 
     def test_the_command_is_listed(self):
         self.assertEqual(COMMANDS["frames"][0], "video")
@@ -258,8 +258,8 @@ class Clips(unittest.TestCase):
 
             def run(models=None):
                 with mock.patch.object(video, "sample", wraps=video.sample) as sampled, \
-                        mock.patch("tripnotes.vision.weights", return_value=root / "scene.onnx"), \
-                        mock.patch("tripnotes.vision.session", return_value=Net()) as loaded:
+                        mock.patch("sycamo.vision.weights", return_value=root / "scene.onnx"), \
+                        mock.patch("sycamo.vision.session", return_value=Net()) as loaded:
                     report = video.extract(root, ["phone"], out, models)
                 return sorted(c.args[0].name for c in sampled.call_args_list), loaded.call_count, {e["name"]: e for e in report}
 
@@ -295,7 +295,7 @@ class Clips(unittest.TestCase):
             clip(root / "phone" / "walk.mp4", [(1.5, 1)])
             video.main([str(root), "--roll", "phone", "--lite"])
             self.assertEqual(len(list((root / "frames").glob("phone-walk-*.jpg"))), 1)
-            with self.assertRaisesRegex(FileNotFoundError, "tripnotes models"):
+            with self.assertRaisesRegex(FileNotFoundError, "sycamo models"):
                 video.main([str(root), "--roll", "phone", "--models", str(root / "none")])
 
 

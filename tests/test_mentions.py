@@ -11,10 +11,10 @@ from unittest.mock import patch
 import wave
 
 from PIL import Image
-from tripnotes import voice
-from tripnotes.book import main
-from tripnotes.mentions import follow, gaps, halt, hear, mark, plain, spoken, thread, turns
-from tripnotes.sequence import recollect
+from sycamo import voice
+from sycamo.book import main
+from sycamo.mentions import follow, gaps, halt, hear, mark, plain, spoken, thread, turns
+from sycamo.sequence import recollect
 
 QUAY, CAPE = [38.7, -9.15], [38.78, -9.5]
 DAY = "2025-02-09"
@@ -209,7 +209,7 @@ class Build(unittest.TestCase):
             (base / "story.json").write_text(json.dumps(story), encoding="utf8")
             args = ["book.py", "--lite", "--photos", str(roll), "--audio", str(audio), "--cache", str(cache),
                     "--story", str(base / "story.json"), "--out", str(base / "out"), "--title", "海边", "--city", "Costa"]
-            with patch.dict(os.environ, {"TRIPNOTES_MODELS": str(base / "models")}), patch.object(sys, "argv", args), \
+            with patch.dict(os.environ, {"SYCAMO_MODELS": str(base / "models")}), patch.object(sys, "argv", args), \
                     contextlib.redirect_stdout(io.StringIO()):
                 main()
                 report = json.loads((base / "out" / "review.private.json").read_text())

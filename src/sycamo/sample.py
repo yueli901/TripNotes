@@ -58,7 +58,7 @@ def proof(root,out,ids,selection=None):
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="tripnotes sample",description=__doc__)
+    p=argparse.ArgumentParser(prog="sycamo sample",description=__doc__)
     p.add_argument("project",type=Path,help="project folder")
     p.add_argument("out",type=Path,help="new output folder for the proof")
     p.add_argument("ids",nargs="+",help="photo numbers or ranges, such as 12 40-58")

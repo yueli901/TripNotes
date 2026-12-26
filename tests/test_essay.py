@@ -1,6 +1,6 @@
 import numpy as np
 
-from tripnotes.essay import change, order, scale, swapped
+from sycamo.essay import change, order, scale, swapped
 
 
 def pick(number, clock, kind, topic, people=(), lead=False):

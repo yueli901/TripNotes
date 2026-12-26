@@ -2,8 +2,8 @@ from datetime import date, datetime
 from pathlib import Path
 import unittest
 
-from tripnotes.diary import compose
-from tripnotes.recap import refer
+from sycamo.diary import compose
+from sycamo.recap import refer
 
 MADE = datetime(2026, 6, 5, 19, 0)
 

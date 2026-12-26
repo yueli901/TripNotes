@@ -10,12 +10,12 @@ from unittest.mock import patch
 import wave
 
 from PIL import Image
-from tripnotes import press, voice
-from tripnotes.book import main
-from tripnotes.diary import compose, paragraphs
-from tripnotes.passages import letters
-from tripnotes.spacing import NO_START, wrap
-from tripnotes.words import correct
+from sycamo import press, voice
+from sycamo.book import main
+from sycamo.diary import compose, paragraphs
+from sycamo.passages import letters
+from sycamo.spacing import NO_START, wrap
+from sycamo.words import correct
 
 NAME = "evening recap.m4a"
 
@@ -190,7 +190,7 @@ class Diary(unittest.TestCase):
                              [[["昨天下飞机的时候下着小雨。"]],
                               [["今天第一次看到这么漂亮的花园，我们在Garden Cafe喝了咖啡，坐了很久。", "门票一共花了12.5欧。"],
                                ["回到酒店已经很晚了。"]]])
-            from tripnotes import pdfio
+            from sycamo import pdfio
             pdf = pdfio.open_pdf(base / "out" / "album.pdf")
             try:
                 printed = "".join("".join(pdfio.text(pdf[i]).split()) for i in range(len(pdf)))

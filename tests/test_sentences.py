@@ -2,8 +2,8 @@ from datetime import datetime
 from pathlib import Path
 import unittest
 
-from tripnotes.passages import passages
-from tripnotes.sentences import ends
+from sycamo.passages import passages
+from sycamo.sentences import ends
 
 SPOKEN = ["今天早上我们沿着河边慢慢散步路过一家门面很小的面包店就进去看了看",
           "买了两个刚出炉的牛角包和一杯热牛奶坐在窗边吃完味道真的非常好",

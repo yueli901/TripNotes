@@ -107,7 +107,7 @@ def apply_alignment(pages,tracks,path):
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="tripnotes retime",description=__doc__)
+    p=argparse.ArgumentParser(prog="sycamo retime",description=__doc__)
     sub=p.add_subparsers(dest="mode",required=True)
     prepare=sub.add_parser("prepare",help="list the printed excerpts of a book.private.json")
     prepare.add_argument("book",type=Path)

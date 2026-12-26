@@ -30,7 +30,7 @@ jobs:
       - run: pip install -e ".[dev,video,osm]"
       - run: ruff check src tests docs
       - run: pytest
-      - run: tripnotes --help
+      - run: sycamo --help
 
   example:
     name: Example book with every model
@@ -45,9 +45,9 @@ jobs:
       - run: pip install -e ".[punctuation]" -c constraints.txt
       - uses: actions/cache@v6
         with:
-          path: ~/.cache/tripnotes/models
-          key: models-${{ hashFiles('src/tripnotes/vision.py', 'src/tripnotes/insight.py', 'src/tripnotes/fetch_punctuation.py') }}
-      - run: tripnotes example
+          path: ~/.cache/sycamo/models
+          key: models-${{ hashFiles('src/sycamo/vision.py', 'src/sycamo/insight.py', 'src/sycamo/fetch_punctuation.py') }}
+      - run: sycamo example
       - name: Check the book
         run: |
           python - <<'EOF'
@@ -58,7 +58,7 @@ jobs:
           assert review["rotations"] >= 1, "the sideways frame was not turned"
           assert review["excerpts"] >= 9, "memos went missing"
           EOF
-      - run: tripnotes scorecard output/lisboa-porto
+      - run: sycamo scorecard output/lisboa-porto
       - uses: actions/upload-artifact@v7
         with:
           name: example-book

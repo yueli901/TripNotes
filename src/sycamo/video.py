@@ -210,7 +210,7 @@ def degrees(value):
 
 def save(picture, target, when, where, source, maker=("", "")):
     tags = Image.Exif()
-    tags[271], tags[272], tags[305], tags[270] = maker[0], (maker[1] + " video").strip(), "Tripnotes", source
+    tags[271], tags[272], tags[305], tags[270] = maker[0], (maker[1] + " video").strip(), "Sycamo", source
     detail = tags.get_ifd(34665)
     detail[36867] = when.strftime("%Y:%m:%d %H:%M:%S")
     offset = when.strftime("%z")
@@ -693,13 +693,13 @@ def lives(day, prints, photos, rows, moving=True):
 
 def main(argv=None):
     from .paths import model_dir
-    parser = argparse.ArgumentParser(prog="tripnotes frames", description=(
+    parser = argparse.ArgumentParser(prog="sycamo frames", description=(
         "Save the sharpest frame of each scene of the video clips in one or more rolls, as photographs in a roll of their own."))
     parser.add_argument("photos", type=Path, help="folder that holds the rolls")
     parser.add_argument("--roll", action="append", required=True, help="sub-folder with video clips; repeat for each device")
     parser.add_argument("--out", type=Path, help="folder for the frames (default: PHOTOS/frames)")
     parser.add_argument("--models", type=Path, default=model_dir(),
-                        help="model folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+                        help="model folder (default: $SYCAMO_MODELS or ~/.cache/sycamo/models)")
     parser.add_argument("--lite", dest="models", action="store_const", const=None,
                         help="no likeness model: every view that lasts gives a frame")
     args = parser.parse_args(argv)

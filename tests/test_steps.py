@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from tripnotes import project
-from tripnotes.book import main
-from tripnotes.cli import main as command
-from tripnotes.scores import card, cost, value
-from tripnotes.steps import STEPS, Watch, undeclared
+from sycamo import project
+from sycamo.book import main
+from sycamo.cli import main as command
+from sycamo.scores import card, cost, value
+from sycamo.steps import STEPS, Watch, undeclared
 
 
 def photo(path, minute):

@@ -179,7 +179,7 @@ a,h2,h1{color:#83371e}h1,h2{font-weight:normal}@media(max-width:700px){section{d
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(prog="tripnotes audit",description=__doc__)
+    parser=argparse.ArgumentParser(prog="sycamo audit",description=__doc__)
     parser.add_argument("project",type=Path,help="project folder")
     parser.add_argument("--prior",type=Path,help="earlier edition to compare against")
     args=parser.parse_args(argv)

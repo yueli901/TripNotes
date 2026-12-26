@@ -15,9 +15,9 @@ from unittest import mock
 
 import numpy as np
 
-from tripnotes import serve as S
-from tripnotes.cli import main as command
-from tripnotes.example import ROLLS
+from sycamo import serve as S
+from sycamo.cli import main as command
+from sycamo.example import ROLLS
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lisboa-porto"
 LOCAL = ipaddress.ip_network("127.0.0.0/8")

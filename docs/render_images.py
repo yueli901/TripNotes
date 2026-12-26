@@ -1,6 +1,6 @@
 """Render the README images, and optionally the website demo, from finished example books.
 
-    tripnotes example --out output/lisboa-porto
+    sycamo example --out output/lisboa-porto
     python docs/render_images.py output/lisboa-porto
 
 The website demo also shows the same book in every theme. Build a project once, then reflow it
@@ -25,7 +25,7 @@ RULE = (208, 201, 189)
 INK = (28, 27, 25)
 ACCENT = (22, 74, 106)
 MUTED = (74, 70, 63)
-FONTS = Path(__file__).parents[1] / "src" / "tripnotes" / "fonts"
+FONTS = Path(__file__).parents[1] / "src" / "sycamo" / "fonts"
 OUT = Path(__file__).with_name("images")
 HIGHLIGHTS = (0, 1, 2, 6, 8)
 PAGES = (0, 7, 8)
@@ -114,12 +114,12 @@ def site(book, themes, out):
     card = table([spread(spreads, 0, 540)], [(612, 132)], (1200, 630), SITE_PAPER)
     draw = ImageDraw.Draw(card)
     draw.text((72, 92), "YUE LI  ·  LABS", font=bodoni(21, opsz=11), fill=ACCENT)
-    draw.text((66, 120), "Tripnotes", font=bodoni(118), fill=INK)
+    draw.text((66, 120), "Sycamo", font=bodoni(118), fill=INK)
     lines = ("Take photos as you travel.", "Say a few words along the way.",
              "Come home to a travel book", "that feels handmade.")
     for k, line in enumerate(lines):
         draw.text((72, 292 + 46 * k), line, font=bodoni(34, italic=True, opsz=36), fill=INK)
-    draw.text((72, 540), "Source available  ·  github.com/yueli901/TripNotes", font=bodoni(21, opsz=11), fill=MUTED)
+    draw.text((72, 540), "Source available  ·  github.com/yueli901/Sycamo", font=bodoni(21, opsz=11), fill=MUTED)
     card.save(out / "og.jpg", quality=88, optimize=True, progressive=True)
     print(out / "og.jpg")
 
@@ -127,9 +127,9 @@ def site(book, themes, out):
     for i in HIGHLIGHTS:
         writer.add_page(reader.pages[i])
     writer.add_metadata({k: v for k, v in (reader.metadata or {}).items()})
-    with open(out / "tripnotes-example-highlights.pdf", "wb") as file:
+    with open(out / "sycamo-example-highlights.pdf", "wb") as file:
         writer.write(file)
-    print(out / "tripnotes-example-highlights.pdf")
+    print(out / "sycamo-example-highlights.pdf")
 
 
 def main(argv=None):

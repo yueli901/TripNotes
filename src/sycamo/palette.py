@@ -59,7 +59,7 @@ def derive(folder,lo=1,hi=None,selected=None):
 
 
 def main(argv=None):
-    p=ArgumentParser(prog="tripnotes palette",description=__doc__)
+    p=ArgumentParser(prog="sycamo palette",description=__doc__)
     p.add_argument("stills",type=Path,help="stills folder of a build or project (work/stills)")
     p.add_argument("out",type=Path,help="new theme JSON file")
     p.add_argument("--first",type=int,default=1,help="first photo number to sample (default: 1)")

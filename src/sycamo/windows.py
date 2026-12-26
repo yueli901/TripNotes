@@ -62,7 +62,7 @@ def locate(path,out,model,device):
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="tripnotes windows",description=__doc__)
+    p=argparse.ArgumentParser(prog="sycamo windows",description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
     pack=sub.add_parser("extract",help="cut 16 kHz windows around the listed excerpts into one file")
     pack.add_argument("audio",type=Path)

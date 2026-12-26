@@ -1,18 +1,18 @@
 # The household service
 
-`tripnotes serve` keeps a household's trips on one computer and makes their days and books when a device asks. The travellers' phones and browsers send it photographs, posts and choices, and see the day's pictures and the book in return. While nobody asks, it only listens: one Python process that does no work of its own. A [Chinese version](serve.zh-CN.md) is also available.
+`sycamo serve` keeps a household's trips on one computer and makes their days and books when a device asks. The travellers' phones and browsers send it photographs, posts and choices, and see the day's pictures and the book in return. While nobody asks, it only listens: one Python process that does no work of its own. A [Chinese version](serve.zh-CN.md) is also available.
 
 It answers only inside a private network, such as a tailnet, whose own encryption carries the traffic, so plain HTTP is enough. It is meant for the household's own devices. It has no accounts, no public links and no sharing.
 
 ## Setting it up
 
 ```sh
-mkdir -p /srv/tripnotes
-cat > /srv/tripnotes/settings.private.json <<'JSON'
-{"host": "100.101.102.103", "port": 8765, "cores": "8-11", "models": "/home/me/tripnotes-models", "insights": "/home/me/tripnotes-models/extra"}
+mkdir -p /srv/sycamo
+cat > /srv/sycamo/settings.private.json <<'JSON'
+{"host": "100.101.102.103", "port": 8765, "cores": "8-11", "models": "/home/me/sycamo-models", "insights": "/home/me/sycamo-models/extra"}
 JSON
-tripnotes serve /srv/tripnotes --add-device my-phone
-tripnotes serve /srv/tripnotes
+sycamo serve /srv/sycamo --add-device my-phone
+sycamo serve /srv/sycamo
 ```
 
 | Setting | Use |
@@ -20,7 +20,7 @@ tripnotes serve /srv/tripnotes
 | `host` | The address to listen on, an address of the private network inside 100.64.0.0/10. The service never listens on every address |
 | `port` | The port, 8765 by default |
 | `cores` | The cores a job may use, as `taskset -c` takes them, such as `8-11`. Every core by default |
-| `models`, `insights` | The model folders a trip's scan uses, as `tripnotes build` takes them. `lite: true` scans without models |
+| `models`, `insights` | The model folders a trip's scan uses, as `sycamo build` takes them. `lite: true` scans without models |
 | `python` | The interpreter that runs the jobs. The service's own by default |
 
 `--add-device NAME` prints a new device's token once and keeps only its SHA-256 in `devices.private.json`. `--remove-device NAME` withdraws it at once. Every call but the pages and the sign-in needs a device's token, and every request from outside 100.64.0.0/10 is refused. Tokens are compared in constant time and never written to a log.
@@ -34,7 +34,7 @@ The service's folder holds `settings.private.json`, `devices.private.json`, `job
 | `trip.json` | The trip's name, title, city, time zone and country |
 | `story.json` | The story its project starts from, with the members |
 | `photos/DEVICE/NAME` | The originals, as each device sent them |
-| `photos/frames/` | The frames of the clips the devices sent, which `tripnotes frames` saves before each prepare, with `frames.private.json`. No device may take the name `frames` |
+| `photos/frames/` | The frames of the clips the devices sent, which `sycamo frames` saves before each prepare, with `frames.private.json`. No device may take the name `frames` |
 | `files.json` | Each original's device, name, SHA-256, size, time of arrival and the device that sent it |
 | `project/` | The engine's project, made by the trip's first prepare. Its days are under `project/days/` and its book under `project/book/` |
 
@@ -54,8 +54,8 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. The device `frames` is refused (400). At most 2 GB |
 | `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |
 | `POST /v1/trips/TRIP/prepare`, `POST /v1/trips/TRIP/make` | Queues a prepare or the book |
-| `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off, and `on`, the rules off unless asked for to switch on (`essay`). A `member` is refused: a member's own view is made by `tripnotes day --member` into a folder of its own (see [day.md](day.md)) |
-| `POST /v1/trips/TRIP/posts` | Queues one post or a list, kept as `tripnotes post` keeps them, and the job's record holds their receipts (see [posts.md](posts.md)) |
+| `POST /v1/trips/TRIP/days/DATE/build` | Queues the day as the whole trip sees it, with `off`, the day's rules to switch off, and `on`, the rules off unless asked for to switch on (`essay`). A `member` is refused: a member's own view is made by `sycamo day --member` into a folder of its own (see [day.md](day.md)) |
+| `POST /v1/trips/TRIP/posts` | Queues one post or a list, kept as `sycamo post` keeps them, and the job's record holds their receipts (see [posts.md](posts.md)) |
 | `GET /v1/trips/TRIP/story`, `POST /v1/trips/TRIP/story` | The project's story, or a new one in its place. Refused while a prepare, a day or the book of the trip runs |
 | `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg` or `posters/TEMPLATE.jpg` and on, `video/day.mp4`, or the movie of a Live Photo of the share, `live/01.mov` and on. A request may ask for one range of bytes, as a browser does to play a video, and gets 206 with it, or 416 when the range lies outside the file |
 | `GET /v1/trips/TRIP/book/FILE` | `album.pdf`, `spreads.pdf`, `adjustments.html` or `review.html`, whose button saves the story to the service instead of downloading it |

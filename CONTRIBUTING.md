@@ -1,4 +1,4 @@
-# Contributing to Tripnotes
+# Contributing to Sycamo
 
 Bug reports, fixes and improvements to the pipeline are welcome. Please open an issue before starting a large change, so we can agree on the approach first.
 
@@ -10,10 +10,10 @@ source .venv/bin/activate
 pip install -e ".[dev,punctuation]"
 pytest
 ruff check src tests docs
-tripnotes example
+sycamo example
 ```
 
-The tests need no models. `tripnotes example` downloads about 620 MB of weights on its first run. Set `TRIPNOTES_MODELS` to keep them somewhere other than `~/.cache/tripnotes/models`.
+The tests need no models. `sycamo example` downloads about 620 MB of weights on its first run. Set `SYCAMO_MODELS` to keep them somewhere other than `~/.cache/sycamo/models`.
 
 ## Keep personal material out
 
@@ -28,14 +28,14 @@ Travel photographs and recordings are personal, and so is everything derived fro
 
 - Fix a problem in the stage that owns it. The [workflow diagram](docs/workflow.en.svg) shows which module does what.
 - Add a test with every bug fix. Tests live in `tests/` and use small synthetic inputs.
-- Run `tripnotes example` before and after the change and compare `output/lisboa-porto/review.private.json` and the spreads. Mention visible differences in the pull request.
+- Run `sycamo example` before and after the change and compare `output/lisboa-porto/review.private.json` and the spreads. Mention visible differences in the pull request.
 - Follow the existing style. Add a comment only where the reason for the code is not obvious from the code itself.
 - Keep pull requests focused on one change.
 
 ## Models and dependencies
 
 - A new model needs a stable download URL, a pinned SHA-256 and a licence that allows use and redistribution of outputs. Add it to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and to the table in the README.
-- Prefer permissively licensed dependencies. Tripnotes avoids GPL and AGPL libraries.
+- Prefer permissively licensed dependencies. Sycamo avoids GPL and AGPL libraries.
 
 ## Diagrams
 

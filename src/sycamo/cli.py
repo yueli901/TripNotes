@@ -1,4 +1,4 @@
-"""The tripnotes command. Each sub-command hands its arguments to one pipeline module."""
+"""The sycamo command. Each sub-command hands its arguments to one pipeline module."""
 import argparse
 import os
 import sys
@@ -37,9 +37,9 @@ COMMANDS = {
 
 
 def models(argv):
-    parser = argparse.ArgumentParser(prog="tripnotes models", description="Download and verify model weights.")
+    parser = argparse.ArgumentParser(prog="sycamo models", description="Download and verify model weights.")
     parser.add_argument("--dir", type=Path, default=model_dir(),
-                        help="target folder (default: $TRIPNOTES_MODELS or ~/.cache/tripnotes/models)")
+                        help="target folder (default: $SYCAMO_MODELS or ~/.cache/sycamo/models)")
     parser.add_argument("--insights", action="store_true", help="also fetch CLIP, LAION aesthetic, YuNet, SFace and the expression model")
     parser.add_argument("--punctuation", action="store_true", help="also fetch the CT-Transformer punctuation model")
     parser.add_argument("--all", action="store_true", help="fetch every optional model")
@@ -62,9 +62,9 @@ def models(argv):
 
 def usage():
     width = max(map(len, COMMANDS))
-    lines = [f"tripnotes {__version__}", "", "usage: tripnotes <command> [options]", "", "commands:"]
+    lines = [f"sycamo {__version__}", "", "usage: sycamo <command> [options]", "", "commands:"]
     lines += [f"  {name:<{width}}  {summary}" for name, (_, _, summary) in COMMANDS.items()]
-    lines += ["", "Run 'tripnotes <command> --help' for the options of one command."]
+    lines += ["", "Run 'sycamo <command> --help' for the options of one command."]
     return "\n".join(lines)
 
 
@@ -78,7 +78,7 @@ def main(argv=None):
         return
     name, rest = argv[0], argv[1:]
     if name not in COMMANDS:
-        sys.exit(f"tripnotes: unknown command '{name}'\n\n{usage()}")
+        sys.exit(f"sycamo: unknown command '{name}'\n\n{usage()}")
     module, prefix, _ = COMMANDS[name]
     if module is None:
         models(rest)
@@ -86,9 +86,9 @@ def main(argv=None):
     try:
         import_module(f".{module}", __package__).main(prefix + rest)
     except (ValueError, FileNotFoundError, FileExistsError) as err:
-        if os.environ.get("TRIPNOTES_DEBUG"):
+        if os.environ.get("SYCAMO_DEBUG"):
             raise
-        sys.exit(f"tripnotes {name}: {err}")
+        sys.exit(f"sycamo {name}: {err}")
 
 
 if __name__ == "__main__":

@@ -1,18 +1,18 @@
 # 家用服务
 
-`tripnotes serve` 把一家人的旅行放在一台电脑上，设备要时才做每一天和整本书。旅伴的手机和浏览器把照片、投稿和选择发给它，再看到当天的图和整本书。没人用的时候它只在听：一个 Python 进程，自己不做任何事。另有[英文版](serve.md)。
+`sycamo serve` 把一家人的旅行放在一台电脑上，设备要时才做每一天和整本书。旅伴的手机和浏览器把照片、投稿和选择发给它，再看到当天的图和整本书。没人用的时候它只在听：一个 Python 进程，自己不做任何事。另有[英文版](serve.md)。
 
 它只在私有网络里应答，例如 tailnet。网络自己加密，所以用普通 HTTP 就够了。它只给一家人自己的设备用，没有账号，没有公开链接，也不做分享。
 
 ## 怎么搭
 
 ```sh
-mkdir -p /srv/tripnotes
-cat > /srv/tripnotes/settings.private.json <<'JSON'
-{"host": "100.101.102.103", "port": 8765, "cores": "8-11", "models": "/home/me/tripnotes-models", "insights": "/home/me/tripnotes-models/extra"}
+mkdir -p /srv/sycamo
+cat > /srv/sycamo/settings.private.json <<'JSON'
+{"host": "100.101.102.103", "port": 8765, "cores": "8-11", "models": "/home/me/sycamo-models", "insights": "/home/me/sycamo-models/extra"}
 JSON
-tripnotes serve /srv/tripnotes --add-device my-phone
-tripnotes serve /srv/tripnotes
+sycamo serve /srv/sycamo --add-device my-phone
+sycamo serve /srv/sycamo
 ```
 
 | 设置 | 用途 |
@@ -20,7 +20,7 @@ tripnotes serve /srv/tripnotes
 | `host` | 监听的地址，私有网络里 100.64.0.0/10 之内的一个地址。服务从不监听所有地址 |
 | `port` | 端口，默认 8765 |
 | `cores` | 任务能用的核，写法和 `taskset -c` 一样，例如 `8-11`。默认全部 |
-| `models`、`insights` | 扫描旅行用的模型目录，和 `tripnotes build` 的写法一样。`lite: true` 表示不用模型扫描 |
+| `models`、`insights` | 扫描旅行用的模型目录，和 `sycamo build` 的写法一样。`lite: true` 表示不用模型扫描 |
 | `python` | 运行任务的解释器。默认用服务自己的 |
 
 `--add-device 名字` 给一台新设备打印一次口令，只把它的 SHA-256 存进 `devices.private.json`。`--remove-device 名字` 立刻收回。除了网页本身和登录，每个调用都要设备口令。100.64.0.0/10 之外来的请求一律拒绝。口令按固定时间比较，从不写进日志。
@@ -34,7 +34,7 @@ tripnotes serve /srv/tripnotes
 | `trip.json` | 旅行的短名、标题、城市、时区和国家 |
 | `story.json` | 项目开始时用的故事文件，带旅伴 |
 | `photos/设备/文件名` | 原片，按设备发来的样子存 |
-| `photos/frames/` | 设备发来的视频片段的静帧，每次整理前由 `tripnotes frames` 存下，旁边是 `frames.private.json`。设备不能叫 `frames` |
+| `photos/frames/` | 设备发来的视频片段的静帧，每次整理前由 `sycamo frames` 存下，旁边是 `frames.private.json`。设备不能叫 `frames` |
 | `files.json` | 每张原片的设备、文件名、SHA-256、大小、到达时间，以及是哪台设备发的 |
 | `project/` | 引擎的项目，第一次整理时建好。每一天在 `project/days/` 下，整本书在 `project/book/` 下 |
 
@@ -54,8 +54,8 @@ tripnotes serve /srv/tripnotes
 | `PUT /v1/trips/旅行/files/SHA256?device=D&name=N` | 把请求体存成设备 D 的原片 N。服务对收到的内容算哈希，对不上就拒绝（422）。同一台设备再发同一个文件什么都不变（返回 200，否则 201），同一台设备用过的文件名换了内容会被拒绝（409）。路径里不带 SHA-256 时，服务只负责算。设备名 `frames` 会被拒绝（400）。最大 2 GB |
 | `HEAD /v1/trips/旅行/files/SHA256` | 这趟旅行有没有这个文件，任何设备的都算，加 `?device=D` 只看一台 |
 | `POST /v1/trips/旅行/prepare`、`POST /v1/trips/旅行/make` | 排队整理，或者排队做书 |
-| `POST /v1/trips/旅行/days/日期/build` | 按整趟旅行看到的样子排队做这一天，`off` 写要关掉的规则，`on` 写要打开的默认关着的规则（`essay`）。不接受 `member`：某位成员自己看的版本由 `tripnotes day --member` 做到单独的目录里（见 [day.zh-CN.md](day.zh-CN.md)） |
-| `POST /v1/trips/旅行/posts` | 排队收一条投稿或一组，和 `tripnotes post` 一样存下，任务记录里有回执（见 [posts.zh-CN.md](posts.zh-CN.md)） |
+| `POST /v1/trips/旅行/days/日期/build` | 按整趟旅行看到的样子排队做这一天，`off` 写要关掉的规则，`on` 写要打开的默认关着的规则（`essay`）。不接受 `member`：某位成员自己看的版本由 `sycamo day --member` 做到单独的目录里（见 [day.zh-CN.md](day.zh-CN.md)） |
+| `POST /v1/trips/旅行/posts` | 排队收一条投稿或一组，和 `sycamo post` 一样存下，任务记录里有回执（见 [posts.zh-CN.md](posts.zh-CN.md)） |
 | `GET /v1/trips/旅行/story`、`POST /v1/trips/旅行/story` | 项目的故事文件，或者换一份新的。这趟旅行正在整理、做某一天或做书时拒绝 |
 | `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg` 或 `posters/模板.jpg` 等、`video/day.mp4`，或者分享里一张实况照片的动态部分 `live/01.mov` 起。请求可以只要一段字节，浏览器播放视频时就这样要，服务回 206 和这一段，这一段超出文件时回 416 |
 | `GET /v1/trips/旅行/book/文件` | `album.pdf`、`spreads.pdf`、`adjustments.html` 或 `review.html`。经服务打开的选片页，按钮把故事文件保存到服务，不再下载 |

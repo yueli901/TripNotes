@@ -1,10 +1,10 @@
 # Third-party notices
 
-Tripnotes is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles five font families. Model weights are not bundled: `tripnotes models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
+Sycamo is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles five font families. Model weights are not bundled: `sycamo models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
 
 ## Bundled fonts
 
-The fonts in [`src/tripnotes/fonts/`](src/tripnotes/fonts) are distributed under the SIL Open Font License, Version 1.1. Each licence text sits next to its font. The PDFs that Tripnotes writes embed subsets of these fonts, which the licence permits.
+The fonts in [`src/sycamo/fonts/`](src/sycamo/fonts) are distributed under the SIL Open Font License, Version 1.1. Each licence text sits next to its font. The PDFs that Sycamo writes embed subsets of these fonts, which the licence permits.
 
 | Font | Files | Copyright | Licence text |
 | --- | --- | --- | --- |
@@ -35,9 +35,9 @@ When the optional face model has not run, OpenCV's bundled frontal-face Haar cas
 
 ## Place names
 
-Not bundled. `tripnotes places <country code>` downloads one country file from the [GeoNames](https://www.geonames.org) gazetteer ([download server](https://download.geonames.org/export/dump/)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Builds read the file offline to propose names for the stops of a day. A book that prints such names should credit GeoNames.
+Not bundled. `sycamo places <country code>` downloads one country file from the [GeoNames](https://www.geonames.org) gazetteer ([download server](https://download.geonames.org/export/dump/)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Builds read the file offline to propose names for the stops of a day. A book that prints such names should credit GeoNames.
 
-Not bundled. `tripnotes places <country code> --osm <extract>` reads an [OpenStreetMap](https://www.openstreetmap.org) extract of one country that the user downloads, such as one of the [Geofabrik extracts](https://download.geofabrik.de), and keeps its named places, streets and districts in tiles in the model folder. Builds read the tiles offline to name the visits within a stop. OpenStreetMap data is © OpenStreetMap contributors and available under the [Open Database License](https://opendatacommons.org/licenses/odbl/) ([copyright and licence](https://www.openstreetmap.org/copyright)). A book that prints such names should carry the credit "© OpenStreetMap contributors".
+Not bundled. `sycamo places <country code> --osm <extract>` reads an [OpenStreetMap](https://www.openstreetmap.org) extract of one country that the user downloads, such as one of the [Geofabrik extracts](https://download.geofabrik.de), and keeps its named places, streets and districts in tiles in the model folder. Builds read the tiles offline to name the visits within a stop. OpenStreetMap data is © OpenStreetMap contributors and available under the [Open Database License](https://opendatacommons.org/licenses/odbl/) ([copyright and licence](https://www.openstreetmap.org/copyright)). A book that prints such names should carry the credit "© OpenStreetMap contributors".
 
 ## Python dependencies
 
@@ -63,4 +63,4 @@ Installed by pip from PyPI and not redistributed here. Binary wheels may bundle 
 
 ## Example material
 
-The photographs, voice memos, transcripts and day titles in [`examples/lisboa-porto/`](examples/lisboa-porto) are licensed separately under CC BY-NC 4.0. The memos were synthesised with [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0), run through the int8 sherpa-onnx export. Kokoro is not a dependency of Tripnotes. See the [example README](examples/lisboa-porto/README.md) for provenance.
+The photographs, voice memos, transcripts and day titles in [`examples/lisboa-porto/`](examples/lisboa-porto) are licensed separately under CC BY-NC 4.0. The memos were synthesised with [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0), run through the int8 sherpa-onnx export. Kokoro is not a dependency of Sycamo. See the [example README](examples/lisboa-porto/README.md) for provenance.

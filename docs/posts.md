@@ -2,7 +2,7 @@
 
 What the travellers of a trip send, and what a build does with it. A [Chinese version](posts.zh-CN.md) is also available.
 
-A trip has members, listed under `members` in the story file: an identifier for each, with the name the book prints, such as `{"a": "Ana", "b": "Ben"}`. A post is what one member adds to the trip. `tripnotes post PROJECT FILE` keeps one post, or each post of a list, in the project's `trip/posts/`, and prints a receipt for each. A phone or a service keeps posts the same way, through `tripnotes.posts.accept`.
+A trip has members, listed under `members` in the story file: an identifier for each, with the name the book prints, such as `{"a": "Ana", "b": "Ben"}`. A post is what one member adds to the trip. `sycamo post PROJECT FILE` keeps one post, or each post of a list, in the project's `trip/posts/`, and prints a receipt for each. A phone or a service keeps posts the same way, through `sycamo.posts.accept`.
 
 ## A post
 

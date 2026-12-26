@@ -134,8 +134,8 @@ class Press:
         self.pages,self.folder,self.city,self.title,self.country = pages,folder,city,title,country
         self.c = canvas.Canvas(str(path), pagesize=(W,H),pageCompression=1,invariant=1)
         self.c.setTitle(f"{city}  /  {title}")
-        self.c.setAuthor("Tripnotes")
-        self.c.setCreator("Tripnotes")
+        self.c.setAuthor("Sycamo")
+        self.c.setCreator("Sycamo")
         self.span=period(pages[0]["dates"])
 
     def box(self,x,y,w,h,color):

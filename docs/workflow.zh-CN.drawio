@@ -20,13 +20,13 @@
         <mxCell id="sun" value="" style="ellipse;fillColor=#E68828;strokeColor=none;html=0;" vertex="1" parent="logotype" connectable="0">
           <mxGeometry x="44" y="-3" width="14" height="14" as="geometry" />
         </mxCell>
-        <mxCell id="brand" value="TRIPNOTES" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=Helvetica;fontSize=32;fontStyle=1;fontColor=#132F3B;noLabel=0;" vertex="1" parent="logotype" connectable="0">
+        <mxCell id="brand" value="SYCAMO" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=Helvetica;fontSize=32;fontStyle=1;fontColor=#132F3B;noLabel=0;" vertex="1" parent="logotype" connectable="0">
           <mxGeometry x="76" y="0" width="226" height="50" as="geometry" />
         </mxCell>
         <mxCell id="title" value="旅行纪念册   /   印刷图录制作全流程" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=63;fontStyle=1;fontColor=#132F3B;noLabel=0;" vertex="1" parent="1" connectable="0">
           <mxGeometry x="86" y="106" width="1640" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="source" value="tripnotes   ·   Python 包   ·   tripnotes 命令" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=monospace;fontSize=25;fontStyle=0;fontColor=#476271;noLabel=0;" vertex="1" parent="1" connectable="0">
+        <mxCell id="source" value="sycamo   ·   Python 包   ·   sycamo 命令" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=monospace;fontSize=25;fontStyle=0;fontColor=#476271;noLabel=0;" vertex="1" parent="1" connectable="0">
           <mxGeometry x="397" y="51" width="855" height="42" as="geometry" />
         </mxCell>
         <mxCell id="how" value="读图顺序" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=29;fontStyle=1;fontColor=#006E67;noLabel=0;" vertex="1" parent="1" connectable="0">
@@ -2048,7 +2048,7 @@
         <mxCell id="F41-text0" value="sherpa-onnx · CT-Transformer" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="F41" connectable="0">
           <mxGeometry x="16" y="45" width="304" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="F41-text1" value="tripnotes models --punctuation" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="F41" connectable="0">
+        <mxCell id="F41-text1" value="sycamo models --punctuation" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="F41" connectable="0">
           <mxGeometry x="16" y="72" width="304" height="27" as="geometry" />
         </mxCell>
         <mxCell id="F42" value="" style="group;recursiveResize=1;connectable=1;container=0;" vertex="1" parent="F">
@@ -4039,7 +4039,7 @@
         <mxCell id="L51-name" value="重建独立版本" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#945110;noLabel=0;" vertex="1" parent="L51" connectable="0">
           <mxGeometry x="16" y="7" width="304" height="36" as="geometry" />
         </mxCell>
-        <mxCell id="L51-text0" value="tripnotes rebuild 读旧配置和故事" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="L51" connectable="0">
+        <mxCell id="L51-text0" value="sycamo rebuild 读旧配置和故事" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="L51" connectable="0">
           <mxGeometry x="16" y="45" width="304" height="27" as="geometry" />
         </mxCell>
         <mxCell id="L51-text1" value="重新核对输入，写入新目录" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=18;fontStyle=0;fontColor=#294753;noLabel=0;" vertex="1" parent="L51" connectable="0">
@@ -4257,7 +4257,7 @@
         <mxCell id="aside-label" value="独立工具" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#132F3B;noLabel=0;" vertex="1" parent="1" connectable="0">
           <mxGeometry x="86" y="3745" width="244" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="aside-info" value="tripnotes example  示例成书      /      tests/  单元与端到端测试      /      GitHub Actions  持续集成" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=23;fontStyle=0;fontColor=#476271;noLabel=0;" vertex="1" parent="1" connectable="0">
+        <mxCell id="aside-info" value="sycamo example  示例成书      /      tests/  单元与端到端测试      /      GitHub Actions  持续集成" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=23;fontStyle=0;fontColor=#476271;noLabel=0;" vertex="1" parent="1" connectable="0">
           <mxGeometry x="286" y="3745" width="2100" height="50" as="geometry" />
         </mxCell>
         <mxCell id="old-label" value="已归档的早期实验" style="text;html=0;whiteSpace=nowrap;overflow=visible;rounded=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;spacingLeft=0;spacingRight=0;fontFamily=PingFang SC;fontSize=26;fontStyle=1;fontColor=#132F3B;noLabel=0;" vertex="1" parent="1" connectable="0">

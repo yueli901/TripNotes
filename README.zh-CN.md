@@ -6,26 +6,26 @@
 
 **旅途中拍照，沿途说几句话，回家时得到一本像手工做的旅行书。**
 
-梧桐记（英文名 Tripnotes）把一次旅行的照片和可选的语音备忘录做成可以付印的旅行书。它是在本机运行的 Python 命令行工具。程序把多部手机和相机的原片合并到同一条时间线，从每组连拍中留下最好的一张，逐张转正、校正和调色，再按展览图录的方式排版。有录音时，程序找出每张照片附近说过的话，一字不改地印在照片旁边。
+梧桐记（英文名 Sycamo）把一次旅行的照片和可选的语音备忘录做成可以付印的旅行书。它是在本机运行的 Python 命令行工具。程序把多部手机和相机的原片合并到同一条时间线，从每组连拍中留下最好的一张，逐张转正、校正和调色，再按展览图录的方式排版。有录音时，程序找出每张照片附近说过的话，一字不改地印在照片旁边。
 
 成品是印刷的书。没有信息流、账号或云端服务。录音不会被播放，也不会嵌入书中，只用于找回旅行者自己的原话。
 
-[在线演示](https://yueli.dev/labs/tripnotes/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
+[在线演示](https://yueli.dev/labs/sycamo/) · [English](README.md) · [完整工作流图](docs/workflow.zh-CN.svg) · [示例旅行](examples/lisboa-porto/)
 
 ## 先跑一遍示例
 
 需要 macOS 或 Linux、Python 3.10 至 3.12 和 curl。
 
 ```sh
-git clone https://github.com/yueli901/TripNotes.git
-cd TripNotes
+git clone https://github.com/yueli901/Sycamo.git
+cd Sycamo
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[punctuation]"
-tripnotes example
+sycamo example
 ```
 
-`tripnotes example` 用仓库自带的旅行生成一本 18 页的书。素材是两部手机和一台相机拍的 41 张照片，以及 11 条简短的语音备忘录，来自里斯本和波尔图的四天。第一次运行会把约 620 MB 的模型权重下载到 `~/.cache/tripnotes/models`，每个文件都与源码中固定的 SHA-256 核对。之后在 Apple M2 笔记本的 CPU 上成书约需一分钟。成品在 `output/lisboa-porto/`。
+`sycamo example` 用仓库自带的旅行生成一本 18 页的书。素材是两部手机和一台相机拍的 41 张照片，以及 11 条简短的语音备忘录，来自里斯本和波尔图的四天。第一次运行会把约 620 MB 的模型权重下载到 `~/.cache/sycamo/models`，每个文件都与源码中固定的 SHA-256 核对。之后在 Apple M2 笔记本的 CPU 上成书约需一分钟。成品在 `output/lisboa-porto/`。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -34,7 +34,7 @@ tripnotes example
 | `review.html` | 选片底稿。开头每天最多三个需要确认的问题，下面列出每张照片、所属场景和入选或备选的原因。可以替换、略过、旋转、换封面、从一张照片另起场景或把它并到上一场景、拖出照片要留下的部分、让一张照片跟在另一张后面或回答问题，再导出选择。点每张照片的“为什么”，看它的履历和改每项决定用的键 |
 | `adjustments.html` | 按页对照每张照片的原片和成书效果 |
 
-`tripnotes example --lite` 不下载任何模型，只用规则在约十秒内做出同一趟旅行的书。没有方向模型时，那张横着存储的照片会保持横向。
+`sycamo example --lite` 不下载任何模型，只用规则在约十秒内做出同一趟旅行的书。没有方向模型时，那张横着存储的照片会保持横向。
 
 <p align="center">
   <img src="docs/images/spreads.jpg" alt="示例书的三组跨页：封面与封底、里斯本日落的深色跨页、波尔图章首页" width="100%">
@@ -48,7 +48,7 @@ tripnotes example
 
 ![梧桐记印刷图录全流程，包含照片转正、图像模型、选片、录音引文、几何校正、色彩曲线、版式与 PDF 校样](docs/workflow.zh-CN.svg)
 
-1. **导入。** 读取 JPEG、HEIC、HEIF 和 PNG。可以是一个目录，也可以用 `--roll` 为每部设备指定一个子目录。在“照片”里做的编辑代替原图被读取，原图照样保存：手机把编辑和原图放在一起传，按 Apple 给编辑副本起名的方式命名，`IMG_1234` 旁边是 `IMG_E1234`，后面跟上最后一次修改的时间，以最后一次编辑为准。拍摄时间换算到旅行地时区后合并。相机时钟错误或从未设置时，DINOv2 把它的照片与其他设备有时间的照片比对。整体偏差的时钟取统一偏移，即至少八对一致匹配的中位数。同一相机的照片若在另一卷中有带时间的副本，就用副本的时间。其余照片按顺序排布在与之相似的有时间照片之间。人在故事文件的 `times` 里给某张照片的时间代替文件里的时间，同一相机里没有时间的照片排在它两侧。这些时间都是估计值：审阅页会标明，成书只印日期，原话也不按这些时间配图。不加载模型或使用 `--disable clock` 时，这类照片只按邻片定日期。`tripnotes frames` 从视频片段存下的静帧与照片同样读取。
+1. **导入。** 读取 JPEG、HEIC、HEIF 和 PNG。可以是一个目录，也可以用 `--roll` 为每部设备指定一个子目录。在“照片”里做的编辑代替原图被读取，原图照样保存：手机把编辑和原图放在一起传，按 Apple 给编辑副本起名的方式命名，`IMG_1234` 旁边是 `IMG_E1234`，后面跟上最后一次修改的时间，以最后一次编辑为准。拍摄时间换算到旅行地时区后合并。相机时钟错误或从未设置时，DINOv2 把它的照片与其他设备有时间的照片比对。整体偏差的时钟取统一偏移，即至少八对一致匹配的中位数。同一相机的照片若在另一卷中有带时间的副本，就用副本的时间。其余照片按顺序排布在与之相似的有时间照片之间。人在故事文件的 `times` 里给某张照片的时间代替文件里的时间，同一相机里没有时间的照片排在它两侧。这些时间都是估计值：审阅页会标明，成书只印日期，原话也不按这些时间配图。不加载模型或使用 `--disable clock` 时，这类照片只按邻片定日期。`sycamo frames` 从视频片段存下的静帧与照片同样读取。
 2. **方向与特征。** TinyLens 分别从 0°、90°、180°、270° 观察每张照片，平均置信度达到 0.80 才转正。YOLOX 检测完整人物，DINOv2-small 提取用于比较相似度的特征。
 3. **场景与连拍。** 间隔超过 25 分钟或移动超过 320 米即分出新场景。启用模型时，停顿 10 分钟以上，而停顿前的三张照片与停顿后的三张照片两两之间的 DINOv2 余弦相似度都低于 0.3，也分出新场景。停顿两侧各要有至少两张照片，单独一张特写不会被拆出去。人可以在故事文件里拆开或合并场景。近似照片由 DINOv2 余弦相似度、dHash、SIFT 匹配加 RANSAC 单应性和 Lucas–Kanade 光流共同确认。时间为估计值时，只按画面判断，且要求更相似，同组的每两张还必须各自通过成对的判断，所以日出的各个阶段不会被一张张串成一组。一横一竖的两张、人物数量不同的两张（几乎完全相同的除外）从不合并。人保留的照片和投稿里展示的照片从不作为重复丢掉，故事文件里的 `apart` 让一张照片不和任何照片合并。每组连拍保留最清晰、曝光最好的一张，优先选人物完整入镜的画面。不足八百万像素的图印满一页达不到 300 dpi，这样的小图（比如视频静帧）让位给像素多一倍以上的图。截图进入备选。
 4. **停留点。** 前后相接、相距 300 米以内的带定位照片归为一个停留点。没有定位的照片按时间并入 20 分钟内最近的停留点，时间为估计值的照片不并入。只有一张照片的地方不算停留点，因为可能只是路过时随手一拍。相邻而同名的停留点合为一个。一天里有两处以上可画的地点时，这一天以一页“日程”开头，列出当天的事件和各停留点的时间，对页是路线示意：各点按真实位置落位，按时间先后用虚线相连，不代表实际走过的道路。停留点分布在两天以上的旅行，封面之后先有两页：“行程”逐日列出序号、日期、标题、当天的地点和页码，对页“全程”把整个旅行画在一张示意图上，每个点标出在那里停留的是哪几天。全程图上的一个点可能包含整座城市：点里有几处地点时，印出故事文件 `days` 里这些天过半数所属的 `city`，同一个城市名只标在该城市停留天数最多的那个点上，其余的点印出照片最多的停留点的名字。旅行首尾只拍了几张照片的途中停留（比如机场），以及相隔 400 公里以上的一段，不画进全程图。照片页的页脚印出所在停留点的名字。名字取自故事文件，没有时从离线读取的 GeoNames 国家文件中建议：150 米内的地标优先，否则取 600 米内的聚落，两者都没有时只印时间。模型目录里有 OpenStreetMap 地图数据时，每个停留点先切成几段到访，这样同一个停留点里的咖啡馆和对街的市场各有各的名字。照片最可能的三个话题之一与地点的类别按一张固定的对照表相符，且地点在手机为这张照片的定位给出的误差以内，或者地点的轮廓把定位包在里面，就算照片拍到了这个地点。对照表不为哪一趟旅行而写。画在市场轮廓里的摊位让位给市场本身，住处从不印出。连续几张照片对得上同一个地点，就是一段到访，印这个地点的名字。有两处地点都对得上的到访，以及照片里认不出地点的一段，印所有照片都在其上的街道，否则印周围最小的街区，再否则只印时间，问到它们时列出对得上的地点。认不出地点的照片并入时间所在的那段到访。到访还会向前后吸收这样的照片，只要每一张都可能是在这个地点拍的：地点在它的定位误差以内，或者两张照片的位置都在彼此的误差以内，只有一张有误差时以这一张为准。没有误差的定位，比如视频帧，只认把它包在轮廓里的地点。相邻的两段只是同一个街区的名字时不合并。到访附近 GeoNames 的地名列在问题里供选择，从不印出。每段到访都留下依据：每个定位的误差、每张照片拍到的话题、对得上的地点和命名用的规则。`--disable visits` 让停留点保持完整。
@@ -88,7 +88,7 @@ tripnotes example
 
 - **印刷。** PDF 是 sRGB 校样，尺寸为成品尺寸。出血、书脊和 CMYK 转换要按具体印厂规格另行处理。
 - **语言。** 语音处理针对普通话，文字筛选要求中文字符。不带录音的书适用于任何旅行。
-- **视频。** `tripnotes frames` 把视频片段的静帧存成照片。1080p 的一帧只有两百万像素，印满一页约 230 dpi，不及照片。视频里的声音不转写，PQ 格式的 HDR 片段会被跳过。
+- **视频。** `sycamo frames` 把视频片段的静帧存成照片。1080p 的一帧只有两百万像素，印满一页约 230 dpi，不及照片。视频里的声音不转写，PQ 格式的 HDR 片段会被跳过。
 - **地图。** 路线页是没有底图的示意图。停留点只来自照片里的定位，只用相机拍的一段路没有停留点，建议的地名也可能不对。`stops.private.json` 列出每个停留点和它的候选地名。
 - **判断。** 录音里说出了当天的地名时，摘句留在它所讲的停留点。没有说出地名时，按话题配文可能把两次用餐混淆，也会漏掉隐含的指代。付印前请通读校样。
 - **界面。** 没有手机或桌面 App。复核在本地 HTML 页面中完成，编辑通过故事文件完成。
@@ -98,7 +98,7 @@ tripnotes example
 **只有照片。** 只读取目录第一层，不改动原片。
 
 ```sh
-tripnotes build --photos ~/Pictures/granada --zone Europe/Madrid \
+sycamo build --photos ~/Pictures/granada --zone Europe/Madrid \
   --city Granada --title 格拉纳达 --country España --out granada-book
 ```
 
@@ -109,27 +109,27 @@ tripnotes build --photos ~/Pictures/granada --zone Europe/Madrid \
 ```
 
 ```sh
-tripnotes models --insights
-tripnotes build --photos local/trip --roll phone-a --roll phone-b --roll camera \
+sycamo models --insights
+sycamo build --photos local/trip --roll phone-a --roll phone-b --roll camera \
   --city Andalucía --title 安达卢西亚 --zone Europe/Madrid --story local/story.json \
-  --insights ~/.cache/tripnotes/models/extra --prepare --project local/journey
-tripnotes sample local/journey local/proof 1-12 19 27-36
-tripnotes render local/journey
-tripnotes audit local/journey
+  --insights ~/.cache/sycamo/models/extra --prepare --project local/journey
+sycamo sample local/journey local/proof 1-12 19 27-36
+sycamo render local/journey
+sycamo audit local/journey
 ```
 
 用实际的编号替换样本范围。小样只处理所选照片，保留原编号，使用同一套排版和检查。抽样会改变相邻照片、自动主题、去重结果和分页，不能代替全量检查。小样目录必须是新目录。行程窗口包含两端日期，一天算到次日凌晨三点。多卷中时间在范围外的照片留在邻近位置，隐藏不可靠的时间，保留同一设备内部的拍摄间隔。程序不猜测时钟错了多少小时。已知日期在行程外的录音不进入引文和封面日期，原始编号不变。
 
-**视频片段。** `tripnotes frames` 从一部设备目录里的视频片段取出静帧，存成照片，放进单独的目录，成书时把这个目录当作又一个 `--roll`。程序把片段切成若干镜头。缩小后的画面与镜头第一帧的平均差别超过全幅的十分之一，就开始新的镜头。持续 0.7 秒以上的镜头各取最清晰的一帧，每个片段最多十二帧，没有哪个镜头够长时取最长的那个。手持近拍时画面随动作不断变化，同一个主体会占去许多镜头，所以再用 DINOv2 把一个片段的镜头归成场景：一个镜头与某个场景里各镜头的平均余弦相似度达到 0.6 就并入这个场景，否则另起一个场景，每个场景只留最清晰的一帧。加 `--lite` 时跳过这一步，每个镜头各留一帧。静帧带着片段的拍摄时刻和定位，选片时与普通照片一样对待，印不印由选片决定。手机拍的 HDR 片段（HLG）按标准屏幕显示它的方式转成 sRGB。实况照片附带的短片不取帧，在“照片”里编辑过的片段读编辑后的那一段。`frames.private.json` 逐个片段列出镜头、所属场景和选中的帧，以及片段的大小、最后修改的时间和是否用相似度模型归过场景。再次运行时，没变过的片段保留原来的静帧，已经不在或者不再读取的片段，静帧会删掉。家用服务每次整理前都运行它。静帧与原片放在一起保存。
+**视频片段。** `sycamo frames` 从一部设备目录里的视频片段取出静帧，存成照片，放进单独的目录，成书时把这个目录当作又一个 `--roll`。程序把片段切成若干镜头。缩小后的画面与镜头第一帧的平均差别超过全幅的十分之一，就开始新的镜头。持续 0.7 秒以上的镜头各取最清晰的一帧，每个片段最多十二帧，没有哪个镜头够长时取最长的那个。手持近拍时画面随动作不断变化，同一个主体会占去许多镜头，所以再用 DINOv2 把一个片段的镜头归成场景：一个镜头与某个场景里各镜头的平均余弦相似度达到 0.6 就并入这个场景，否则另起一个场景，每个场景只留最清晰的一帧。加 `--lite` 时跳过这一步，每个镜头各留一帧。静帧带着片段的拍摄时刻和定位，选片时与普通照片一样对待，印不印由选片决定。手机拍的 HDR 片段（HLG）按标准屏幕显示它的方式转成 sRGB。实况照片附带的短片不取帧，在“照片”里编辑过的片段读编辑后的那一段。`frames.private.json` 逐个片段列出镜头、所属场景和选中的帧，以及片段的大小、最后修改的时间和是否用相似度模型归过场景。再次运行时，没变过的片段保留原来的静帧，已经不在或者不再读取的片段，静帧会删掉。家用服务每次整理前都运行它。静帧与原片放在一起保存。
 
 ```sh
 pip install -e ".[video]"
-tripnotes frames local/trip --roll phone-a           # 写入 local/trip/frames
-tripnotes build --photos local/trip --roll phone-a --roll phone-b --roll camera --roll frames \
+sycamo frames local/trip --roll phone-a           # 写入 local/trip/frames
+sycamo build --photos local/trip --roll phone-a --roll phone-b --roll camera --roll frames \
   --city Andalucía --title 安达卢西亚 --zone Europe/Madrid --story local/story.json --out local/book
 ```
 
-`tripnotes places PT` 按两位国家代码把一个国家的 GeoNames 地名下载到模型目录，成书时离线读取，为每个停留点建议名字。`tripnotes places PT --osm portugal-latest.osm.pbf` 读取自己下载的一国 OpenStreetMap 数据，把能为到访命名的地点、街道和街区切成小块存进模型目录，成书时离线读取停留点周围的几块。需要先 `pip install 'tripnotes[osm]'`。葡萄牙这样大小的国家大约要两分钟、1.5 GB 内存，切好的数据约 250 MB。OpenStreetMap 的地名 © OpenStreetMap 贡献者，按开放数据库许可（ODbL）提供。候选列在 `stops.private.json` 里，核对后把自己的叫法写进故事文件的 `places`。任何位置都不会发往外部。`--disable route` 可以不要行程页、日程页和路线页。
+`sycamo places PT` 按两位国家代码把一个国家的 GeoNames 地名下载到模型目录，成书时离线读取，为每个停留点建议名字。`sycamo places PT --osm portugal-latest.osm.pbf` 读取自己下载的一国 OpenStreetMap 数据，把能为到访命名的地点、街道和街区切成小块存进模型目录，成书时离线读取停留点周围的几块。需要先 `pip install 'sycamo[osm]'`。葡萄牙这样大小的国家大约要两分钟、1.5 GB 内存，切好的数据约 250 MB。OpenStreetMap 的地名 © OpenStreetMap 贡献者，按开放数据库许可（ODbL）提供。候选列在 `stops.private.json` 里，核对后把自己的叫法写进故事文件的 `places`。任何位置都不会发往外部。`--disable route` 可以不要行程页、日程页和路线页。
 
 事后录的回顾按地名对应到停留点。停留点认三种叫法：印出的名字、地名文件里列出的其他名字，以及故事文件 `said` 里你们自己的叫法，格式为 `{"印出的名字": ["口头叫法"]}`。一天的录音里，与停留点先后顺序一致的最长一串地名是讲述的主线。主线上说出一个地名之后的话都属于这个停留点，直到说出下一个地名，摘句在讲述转到另一个停留点的地方结束。这样的摘句印在画面与话题相符的照片旁，先找该停留点的页面，再找往返途中不属于任何停留点的页面。最早点出某个停留点名字的那一句算作到达，放在第一个画面与地名或与这句话的话题相符的页面，都没有时放在该停留点第一个空页。其余点出地名的摘句先选，然后是其他摘句，同一停留点每个话题只印一句。当天最后一个停留点的名字之后的话，可能说的是离开之后的晚上，所以只放到这个停留点之后的页面。顺序对不上的地名是回头提一句，只管它自己那句话。没被说出名字的停留点前后不做推断，主线之外的摘句只留在日记里，在停留点拍照期间说的话仍按时间配图。`mentions.private.json` 列出每天听到的地名和没有任何录音提到的停留点，后者最值得补进 `said`。`--disable mentions` 可以关掉这条规则。
 
@@ -144,8 +144,8 @@ tripnotes build --photos local/trip --roll phone-a --roll phone-b --roll camera 
 ```
 
 ```sh
-tripnotes palette local/journey/work/stills local/theme.json --first 1 --last 36 --brief local/brief.txt
-tripnotes reflow local/journey --story local/edited-story.json
+sycamo palette local/journey/work/stills local/theme.json --first 1 --last 36 --brief local/brief.txt
+sycamo reflow local/journey --story local/edited-story.json
 ```
 
 第一条命令可以单独试色。可选的 brief 只写入示例、取样数量和常见场景统计。程序不会上传照片，也不联系外部模型。可以手动把 brief 交给模型，再把返回的 JSON 用作主题。颜色、对比度、标题和封面类型会先经过校验。第二条命令读取另存的完整故事文件。没有另存时可以省略 `--story`。它重新核对输入、选片结果、人物框、几何和调色开关，并复用场景 JPEG。修改选片或显影用 `render`，更改方向或原片用 `make`。
@@ -159,16 +159,16 @@ tripnotes reflow local/journey --story local/edited-story.json
 找不到原文件的选择不会落到别的照片上。它被移入故事文件的 `lost` 列表，列表清空之前小样不会通过，看过之后删掉这一项即可。只有在“照片”里做的编辑会接过它所替代的文件上的选择，但旋转、裁切和脸上的标记移入 `lost` 并写明原因，因为编辑可能改了画面的那一部分。手选引文按识别结果的分段编号。另一个识别模型把同一段录音切成不同的分段时，原来的编号会指向别的话，这样的引文同样移入 `lost`。旧照片的先后顺序跨过了某个章节起点时，程序会停下，请重新确定章节起点。项目里不保留照片原件的额外副本。
 
 ```sh
-tripnotes build --photos local/trip --roll phone-a --roll phone-b --zone Europe/Madrid \
+sycamo build --photos local/trip --roll phone-a --roll phone-b --zone Europe/Madrid \
   --city Granada --title 格拉纳达 --audio local/audio --cache local/asr \
   --story local/first/book/story.private.json --prepare --project local/merged
-tripnotes render local/merged
-tripnotes audit local/merged --prior local/first/book
+sycamo render local/merged
+sycamo audit local/merged --prior local/first/book
 ```
 
 `--prepare` 只做初筛准备。先查看 `work/stills/contact.jpg` 和 `work/stills/selection.private.json`。给 `render` 加 `--story 编辑文件路径` 可以导入另存的编辑选择，默认从项目根目录读取选择。多目录模型版使用最长边 1440 像素的分析底稿，显影时重新读取原片，输出尺寸由 `--edge` 决定。再次执行 `render` 会沿用特征重新选片、显影和排版。原始文件、模型、时区或旋转设置改变后，请用 `make` 重做。没有变化的照片从 `store/` 取回，不再重读原片。
 
-清理缓存前先运行 `tripnotes audit`。生成的 `book/audit.html` 包含封面、各设备入选数量、各章配文、跨页主图和最多 12 组相似照片，点击可跳到成书页。用 `--prior` 指定旧成品目录后，还会列出能追溯到本轮替代照片的落选旧片。左侧是合并后的底稿，右侧是本次显影的成品。对照页包含未出版的照片，请留在本地。重排后重新执行该命令。
+清理缓存前先运行 `sycamo audit`。生成的 `book/audit.html` 包含封面、各设备入选数量、各章配文、跨页主图和最多 12 组相似照片，点击可跳到成书页。用 `--prior` 指定旧成品目录后，还会列出能追溯到本轮替代照片的落选旧片。左侧是合并后的底稿，右侧是本次显影的成品。对照页包含未出版的照片，请留在本地。重排后重新执行该命令。
 
 同组照片里，如果画质最好的画面几乎没有人物，而另有至少两张不同的原片检测到完整入镜的较大人物，画质接近时优先选有人的一张。程序无法确认人物身份，明确的 `keep` 选择优先。跨全书的高相似度只用于复看，不一律合并。跨场景的视觉相似度还用于自动封面评分，手选封面优先。未指定章节时，可以在编辑文件中加入 `"days":{"2026-05-01":{"title":"旧城","latin":"Centro"}}` 设置日期标题，分页仍由程序生成。
 
@@ -177,8 +177,8 @@ tripnotes audit local/merged --prior local/first/book
 第一次用 `--project` 在一个新目录登记原始照片、选片、模型和其他输入，并生成图录。以后在 Mac 上双击项目里的 **make.command** 重新制作，双击 **clean.command** 回收工作空间。命令行的等价操作如下。
 
 ```sh
-tripnotes make local/photo-book
-tripnotes clean local/photo-book
+sycamo make local/photo-book
+sycamo clean local/photo-book
 ```
 
 每次制作都会清空上次的工作缓存，核对每个原片是否变过，再聚类、选片、排版与校验。项目目录里的 `store/` 按原片的 SHA-256 保存每张照片做过的工作：转正后的底稿、人物框和特征向量，显影后的成片和对照缩略图，以及时钟恢复用的特征向量。挑选近似照片时量出的数值，包括每张底稿自己的和它与前面几张底稿两两比较的，按底稿的字节保存，所以改动权衡这些数值的规则时不用重新测量。使用 `--insights` 时，本地看图给每张底稿的话题、审美分、类别和人脸框，以及每张脸的表情和偏转，也按底稿的字节保存，另存整趟旅程的结果。比较人脸用的向量从不保存。旅程有变化时，只重新查看有一定大小人脸的底稿，而且只为取这些向量。每个原片的 SHA-256 按路径、大小、时间和 inode 保存，原片自上次读过之后没有变，就不为确认它没变而重读。读之前不到 2 秒改过的原片，下次还会重新计算散列，因为文件时间最粗的一级是 2 秒，这期间再写一次，时间可能不变。见过的照片不再重新读取、转正、检测人物、测量和显影。被人改了方向的照片重新读取，人物框、光线或显影开关变了的照片重新显影。代码、依赖库版本或某一类工作的设置变了，这一类工作从头再做。保存的文件是只读的，以链接放进工作目录。有的盘不允许链接和修改权限，例如 WSL 下的 Windows 盘，那里放的是可写的副本，项目照样能用。复核记录的 `store` 统计每次制作从中取用和新存入的数量。除散列以外取用过任何结果的制作记作 warm build，预算里的“增加一天”就是恰好有一天没有任何底稿来自 `store/` 的那次 make。匹配音频散列的转写和已有的片段对齐会被复用。首次转写需要单独运行。请把模型、原片、音频、转写和对齐文件放在项目目录之外。
@@ -187,8 +187,8 @@ tripnotes clean local/photo-book
 | --- | --- |
 | `project.private.json` | 本机绝对路径、风格、分辨率与音频选项。移动素材后需要更新路径 |
 | `story.private.json` | 按原片编号保存取舍、章节、引文、方向与逐张调整偏好，并记录素材的顺序和散列 |
-| `trip/posts/` | 旅伴的投稿，每条一个文件，按到达顺序编号。`tripnotes post` 写入，制作只读不写，clean 不删 |
-| `days/日期/` | `tripnotes day` 为一天做的成果：精选照片、海报、同比例的组图和这一天的记录 |
+| `trip/posts/` | 旅伴的投稿，每条一个文件，按到达顺序编号。`sycamo post` 写入，制作只读不写，clean 不删 |
+| `days/日期/` | `sycamo day` 为一天做的成果：精选照片、海报、同比例的组图和这一天的记录 |
 | `work/stills/` | 转正后的分析底稿、照片元数据和特征。程序检查项目标记、目录和文件类型后才允许清理 |
 | `store/` | 按原片散列保存的底稿、成片和特征向量，按底稿字节保存的测量值和看图结果，以及每个原片的散列。make 保留它，clean 连同工作缓存一起删除 |
 | `work/scenes/序号_日期时间/` | 各场景的入选 JPEG、原片与成品对照图和 `scene.private.json`。清单包括未选照片、原因、人物框、曲线与几何变换 |
@@ -198,11 +198,11 @@ tripnotes clean local/photo-book
 
 `work` 目录只供程序使用。下一次制作失败时，已有成品不会被替换。若进程被强行结束，确认没有其他制作进程后再删除遗留的 `.running` 锁文件。中途出错留下的 `.proof-*` 目录仅用于诊断，不进入成品。书稿和缓存包含个人资料，请勿分享整个项目目录。
 
-**多人投稿。** 几位旅伴可以往同一个项目里写东西。每人是一名成员，在故事文件的 `members` 里登记，并写明书里印的名字。一条投稿是一位成员添加的内容：路上打的字、这些字所说的照片（按每个文件的 SHA-256 指名），或者两者都有，并带着写下的时间和时区偏移。`tripnotes post 项目目录 posts.json` 把一条或一组投稿存进 `trip/posts/`，每条一个文件，按到达顺序编号，并为每条打印一张回执。同一条投稿再发一次，得到的仍是第一次的回执。作者用一条新投稿更正或撤回旧的投稿，已存的文件从不改写。投稿可以说明它讲的是哪一天、哪个时刻、哪张照片或哪条投稿，也可以不进书，作为备忘。讲备忘的投稿也不进书，除非作者另有说明。其余投稿的文字按原样印进日记，每条只印一次，署作者的名字和写下的时间。指明某一天的投稿排在那一天发生的事之后。其余的排在投稿指明的时刻、所指照片的拍摄时间，或跟着所指的投稿，或排在它所附最早一张照片的时间。都没有时排在写下的时间，开头点明更早某一天的，和录音一样排到那一天。正文字体印不出表情符号，印刷时略去，复核记录里计数。每次制作在 `record/posts.private.json` 记下每条投稿的去向，履历里列出展示每张照片的投稿。各字段见 [docs/posts.zh-CN.md](docs/posts.zh-CN.md)。
+**多人投稿。** 几位旅伴可以往同一个项目里写东西。每人是一名成员，在故事文件的 `members` 里登记，并写明书里印的名字。一条投稿是一位成员添加的内容：路上打的字、这些字所说的照片（按每个文件的 SHA-256 指名），或者两者都有，并带着写下的时间和时区偏移。`sycamo post 项目目录 posts.json` 把一条或一组投稿存进 `trip/posts/`，每条一个文件，按到达顺序编号，并为每条打印一张回执。同一条投稿再发一次，得到的仍是第一次的回执。作者用一条新投稿更正或撤回旧的投稿，已存的文件从不改写。投稿可以说明它讲的是哪一天、哪个时刻、哪张照片或哪条投稿，也可以不进书，作为备忘。讲备忘的投稿也不进书，除非作者另有说明。其余投稿的文字按原样印进日记，每条只印一次，署作者的名字和写下的时间。指明某一天的投稿排在那一天发生的事之后。其余的排在投稿指明的时刻、所指照片的拍摄时间，或跟着所指的投稿，或排在它所附最早一张照片的时间。都没有时排在写下的时间，开头点明更早某一天的，和录音一样排到那一天。正文字体印不出表情符号，印刷时略去，复核记录里计数。每次制作在 `record/posts.private.json` 记下每条投稿的去向，履历里列出展示每张照片的投稿。各字段见 [docs/posts.zh-CN.md](docs/posts.zh-CN.md)。
 
-**一天的成果。** `tripnotes day 项目目录 2025-12-03` 不做整本书，直接用项目的扫描结果做出一天的成果，所以事先运行 `build --project 项目目录 --prepare` 就够了。它写出这一天的场景、按拍摄先后排列的最多九张精选照片、用 `src/tripnotes/posters/` 里的十七个模板做的 1440 × 1920 像素海报，以及把每张精选照片做成同样比例的图。人自己的选择和投稿里展示的照片排在前面，其余按书的评分挑选，彼此不相像，同一个场景最多三张。在 `faces` 里标出成员的脸以后，旅伴笑没笑也算进评分，只拍了路人、只有食物或物品的照片先放在一边，同样的旅伴十秒以内的两张只算一张，并有一张精选做海报的主图。组图按拍摄顺序排，用 `--enable essay` 时按叙事顺序讲这一天：领起这一天的那张排在最前，一幅景色或黄昏收尾，中间按一张到下一张在景别、类别、话题和样子上变化最大的顺序排。第一张之后的路线卡把这一天有名字的停留点画在照片拍摄的位置，按时间先后连起来，不画地图，住处和离住处不到 300 米的停留点都不画。这一天只拍了食物、看不到旅伴的照片集中在组图最后的美食页上，排叙事顺序时放在收尾那张之前，只用于分享。其余每张候选照片都写明为什么没选。`--disable` 关掉这一天自己的某条规则（`travellers`、`held`、`shot`、`smile`、`lead` 或 `food`）或组图的某一部分（`essay` 或 `route`），无论关掉哪条，人自己的选择照样有效。海报的裁切从不切过人脸和人的头与胸口，文字从不引用投稿、也不印住处和离住处不到 300 米的停留点的名字，填不满的模板跳过并写明原因。`--member` 按某位成员看到的样子做这一天，包括只给这位成员自己看的投稿，写到项目 `days/` 以外单独的目录里，`--templates` 选择海报，`--out` 指定目录。换主题时直接读现有的扫描结果。成果和模板格式见 [docs/day.zh-CN.md](docs/day.zh-CN.md)。
+**一天的成果。** `sycamo day 项目目录 2025-12-03` 不做整本书，直接用项目的扫描结果做出一天的成果，所以事先运行 `build --project 项目目录 --prepare` 就够了。它写出这一天的场景、按拍摄先后排列的最多九张精选照片、用 `src/sycamo/posters/` 里的十七个模板做的 1440 × 1920 像素海报，以及把每张精选照片做成同样比例的图。人自己的选择和投稿里展示的照片排在前面，其余按书的评分挑选，彼此不相像，同一个场景最多三张。在 `faces` 里标出成员的脸以后，旅伴笑没笑也算进评分，只拍了路人、只有食物或物品的照片先放在一边，同样的旅伴十秒以内的两张只算一张，并有一张精选做海报的主图。组图按拍摄顺序排，用 `--enable essay` 时按叙事顺序讲这一天：领起这一天的那张排在最前，一幅景色或黄昏收尾，中间按一张到下一张在景别、类别、话题和样子上变化最大的顺序排。第一张之后的路线卡把这一天有名字的停留点画在照片拍摄的位置，按时间先后连起来，不画地图，住处和离住处不到 300 米的停留点都不画。这一天只拍了食物、看不到旅伴的照片集中在组图最后的美食页上，排叙事顺序时放在收尾那张之前，只用于分享。其余每张候选照片都写明为什么没选。`--disable` 关掉这一天自己的某条规则（`travellers`、`held`、`shot`、`smile`、`lead` 或 `food`）或组图的某一部分（`essay` 或 `route`），无论关掉哪条，人自己的选择照样有效。海报的裁切从不切过人脸和人的头与胸口，文字从不引用投稿、也不印住处和离住处不到 300 米的停留点的名字，填不满的模板跳过并写明原因。`--member` 按某位成员看到的样子做这一天，包括只给这位成员自己看的投稿，写到项目 `days/` 以外单独的目录里，`--templates` 选择海报，`--out` 指定目录。换主题时直接读现有的扫描结果。成果和模板格式见 [docs/day.zh-CN.md](docs/day.zh-CN.md)。
 
-**家用服务。** `tripnotes serve /srv/tripnotes` 把一家人的旅行放在一台电脑上，例如放模型的那台，手机或浏览器要时，一次一个任务地做出每一天和整本书。没人用的时候它只在听。它只在 tailnet 这样的私有网络里应答，也只应答出示它发过口令的设备。它的中文网页可以添加一趟旅行的照片、整理照片，并显示每一天可以左右滑动挑选的封面海报和组图，这一天的规则和选片理由收在设置里。搭建、接口和网页见 [docs/serve.zh-CN.md](docs/serve.zh-CN.md)。
+**家用服务。** `sycamo serve /srv/sycamo` 把一家人的旅行放在一台电脑上，例如放模型的那台，手机或浏览器要时，一次一个任务地做出每一天和整本书。没人用的时候它只在听。它只在 tailnet 这样的私有网络里应答，也只应答出示它发过口令的设备。它的中文网页可以添加一趟旅行的照片、整理照片，并显示每一天可以左右滑动挑选的封面海报和组图，这一天的规则和选片理由收在设置里。搭建、接口和网页见 [docs/serve.zh-CN.md](docs/serve.zh-CN.md)。
 
 ## 显影与取景
 
@@ -225,7 +225,7 @@ tripnotes clean local/photo-book
 ```sh
 pip install -e ".[voice]"
 python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-large-v3')"
-tripnotes voice local/audio local/asr --model large-v3 --device cuda --language zh --batch 18
+sycamo voice local/audio local/asr --model large-v3 --device cuda --language zh --batch 18
 ```
 
 输入支持 MP3、WAV 和 M4A，语音正文针对中文。文件名中最后一组年月日时分秒是录音开始时间，例如 `2025-12-02_13-52-10.m4a`。文件名没有时间的 M4A，在指定 `--zone` 时读取容器的创建时间，导出过的录音应另行核对。`--shift` 只调整录音时间，单位是分钟。转写按文件散列缓存。如果分两台机器运行，只需在受信任的设备之间同步录音目录和返回的转写目录，不需要传整套原片。同步可以用 rsync 或已有的加密通道。命令不包含主机、账号或密钥，每台机器使用自己的本地路径。
@@ -233,11 +233,11 @@ tripnotes voice local/audio local/asr --model large-v3 --device cuda --language 
 在相册环境生成第一版。不给 `--story` 即可自动选片、按场景分组，并从时间相近的语音中抽取连续原话。时间相近不代表内容相关，旅途中的谈话可能在回顾另一个地方。用 `--minutes` 修改时间窗。`--style catalogue` 是图录，`tiles` 是较早的几何花纹版。
 
 ```sh
-tripnotes models --punctuation
-tripnotes build --photos local/photos --audio local/audio --cache local/asr \
+sycamo models --punctuation
+sycamo build --photos local/photos --audio local/audio --cache local/asr \
   --city Granada --title 格拉纳达 --country España \
-  --punctuation ~/.cache/tripnotes/models/punct.onnx --out local/draft
-tripnotes retime prepare local/draft/book.private.json local/jobs.private.json
+  --punctuation ~/.cache/sycamo/models/punct.onnx --out local/draft
+sycamo retime prepare local/draft/book.private.json local/jobs.private.json
 ```
 
 标点模型只决定停顿处用哪个标点，并为没有标点的分段补上句内标点。识别器已有的标点保留。若补标点后的文字与转写不一致，程序退回只在停顿处加标点的版本。手工修改标点时，正文字符必须仍与转写一致。
@@ -245,25 +245,25 @@ tripnotes retime prepare local/draft/book.private.json local/jobs.private.json
 可以在语音环境做第二遍识别。这一步只需要任务文件、原声和模型。单独传递的任务文件仍包含私人文字。
 
 ```sh
-tripnotes retime run local/audio local/jobs.private.json local/align.private.json
+sycamo retime run local/audio local/jobs.private.json local/align.private.json
 ```
 
 如果已经在章节中指定了引文，可以用下面的命令生成任务。跨设备时也可以只把 `windows.npz` 发给语音机器做局部校时。这个文件仍包含原声和转写，需要保护。首次转写仍需要原始录音。两种校时方法任选一种。
 
 ```sh
-tripnotes retime story local/story.json local/audio local/asr local/jobs.private.json --zone Europe/Madrid
-tripnotes windows extract local/audio local/jobs.private.json local/windows.npz
-tripnotes windows locate local/windows.npz local/align.private.json
+sycamo retime story local/story.json local/audio local/asr local/jobs.private.json --zone Europe/Madrid
+sycamo windows extract local/audio local/jobs.private.json local/windows.npz
+sycamo windows locate local/windows.npz local/align.private.json
 ```
 
 回到相册环境，指定相机原片和上一轮的选片记录。成书时会剔除匹配度低或时间异常长的片段。局部重识别只调整定位，正文仍取第一次转写的连续范围。修改了选段后，请重新生成任务和校准文件。
 
 ```sh
-tripnotes build --photos local/photos --audio local/audio --cache local/asr \
+sycamo build --photos local/photos --audio local/audio --cache local/asr \
   --city Granada --title 格拉纳达 --country España \
-  --punctuation ~/.cache/tripnotes/models/punct.onnx --alignment local/align.private.json \
+  --punctuation ~/.cache/sycamo/models/punct.onnx --alignment local/align.private.json \
   --story local/draft/story.private.json --project local/edition
-tripnotes rebuild local/edition/book local/another-edition
+sycamo rebuild local/edition/book local/another-edition
 ```
 
 `rebuild` 使用原来的文件路径、缓存、模型和私人编辑文件。移动素材后，请用普通命令重新指定路径。程序会校验原片和录音的散列及顺序。
@@ -275,8 +275,8 @@ tripnotes rebuild local/edition/book local/another-edition
 - `review.html` 可以查看分组、恢复、略过、旋转和换封面。点“裁剪”后在照片上拖出要留下的部分，写进 `crop`。在编号框里写另一张照片的编号再点“跟在后面”，写进 `beside`，编号框清空再点就取消。这两样要等下一次 render 或 make。场景中间的照片下有“从这张另起”，写进 `split`，场景开头的照片下有“并到上一场景”，写进 `join`，按了一个就从另一个里去掉这张照片，也要等下一次 render 或 make。登记了旅伴并启用 `--insights` 时，“人脸”框出照片里的脸，点一张脸依次标成每位旅伴、不是旅伴，再点回到自动，写进 `faces`，也要等下一次 render 或 make。点“为什么”列出这张照片的履历：去向、页码和章节，时间是怎么来的，方向、场景和停留点，选片文件里对它写过的键，以及和上一版比变了什么，每一项后面写着改它用的键。小样不写履历，点了会说明。截图识别结合画幅、设备信息、格式和可选的画面证据，疑似截图默认进入备选。点“同场景”查看相邻备选，略过原片，保留替代照片，再导出。可以用 `reserve` 主动列出备选编号。点击保存会下载新的 `story.private.json`。用 `--story` 指向新文件，并从 `--photos` 重新运行。源目录不会被改动。
 - `review.html` 开头的“请确认”一节列出引擎没有把握的地方，每天最多三个问题，在书里最显眼的先问。问题有六种：相机时钟只是猜了夜里落在哪两张之间，没有名字、只印了时间的停留点，模型想转、但把握不够因而没有转的入册照片，150 米内还有另一处地标的候选地名，印了周围城镇名字的停留点，以及其他未经确认的候选地名。停留点切成到访时，还会问有两处地点都对得上的到访、印了街区或街道名字的到访，以及印了照片里认出的唯一地点、还没有人确认的到访。每个问题附照片和提问的原因。停留点的问题列出附近的地名，回答以停留点的位置写进故事文件的 `places`，范围到最近另一个停留点的一半为止，最多 300 米，不会改到别的停留点。下一次 render 或 reflow 就生效。夜里两边至少有一张照片是按画面摊开、没对上别的设备的照片，这一夜就算存疑。问题列出夜里前后的照片，“看这一段”列出这台相机从这天中午到第二天中午的照片，给当晚最后一张和第二天最早一张写的时间进 `times`，下一次 make 生效。照片方向的回答写进 `rotate`，之后不再问，照片要等下一次 make 才转过来。每个问题都可以跳过，下一次制作会再问，确认一个，下一个就补上来。全部疑问写在 `record/doubts.private.json`，复核记录的 `doubts` 统计疑问和问题的数量。
 - `book.private.json` 记录原片编号、场景、裁切、每段文字对应的录音区间与落版位置。`review.private.json` 记录图像与引文的对账、边界检查、单双页视觉差异和成品散列。`rejected.jpg` 对照合并的候选与入选照片。
-- 方向置信度低时保持 EXIF 结果并提示复核。故事文件中的 `keep` 是保留编号，`omit` 是编号到原因的映射，`rotate` 是编号到逆时针角度的映射，`clippings` 是剪贴内容的编号。`split` 列出另起一个场景的照片编号，`join` 列出留在前一张照片所在场景里的照片编号。`apart` 列出不和任何照片合并为重复的照片编号。`times` 是编号到时间的映射，按旅行当地时间写，不带时区，例如 `"2026-03-12T21:30"`。这张照片就用这个时间，同一相机里没有时间的照片排在它两侧，书里只印它的日期。`crop` 是编号到裁切框的映射，写成 `[左, 上, 右, 下]`，是照片摆正后宽和高的比例，例如 `[0, 0, .8, 1]`。印刷图只留框里的部分，不再为里面的人放大，书页和轮播图也不再往里裁，海报的照片位仍按自己的形状裁。裁切要等下一次 `render` 或 `make` 才生效。`beside` 把一张照片放到另一张旁边，例如 `{"8": 5}` 表示 8 号排在 5 号后面：它进 5 号所在的章节，页面放得下时和 5 号同页，时间仍是它自己的。几张都放在同一张旁边时，按它们自己的先后排。两张照片都不会被当作重复去掉，也不会放进备选。`carriers` 写每台设备由谁携带，设备按照片所在的子目录区分，没有子目录时叫 `photos`：整趟旅行写一个名字，中途换人就写一组时段，比如 `{"who": "B", "from": "2026-03-12T12:00:00"}`，时间按旅行当地时间写，不带时区，没写 `from` 或 `to` 的一端延伸到旅行的边上。有成员的旅行，携带者写成员。`lead` 列出 `tripnotes day` 里做当天主图的照片：它一定入选，每张海报的第一个照片位放得下它时就放它，同一天有几张时取评分最高的。`food` 是编号到 `true` 或 `false` 的映射，决定一张照片上不上 `tripnotes day` 里当天的美食页，美食页是组图里精选之后的一张。没有写时，美食页取没选上、只拍了食物、看不到旅伴的照片。书从不读它。`members` 登记旅伴，是成员标识到书里所印名字的映射，例如 `{"a": "Ana", "b": "Ben"}`，投稿和携带者都用这个标识。`faces` 是编号到人脸标记的映射，每个标记是 `[成员, 框]`，框和 `crop` 一样是照片摆正后宽和高的比例，例如 `{"12": [["a", [.31, .22, .4, .35]]]}`，成员写 `null` 表示这张脸不是旅伴。启用 `--insights` 时，标过的脸就是所标的成员，其余每张脸归到它最像的成员：与这位成员标过的脸的平均脸相似度到 .48 算是，到 .363 算大概是。每张照片只记下每张脸被当作哪位成员，不保存脸部向量。照片编号从 1 开始。`days` 里每天可以写 `events`，即当天的几个短标签，印在日程页上，当天没有日程页时印在日记标题下。`places` 是自己给地点起的名字，格式为 `[名字, 纬度, 经度]`，可再加一个以米计的范围（默认 300），范围内的停留点用这个名字，其余停留点在第一个候选足够近时印这个候选。`diary` 把全部录音原话印在当天照片之后：`days` 按日期给出按阅读顺序排列的 `passages`，即 `[录音文件名, 起, 止]`，用于次日才补录的回顾。`marks` 是 `[原文, 改后]` 的标点修改。空对象表示全部按下面的规则排入。开头就点明更早某一天的录音（以“昨天”“前天”开头，或在前 22 个字里说出“6月3号”这样的日期）排到它所讲的那一天，日记里照样印出录音时间。后面顺口提到的“昨天”、前面先说了“今天”、两个日子对不上、或者早于一周之前，都不移动。`diary.private.json` 把这样的条目标为回顾并记下依据的字眼，`--disable recap` 可以关掉这条规则。其余的话按录音当天排入。日记不做摘要，只在更正后的转写上加标点，凌晨录的话算前一晚，每个有话的分段必须恰好印出一次，否则制作停止。投稿按上面“多人投稿”的规则排入日记，有投稿的旅行即使故事文件里没有 `diary` 也有日记。`words` 保存对转写的更正：`fix` 是 `[录音文件名, 秒, 原字, 改字]`，`skip` 是 `[录音文件名, 起, 止, 原因]`，`exclude` 是录音文件名到原因的映射。录音也可以用文件的 SHA-256 指名。两段不同的录音文件名相同时，必须用 SHA-256 指名，否则制作停止，`diary` 的 `passages` 也一样。更正只作用于本书，缓存里的转写保持识别器写下的原样。找不到位置的更正会让制作停止。换用另一个识别器时，原有转写会以模型名另存，不被覆盖。除非原片内容或顺序变化，修改这些选择不需要重跑语音模型。
-- 想自己选段，可以运行 `tripnotes lines local/audio local/asr 1 --pattern 花园` 查看带编号的原话，用 `tripnotes detail local/draft/stills local/look.jpg 1 2 3` 检查照片。章节只提供素材边界和名称，不提供页面坐标。下例从第一张照片开始，引用第一条录音的第 4 至 8 段。`with` 把引文放到靠近某张照片的页面。省略 `quotes` 会自动匹配，空列表保留无字章节。
+- 方向置信度低时保持 EXIF 结果并提示复核。故事文件中的 `keep` 是保留编号，`omit` 是编号到原因的映射，`rotate` 是编号到逆时针角度的映射，`clippings` 是剪贴内容的编号。`split` 列出另起一个场景的照片编号，`join` 列出留在前一张照片所在场景里的照片编号。`apart` 列出不和任何照片合并为重复的照片编号。`times` 是编号到时间的映射，按旅行当地时间写，不带时区，例如 `"2026-03-12T21:30"`。这张照片就用这个时间，同一相机里没有时间的照片排在它两侧，书里只印它的日期。`crop` 是编号到裁切框的映射，写成 `[左, 上, 右, 下]`，是照片摆正后宽和高的比例，例如 `[0, 0, .8, 1]`。印刷图只留框里的部分，不再为里面的人放大，书页和轮播图也不再往里裁，海报的照片位仍按自己的形状裁。裁切要等下一次 `render` 或 `make` 才生效。`beside` 把一张照片放到另一张旁边，例如 `{"8": 5}` 表示 8 号排在 5 号后面：它进 5 号所在的章节，页面放得下时和 5 号同页，时间仍是它自己的。几张都放在同一张旁边时，按它们自己的先后排。两张照片都不会被当作重复去掉，也不会放进备选。`carriers` 写每台设备由谁携带，设备按照片所在的子目录区分，没有子目录时叫 `photos`：整趟旅行写一个名字，中途换人就写一组时段，比如 `{"who": "B", "from": "2026-03-12T12:00:00"}`，时间按旅行当地时间写，不带时区，没写 `from` 或 `to` 的一端延伸到旅行的边上。有成员的旅行，携带者写成员。`lead` 列出 `sycamo day` 里做当天主图的照片：它一定入选，每张海报的第一个照片位放得下它时就放它，同一天有几张时取评分最高的。`food` 是编号到 `true` 或 `false` 的映射，决定一张照片上不上 `sycamo day` 里当天的美食页，美食页是组图里精选之后的一张。没有写时，美食页取没选上、只拍了食物、看不到旅伴的照片。书从不读它。`members` 登记旅伴，是成员标识到书里所印名字的映射，例如 `{"a": "Ana", "b": "Ben"}`，投稿和携带者都用这个标识。`faces` 是编号到人脸标记的映射，每个标记是 `[成员, 框]`，框和 `crop` 一样是照片摆正后宽和高的比例，例如 `{"12": [["a", [.31, .22, .4, .35]]]}`，成员写 `null` 表示这张脸不是旅伴。启用 `--insights` 时，标过的脸就是所标的成员，其余每张脸归到它最像的成员：与这位成员标过的脸的平均脸相似度到 .48 算是，到 .363 算大概是。每张照片只记下每张脸被当作哪位成员，不保存脸部向量。照片编号从 1 开始。`days` 里每天可以写 `events`，即当天的几个短标签，印在日程页上，当天没有日程页时印在日记标题下。`places` 是自己给地点起的名字，格式为 `[名字, 纬度, 经度]`，可再加一个以米计的范围（默认 300），范围内的停留点用这个名字，其余停留点在第一个候选足够近时印这个候选。`diary` 把全部录音原话印在当天照片之后：`days` 按日期给出按阅读顺序排列的 `passages`，即 `[录音文件名, 起, 止]`，用于次日才补录的回顾。`marks` 是 `[原文, 改后]` 的标点修改。空对象表示全部按下面的规则排入。开头就点明更早某一天的录音（以“昨天”“前天”开头，或在前 22 个字里说出“6月3号”这样的日期）排到它所讲的那一天，日记里照样印出录音时间。后面顺口提到的“昨天”、前面先说了“今天”、两个日子对不上、或者早于一周之前，都不移动。`diary.private.json` 把这样的条目标为回顾并记下依据的字眼，`--disable recap` 可以关掉这条规则。其余的话按录音当天排入。日记不做摘要，只在更正后的转写上加标点，凌晨录的话算前一晚，每个有话的分段必须恰好印出一次，否则制作停止。投稿按上面“多人投稿”的规则排入日记，有投稿的旅行即使故事文件里没有 `diary` 也有日记。`words` 保存对转写的更正：`fix` 是 `[录音文件名, 秒, 原字, 改字]`，`skip` 是 `[录音文件名, 起, 止, 原因]`，`exclude` 是录音文件名到原因的映射。录音也可以用文件的 SHA-256 指名。两段不同的录音文件名相同时，必须用 SHA-256 指名，否则制作停止，`diary` 的 `passages` 也一样。更正只作用于本书，缓存里的转写保持识别器写下的原样。找不到位置的更正会让制作停止。换用另一个识别器时，原有转写会以模型名另存，不被覆盖。除非原片内容或顺序变化，修改这些选择不需要重跑语音模型。
+- 想自己选段，可以运行 `sycamo lines local/audio local/asr 1 --pattern 花园` 查看带编号的原话，用 `sycamo detail local/draft/stills local/look.jpg 1 2 3` 检查照片。章节只提供素材边界和名称，不提供页面坐标。下例从第一张照片开始，引用第一条录音的第 4 至 8 段。`with` 把引文放到靠近某张照片的页面。省略 `quotes` 会自动匹配，空列表保留无字章节。
 
 ```json
 {"chapters":[{"from":1,"title":"花园","latin":"Jardín","quotes":[{"range":"1.4-8","with":3}]}]}
@@ -284,21 +284,21 @@ tripnotes rebuild local/edition/book local/another-edition
 
 启用场景模型后，没有指定引文的章节先按时间选择原话，再从当天的回顾中查找与画面同一话题的连续原话。备忘录也可以在照片拍摄前一小时内录下。默认凌晨三点前的回顾可以关联前一日，明确的餐次须与照片时段相符。在故事文件中写入 `"match_reflections":false` 可以关闭回顾补配。这个功能适合私人初稿。它会漏掉隐含的指代，也可能把两次用餐混淆。发布前需要人工核对。
 
-手选原话时，`{"range":"1.4-8","reflection":true}` 会从中文原话中提取话题，再在章内寻找画面。也可以加 `"topics":["bridge","water"]` 指定看图方向。词表在 `src/tripnotes/insight.py`。证据不足时跳过。`tripnotes audit` 生成的 `book/audit.html` 可以查看每句话的页码、照片、来源段落和对应方式，并跳转到单页 PDF。照片和文字均为私人内容。
+手选原话时，`{"range":"1.4-8","reflection":true}` 会从中文原话中提取话题，再在章内寻找画面。也可以加 `"topics":["bridge","water"]` 指定看图方向。词表在 `src/sycamo/insight.py`。证据不足时跳过。`sycamo audit` 生成的 `book/audit.html` 可以查看每句话的页码、照片、来源段落和对应方式，并跳转到单页 PDF。照片和文字均为私人内容。
 
 ## 步骤与评分
 
-一次制作分二十三个步骤，从读取转写到核对 PDF，按运行顺序列在 `src/tripnotes/steps.py`。每个步骤写明它读取什么，给照片、录音、停留点、页面和引文添加哪些字段，哪些文件保存它做决定的依据，复核记录里哪些数字给它打分，以及关闭它或换一种做法的设置。每次制作都把各步骤的用时和新增的字段写进复核记录。
+一次制作分二十三个步骤，从读取转写到核对 PDF，按运行顺序列在 `src/sycamo/steps.py`。每个步骤写明它读取什么，给照片、录音、停留点、页面和引文添加哪些字段，哪些文件保存它做决定的依据，复核记录里哪些数字给它打分，以及关闭它或换一种做法的设置。每次制作都把各步骤的用时和新增的字段写进复核记录。
 
 ```sh
-tripnotes scorecard local/photo-book
+sycamo scorecard local/photo-book
 ```
 
 这条命令打印项目最近一次成书的全部分数：各步骤的用时和数字，一台 4 核、8 GB 内存、没有 GPU 的机器上的预算，以及产品的三项指标。预算包括 1,100 张照片的全量制作不超过 60 分钟、每小时录音需要的识别时间、改动一处之后的重做，以及新增一天不超过 10 分钟。修订号与上一次制作不同的重做才算改动之后的重做，什么都没改的 make 不算。三项指标是旅途中每天多花的工夫不超过 2 分钟，旅行结束后手工修改不超过 15 分钟，九成以上的页面原样保留。还没有测过的数字会注明。也可以把单次生成的输出目录交给这条命令。某次制作添加了没有声明的字段、写出了没有声明的文件或报告了没有声明的数字时，命令会把它们列出来并以失败结束。
 
 ## 模块
 
-| 文件（`src/tripnotes/`） | 负责内容 |
+| 文件（`src/sycamo/`） | 负责内容 |
 | --- | --- |
 | `stills.py`、`vision.py` | 安全读取、EXIF、四方向投票、全身检测、DINOv2 特征。派生 JPEG 去掉 EXIF |
 | `rolls.py`、`audit.py` | 多相机卷时区对齐、各设备统计和全书相似照片复看 |
@@ -323,7 +323,7 @@ tripnotes scorecard local/photo-book
 | `doubts.py` | 列出没有把握的地方，每天最多问三个问题 |
 | `store.py` | 按内容保存每张照片做过的工作，下一次制作直接取回 |
 | `steps.py`、`scores.py` | 成书步骤的声明与计时，一条命令打印全部评分 |
-| `cli.py`、`example.py`、`fetch_punctuation.py` | `tripnotes` 命令、自带示例、标点模型下载 |
+| `cli.py`、`example.py`、`fetch_punctuation.py` | `sycamo` 命令、自带示例、标点模型下载 |
 
 没有人名推断、自动路线补全、订阅、云端审核或独立 App。照片优先级是启发式评分，不是训练出来的个人审美模型。转写、模型输入、坐标、录音和派生内容都属于私人资料。仓库的 `.gitignore` 默认排除 `*.private.json` 和 `*.private.npz`。请勿直接公开工作目录。
 
@@ -339,6 +339,6 @@ GitHub Actions 在 Python 3.10、3.11、3.12 上运行测试，并分别在不�
 
 ## 许可
 
-代码采用 [Functional Source License 1.1 版，以 MIT 为未来许可](LICENSE)（FSL-1.1-MIT）。除竞争性使用以外，可以为任何目的使用、复制、修改和分发。竞争性使用指在商业产品或服务中把它提供给他人，而这个产品或服务可以替代梧桐记，或提供实质相同的功能。自己做书、研究和教学都可以。每个版本发布满两年后，也可以按 MIT 许可使用。2026 年 12 月 24 日提交 2e20cc3 及以前的版本以 MIT 许可发布，仍然适用 MIT。字体采用 SIL Open Font License 1.1，授权文本在 `src/tripnotes/fonts/`。示例照片、录音和转写采用 CC BY-NC 4.0。模型权重不随仓库提供，按各自的许可从发布方下载。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。方向模型见 [TinyLens](https://huggingface.co/tinylens/image-orientation-small)，视觉向量见 [DINOv2](https://huggingface.co/Xenova/dinov2-small)，人物检测见 [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)，语音见 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。图录的图组尺度和留白参考了 [C/O Berlin 出版物规格第 6 页](https://co-berlin.org/sites/default/files/2025-11/CO%20Berlin_Specs_2026.pdf#page=6)。
+代码采用 [Functional Source License 1.1 版，以 MIT 为未来许可](LICENSE)（FSL-1.1-MIT）。除竞争性使用以外，可以为任何目的使用、复制、修改和分发。竞争性使用指在商业产品或服务中把它提供给他人，而这个产品或服务可以替代梧桐记，或提供实质相同的功能。自己做书、研究和教学都可以。每个版本发布满两年后，也可以按 MIT 许可使用。2026 年 12 月 24 日提交 2e20cc3 及以前的版本以 MIT 许可发布，仍然适用 MIT。字体采用 SIL Open Font License 1.1，授权文本在 `src/sycamo/fonts/`。示例照片、录音和转写采用 CC BY-NC 4.0。模型权重不随仓库提供，按各自的许可从发布方下载。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。方向模型见 [TinyLens](https://huggingface.co/tinylens/image-orientation-small)，视觉向量见 [DINOv2](https://huggingface.co/Xenova/dinov2-small)，人物检测见 [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)，语音见 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。图录的图组尺度和留白参考了 [C/O Berlin 出版物规格第 6 页](https://co-berlin.org/sites/default/files/2025-11/CO%20Berlin_Specs_2026.pdf#page=6)。
 
 作者：[Yue Li](https://yueli.dev)

@@ -270,7 +270,7 @@ def counts(accepted, fates):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes post", description=(
+    parser = argparse.ArgumentParser(prog="sycamo post", description=(
         "Keep posts from the travellers of a project: typed words, the photographs they show, or both. "
         "Prints one receipt for each post."))
     parser.add_argument("project", type=Path, help="project folder")

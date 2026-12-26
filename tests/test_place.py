@@ -11,14 +11,14 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from tripnotes.book import main
-from tripnotes.contact import board
-from tripnotes.curate import select
-from tripnotes.develop import develop, part
-from tripnotes.poster import BASE, carousel
-from tripnotes.press import crop, hours
-from tripnotes.sequence import sequence
-from tripnotes.trace import KEYS, said
+from sycamo.book import main
+from sycamo.contact import board
+from sycamo.curate import select
+from sycamo.develop import develop, part
+from sycamo.poster import BASE, carousel
+from sycamo.press import crop, hours
+from sycamo.sequence import sequence
+from sycamo.trace import KEYS, said
 
 
 def photographs(*times):
@@ -67,7 +67,7 @@ def test_a_photograph_set_beside_another_is_never_dropped_as_a_duplicate():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         np.savez(folder / "features.private.npz", **{"1": np.array([1., 0.]), "2": np.array([1., 0.])})
-        with patch("tripnotes.curate.measurements", side_effect=lambda items, folder, shelf: [dict(pair)]):
+        with patch("sycamo.curate.measurements", side_effect=lambda items, folder, shelf: [dict(pair)]):
             plain, placed = rows(), rows()
             select(plain, folder, {})
             select(placed, folder, dict(beside={"2": 1}))
@@ -198,7 +198,7 @@ def test_a_crop_and_a_move_reach_the_book():
         assert page[8]["chapter"] == page[7]["chapter"] != page[9]["chapter"] and page[8] is page[7] and not page[8]["opener"]
         row = {r["number"]: r for r in book["photos"]}
         assert (row[8]["time"], row[8]["beside"]) == ("2025-02-10T08:00:00", 7) and row[2]["ratio"] == pytest.approx(2 / 3)
-        from tripnotes import pdfio
+        from sycamo import pdfio
         pdf = pdfio.open_pdf(out / "album.pdf")
         try:
             shapes = sorted(round(w / h, 2) for i in range(len(pdf)) for im in pdfio.images(pdf[i]) for w, h in [im["pixels"]])

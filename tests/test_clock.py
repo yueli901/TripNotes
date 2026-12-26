@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
-from tripnotes.clock import PLACED, Recovery, limits, recover, seconds
-from tripnotes.rolls import inventory
-from tripnotes.store import Store
-from tripnotes.voice import digest
+from sycamo.clock import PLACED, Recovery, limits, recover, seconds
+from sycamo.rolls import inventory
+from sycamo.store import Store
+from sycamo.voice import digest
 
 START = datetime(2026, 6, 3, 9)
 
@@ -150,8 +150,8 @@ class ClockTest(unittest.TestCase):
         def embed(rows, root, net):
             made.extend(r["sha256"] for r in rows)
             return {r["sha256"]: vectors[r["sha256"]] for r in rows}
-        with tempfile.TemporaryDirectory() as tmp, patch("tripnotes.clock.embed", embed), \
-                patch("tripnotes.vision.weights", lambda *a: "scene.onnx"), patch("tripnotes.vision.session", lambda path: object()), \
+        with tempfile.TemporaryDirectory() as tmp, patch("sycamo.clock.embed", embed), \
+                patch("sycamo.vision.weights", lambda *a: "scene.onnx"), patch("sycamo.vision.session", lambda path: object()), \
                 contextlib.redirect_stdout(io.StringIO()):
             base, builds = Path(tmp), []
             for k in range(2):

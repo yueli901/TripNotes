@@ -1,7 +1,7 @@
 """The household service: the travellers' devices send it a trip's photographs, posts and choices, and it
 makes the days and the book when asked, one job at a time. While nobody asks, it only listens.
 
-`tripnotes serve ROOT` listens on the address that ROOT/settings.private.json names, an address of a
+`sycamo serve ROOT` listens on the address that ROOT/settings.private.json names, an address of a
 private network, and answers only peers inside that network's range and devices that show a token it
 gave them. The network encrypts its own traffic, so plain HTTP is enough inside it. `--add-device NAME`
 prints a new device's token once and keeps only its SHA-256, and `--remove-device NAME` withdraws it.
@@ -48,7 +48,7 @@ TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application
          ".mov": "video/quicktime"}
 # The largest original a device may send, and the largest story or post.
 LIMIT, WORDS = 2 << 30, 64 << 20
-COOKIE = "tripnotes"
+COOKIE = "sycamo"
 WEB = Path(__file__).parent / "web"
 SAVE = """<script>
 (()=>{const b=document.getElementById("save");b.textContent="保存到服务";
@@ -188,7 +188,7 @@ class Jobs:
         seconds and its peak memory."""
         prefix = (["taskset", "-c", self.settings["cores"]] if self.settings.get("cores") and shutil.which("taskset") else [])
         started = time.monotonic()
-        child = subprocess.Popen(prefix + [self.settings.get("python") or sys.executable, "-m", "tripnotes"] + command,
+        child = subprocess.Popen(prefix + [self.settings.get("python") or sys.executable, "-m", "sycamo"] + command,
                                  stdout=out, stderr=subprocess.STDOUT, cwd=self.root)
         _, status, usage = os.wait4(child.pid, 0)
         child.returncode = code = os.waitstatus_to_exitcode(status)
@@ -256,7 +256,7 @@ class Jobs:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "tripnotes"
+    server_version = "sycamo"
 
     def do_GET(self):
         self.answer("GET")
@@ -414,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refused(400, "on names the rules that are off unless asked for: " + ", ".join(ASKED))
                 if "member" in given:
                     raise Refused(400, "the service makes a day as the whole trip sees it: "
-                                       "a member's own view is made by tripnotes day --member into a folder of its own")
+                                       "a member's own view is made by sycamo day --member into a folder of its own")
                 return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), on=sorted(on))))
             if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
                 return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD")
@@ -591,7 +591,7 @@ def serve(root, host, port, settings=None, allowed=TAILNET):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="tripnotes serve", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="sycamo serve", description=__doc__.split("\n\n")[0])
     parser.add_argument("root", type=Path, help="the service's folder, with settings.private.json")
     parser.add_argument("--add-device", metavar="NAME", help="print a token for a new device, once, and keep its SHA-256")
     parser.add_argument("--remove-device", metavar="NAME", help="withdraw a device's token")

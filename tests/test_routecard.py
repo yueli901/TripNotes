@@ -2,9 +2,9 @@ import math
 
 from PIL import Image
 
-from tripnotes.poster import BASE, carousel
-from tripnotes.lodging import hidden
-from tripnotes.routecard import DOT, bounds, dots, frame, label, route, spots
+from sycamo.poster import BASE, carousel
+from sycamo.lodging import hidden
+from sycamo.routecard import DOT, bounds, dots, frame, label, route, spots
 
 ORIGIN = (10.0, 20.0)
 NORTH = 6371000 * math.radians(1)
