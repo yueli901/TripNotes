@@ -5,7 +5,7 @@
  "date": "2025-12-05",
  "previews": "small",
  "made": {
-  "finished": "2026-12-26T11:05:29+00:00"
+  "finished": "2026-12-26T16:02:05+00:00"
  },
  "posters": [
   {
@@ -79,6 +79,7 @@
  ],
  "carousel": [
   {
+   "id": "ac3a16131801995ac6acc0b82e2267a09d879faa4bdf8024543d7cf732d71180",
    "number": 36,
    "file": "carousel/01.jpg",
    "rect": [
@@ -92,6 +93,7 @@
    }
   },
   {
+   "id": "d104ec1bf500eca96c72e8d4ea272a28d91818f177d0035fc38b2f5c69fd706e",
    "number": 37,
    "file": "carousel/02.jpg",
    "rect": [
@@ -105,6 +107,7 @@
    }
   },
   {
+   "id": "d386eec6dd068e1fd3cd48e350e5126ccbfdd1b5c744204a5dae9780db9ad730",
    "number": 38,
    "file": "carousel/03.jpg",
    "rect": [
@@ -118,6 +121,7 @@
    }
   },
   {
+   "id": "d8758991b7041bd4e3551236bef915971ca9a66fb6201b30aed9a334f8e9bc19",
    "number": 39,
    "file": "carousel/04.jpg",
    "rect": [
@@ -131,6 +135,7 @@
    }
   },
   {
+   "id": "5b9e31b32344d0225df36c663a811482ac57254a94b37d6df4a5a67917357de9",
    "number": 40,
    "file": "carousel/05.jpg",
    "rect": [
@@ -144,6 +149,7 @@
    }
   },
   {
+   "id": "bf3eef64c69cbe2a3c13f5993628e7d030e0c40a51da903715c464fd68ed12fc",
    "number": 41,
    "file": "carousel/06.jpg",
    "rect": [
@@ -403,36 +409,42 @@
  "picks": [
   {
    "number": 36,
+   "sha256": "ac3a16131801995ac6acc0b82e2267a09d879faa4bdf8024543d7cf732d71180",
    "time": "2025-12-05T11:05:04",
    "rule": "best of the rest",
    "lead": false
   },
   {
    "number": 37,
+   "sha256": "d104ec1bf500eca96c72e8d4ea272a28d91818f177d0035fc38b2f5c69fd706e",
    "time": "2025-12-05T11:37:32",
    "rule": "best of the rest",
    "lead": false
   },
   {
    "number": 38,
+   "sha256": "d386eec6dd068e1fd3cd48e350e5126ccbfdd1b5c744204a5dae9780db9ad730",
    "time": "2025-12-05T12:44:51",
    "rule": "best of the rest",
    "lead": false
   },
   {
    "number": 39,
+   "sha256": "d8758991b7041bd4e3551236bef915971ca9a66fb6201b30aed9a334f8e9bc19",
    "time": "2025-12-05T17:13:40",
    "rule": "best of the rest",
    "lead": false
   },
   {
    "number": 40,
+   "sha256": "5b9e31b32344d0225df36c663a811482ac57254a94b37d6df4a5a67917357de9",
    "time": "2025-12-05T17:18:05",
    "rule": "best of the rest",
    "lead": false
   },
   {
    "number": 41,
+   "sha256": "bf3eef64c69cbe2a3c13f5993628e7d030e0c40a51da903715c464fd68ed12fc",
    "time": "2025-12-05T17:23:23",
    "rule": "best of the rest",
    "lead": false

@@ -3,7 +3,7 @@ answers the studio asks for keep only the fields it reads, and the day's record 
 written again at a smaller size without metadata, and the share's movies again at 720 x 960 without sound. Run on the
 service's computer, with a device's token on standard input:
 
-    python snapshot.py SERVICE_FOLDER TRIP DATE OUT [COVER LOOK]
+    python tools/site/snapshot.py SERVICE_FOLDER TRIP DATE OUT [COVER LOOK]
 
 COVER and LOOK, a poster's file and a look's id, are the choice the demo opens on."""
 import io
