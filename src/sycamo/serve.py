@@ -42,7 +42,7 @@ DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
 OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|live/\d{2}\.mov"
-                    r"|looks/[a-z0-9-]+/\d{2}\.jpg|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2})\.jpg")
+                    r"|looks/[a-z0-9-]+/\d{2}\.jpg|looks/[a-z0-9-]+/live/\d{2}\.mov|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2})\.jpg")
 # A device's choice for a day's share: a page of the carousel by its file.
 PAGE = re.compile(r"carousel/\d{2}\.jpg")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
@@ -253,6 +253,8 @@ class Jobs:
             for rule in options.get("on", []):
                 command += ["--enable", rule]
             return command
+        if job["kind"] == "live":
+            return ["live", str(project), options["date"], options["look"]]
         if job["kind"] == "post":
             return ["post", str(project), str(self.folder / f"{job['id']}.input.json")]
         raise ValueError(f"Unknown job {job['kind']}")
@@ -419,6 +421,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refused(400, "the service makes a day as the whole trip sees it: "
                                        "a member's own view is made by sycamo day --member into a folder of its own")
                 return self.reply(202, jobs.add(parts[1], "day", dict(date=rest[1], off=sorted(off), on=sorted(on))))
+            if rest[2:3] == ["looks"] and len(rest) == 5 and rest[4] == "live" and method == "POST":
+                from .looks import looks
+                if rest[3] not in {t["id"] for t in looks()}:
+                    raise Refused(404, "no such look")
+                if not (project / "days" / rest[1] / "day.private.json").is_file():
+                    raise Refused(404, "make the day first")
+                # The same look of the same day asked for again while it is being made is the job already asked for.
+                options = dict(date=rest[1], look=rest[3])
+                asked = next((j for j in jobs.recent(parts[1]) if j["kind"] == "live" and j["options"] == options
+                              and j["state"] in ("queued", "running")), None)
+                return self.reply(202, asked or jobs.add(parts[1], "live", options))
             if rest[2:] == ["choice"] and method == "GET":
                 return self.reply(200, read(folder / "choices" / f"{rest[1]}.json", {}))
             if rest[2:] == ["choice"] and method == "PUT":

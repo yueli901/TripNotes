@@ -1,15 +1,24 @@
 """The looks of the carousel: every page of the day's share drawn again in each look, with the same ground,
 type and page number on every page, and the small copies that the screens choose from."""
+import contextlib
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
 
 from sycamo import looks as L
-from sycamo.poster import BASE, SIZE
+from sycamo.poster import BASE, SIZE, cut
 from sycamo.themes import resolve
+
+try:
+    import av
+except ImportError:
+    av = None
 
 PORTRAIT, LANDSCAPE, ROUTE = (40, 150, 90), (200, 40, 40), (20, 120, 200)
 DESIGN = {**BASE, **resolve("catalogue")}
@@ -40,6 +49,57 @@ def at(path, x, y):
 
 def near(found, shade, within=10):
     return bool(np.all(np.abs(np.asarray(found) - shade) <= within))
+
+
+def live_day(tmp, photos=None):
+    """The day of made_up whose portrait moves in the carousel, closing in on its green left from its blue
+    right, and whose landscape is a Live Photo that turns from red to yellow after a quarter of a second
+    and sounds a tone, as video.lives records them."""
+    prints, day, carousel = made_up(tmp)
+    halves = np.full((400, 300, 3), PORTRAIT, np.uint8)
+    halves[:, 150:] = (20, 40, 200)
+    Image.fromarray(halves).save(prints / "picks" / "01.jpg", quality=95)
+    photos = Path(photos or Path(tmp) / "photos")
+    (photos / "phone").mkdir(parents=True)
+    with av.open(str(photos / "phone" / "IMG_2.MOV"), "w") as box:
+        pictures, voice = box.add_stream("libx264", rate=30), box.add_stream("aac", rate=44100)
+        ctx = pictures.codec_context
+        ctx.width, ctx.height, ctx.pix_fmt = 640, 360, "yuv420p"
+        ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
+        voice.codec_context.layout = "mono"
+        voice.codec_context.open()
+        for k in range(15):
+            frame = av.VideoFrame.from_ndarray(np.full((360, 640, 3), LANDSCAPE if k < 8 else (240, 200, 40), np.uint8), format="rgb24")
+            frame.pts = k
+            box.mux(pictures.encode(frame.reformat(format="yuv420p", dst_colorspace="itu709")))
+        box.mux(pictures.encode())
+        wave = (np.sin(2 * np.pi * 440 * np.arange(22050) / 44100) * .3).astype(np.float32)[None]
+        for k in range(0, wave.shape[1], voice.codec_context.frame_size):
+            part = av.AudioFrame.from_ndarray(np.ascontiguousarray(wave[:, k:k + voice.codec_context.frame_size]), format="fltp", layout="mono")
+            part.sample_rate, part.pts = 44100, k
+            box.mux(voice.encode(part))
+        box.mux(voice.encode())
+    carousel[0].update(box=[0, 0, 1, 1], live=dict(file="live/01.mov", seconds=.2, key=0, sound=False,
+                                                   motion=dict(kind="push", first=[0, 0, 1, 1], last=[0, 0, .5, .5])))
+    carousel[1].update(mat=True, rect=[0, 555, 1440, 810], live=dict(file="live/02.mov", seconds=.5, key=.25, sound=True,
+                                                                    movie=dict(kind="live", file="phone/IMG_2.MOV", start=0., end=.5)))
+    return prints, day, carousel, photos
+
+
+def frames(path):
+    """Every picture of a movie, upright in sRGB, as the engine reads one."""
+    from sycamo import video
+    with av.open(str(path)) as box:
+        stream, depth, tags, _, _ = video.reading(box)
+        return [video.upright(f, depth, tags) for f in box.decode(stream)]
+
+
+def sound(path):
+    """The samples of a movie's sound, or none."""
+    with av.open(str(path)) as box:
+        if not box.streams.audio:
+            return np.zeros(0)
+        return np.concatenate([f.to_ndarray() for f in box.decode(box.streams.audio[0])], axis=1)[0]
 
 
 class Looks(unittest.TestCase):
@@ -173,6 +233,162 @@ class Looks(unittest.TestCase):
             self.assertTrue(near(at(second, 660, 1760), (0, 200, 0)), at(second, 660, 1760))
             self.assertTrue(near(at(second, 660, 160), (255, 255, 255), 16), at(second, 660, 160))
             self.assertEqual([blue(first, 1800) > 0, blue(first, 200) > 0, blue(second, 200) > 0, blue(second, 1800) > 0], [True, False, True, False])
+
+    def test_a_frame_beside_a_landscape_on_the_roll_is_cut_from_its_middle_in_the_shape_of_the_landscape(self):
+        self.assertEqual(L.middle(dict(width=300, height=400), 1.5), [0, .25, 1, .5])
+        self.assertEqual(L.middle(dict(width=640, height=360), .75), [.2890625, 0, .421875, 1])
+        film = L.looks(["film"])[0]
+        x, y, w, h = next(e for e in film["elements"] if e["kind"] == "photo")["wide"]
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            # A portrait whose last quarter is blue: its middle, which the strip shows the end of, stays green.
+            banded = np.full((400, 300, 3), PORTRAIT, np.uint8)
+            banded[300:] = (20, 40, 200)
+            Image.fromarray(banded).save(prints / "picks" / "01.jpg")
+            with Image.open(prints / L.dress(film, day, prints, DESIGN, carousel)[1]) as image:
+                part = np.asarray(image.convert("RGB"), dtype=int)[250:y - 60, x + 40:x + w - 40]
+            self.assertGreater((part[..., 1] > part[..., 0] + 30).mean(), .9)
+            self.assertLess((part[..., 2] > part[..., 1] + 30).mean(), .02)
+
+    def test_a_moving_photograph_draws_the_page_as_its_print_does_and_a_frame_its_own_grain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            picks = [None, *day["picks"], None, None]
+            for name, grains in (("gallery", False), ("film", True), ("ccd", True)):
+                look = L.looks([name])[0]
+                photo = next(e for e in look["elements"] if e["kind"] == "photo")
+                ground = L.paper(look, day, DESIGN)
+                for k in (1, 2):
+                    pick, asked = picks[k], []
+
+                    def printed(share, size, pick=pick, asked=asked):
+                        asked.append(size)
+                        return cut(prints / pick["print"], share, size)
+
+                    args = (look, day, prints, DESIGN, carousel[k - 1], pick, k, 3, ground, (picks[k - 1], picks[k + 1]))
+                    still = np.asarray(L.page(*args), dtype=int)
+                    self.assertTrue(np.array_equal(np.asarray(L.page(*args, moving=printed), dtype=int), still), (name, k))
+                    self.assertEqual(len(asked), 1, (name, k))
+                    third = np.asarray(L.page(*args, moving=printed, frame=3), dtype=int)
+                    changed = np.abs(third - still).max(axis=2) > 0
+                    self.assertEqual(bool(changed.any()), grains, (name, k))
+                    # And each frame a grain of its own, which would else stay put as the photograph moves under it.
+                    self.assertEqual(bool((np.asarray(L.page(*args, moving=printed, frame=4), dtype=int) != third).any()), grains, (name, k))
+                    if grains:
+                        bx, by, bw, bh = photo["wide"] if k == 2 and photo.get("wide") else photo["box"]
+                        rows, columns = np.nonzero(changed)
+                        self.assertTrue(rows.min() >= by and rows.max() < by + bh and columns.min() >= bx and columns.max() < bx + bw, (name, k))
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_each_page_of_a_look_is_a_live_photo_that_moves_or_plays_as_its_picture_in_the_carousel_does(self):
+        gallery = L.looks(["gallery"])[0]
+        x, y, w, h = next(e for e in gallery["elements"] if e["kind"] == "photo")["box"]
+        wx, wy, ww, wh = next(e for e in gallery["elements"] if e["kind"] == "photo")["wide"]
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel, photos = live_day(tmp)
+            stills = L.dress(gallery, day, prints, DESIGN, carousel)
+            for cores in (1, 2):
+                made = L.live(gallery, day, prints, photos, DESIGN, carousel, cores)
+                self.assertEqual(made, {"looks/gallery/01.jpg": dict(file="looks/gallery/live/01.mov", seconds=.2, key=0, sound=False),
+                                        "looks/gallery/02.jpg": dict(file="looks/gallery/live/02.mov", seconds=.5, key=.25, sound=True)}, cores)
+                self.assertEqual(sorted(p.name for p in (prints / "looks" / "gallery").iterdir()), ["01.jpg", "02.jpg", "03.jpg", "live"])
+                self.assertEqual(sorted(p.name for p in (prints / "looks" / "gallery" / "live").iterdir()), ["01.mov", "02.mov"])
+            first, second = (frames(prints / made[name]["file"]) for name in stills[:2])
+            self.assertEqual([len(first), len(second), first[0].shape, len(sound(prints / made[stills[1]]["file"])) > 0],
+                             [6, 15, (SIZE[1], SIZE[0], 3), True])
+            # The key photo of each is the page as drawn: a push starts on it.
+            with Image.open(prints / stills[0]) as image:
+                page = np.asarray(image.convert("RGB"), dtype=int)
+            self.assertLess(np.abs(first[0].astype(int) - page).mean(), 6)
+            # The push closes in on the green top left, where the right half of the portrait was blue, and the ground stays.
+            right = (x + 3 * w // 4, y + h // 2)
+            self.assertTrue(near(first[0][right[1] - 4:right[1] + 5, right[0] - 4:right[0] + 5].mean((0, 1)), (20, 40, 200), 24))
+            self.assertTrue(near(first[-1][right[1] - 4:right[1] + 5, right[0] - 4:right[0] + 5].mean((0, 1)), PORTRAIT, 24))
+            self.assertLess(np.abs(first[-1][:y - 20].astype(int) - first[0][:y - 20]).mean(), 2)
+            # The movie of the landscape plays in the wide box, red and then yellow, with its sound.
+            middle = (wx + ww // 2, wy + wh // 2)
+            for frame, shade in ((second[3], LANDSCAPE), (second[12], (240, 200, 40))):
+                self.assertTrue(near(frame[middle[1] - 4:middle[1] + 5, middle[0] - 4:middle[0] + 5].mean((0, 1)), shade, 24))
+            self.assertGreater(np.sqrt((sound(prints / made[stills[1]]["file"]) ** 2).mean()), .1)
+            # A movie gone from the photographs leaves the page as drawn for every frame, and says so.
+            (photos / "phone" / "IMG_2.MOV").rename(photos / "phone" / "gone.MOV")
+            self.assertEqual(L.live(gallery, day, prints, photos, DESIGN, carousel, 1)[stills[1]],
+                             dict(file="looks/gallery/live/02.mov", seconds=.5, key=.25, sound=False,
+                                  broken="its movie stopped after 0 of 15 frames: No such file or directory"))
+            gone = frames(prints / "looks" / "gallery" / "live" / "02.mov")
+            with Image.open(prints / stills[1]) as image:
+                page = np.asarray(image.convert("RGB"), dtype=int)
+            self.assertEqual(len(gone), 15)
+            self.assertLess(max(np.abs(f.astype(int) - page).mean() for f in gone), 6)
+            # A picture the carousel keeps still stays still, with its reason, and so does one whose movie says
+            # nothing of what it plays, as a day made before looks moved would.
+            carousel[0]["live"] = dict(skipped="its travellers fill the picture")
+            carousel[1]["live"] = dict(file="live/02.mov", seconds=.5, key=.25, sound=True)
+            self.assertEqual(L.live(gallery, day, prints, photos, DESIGN, carousel, 1),
+                             {"looks/gallery/01.jpg": dict(skipped="its travellers fill the picture"),
+                              "looks/gallery/02.jpg": dict(skipped="its Live Photo was made before a look could play it: make the day again")})
+            self.assertEqual(list((prints / "looks" / "gallery" / "live").iterdir()), [])
+
+    def test_a_slow_move_carries_every_part_of_the_print_with_the_part_the_carousel_shows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "print.jpg"
+            ramp = np.zeros((300, 400, 3), np.uint8)
+            ramp[..., 0] = np.linspace(0, 255, 400)[None, :]
+            ramp[..., 1] = np.linspace(0, 255, 300)[:, None]
+            Image.fromarray(ramp).save(path, quality=95)
+            # The carousel shows the middle of the print and closes in to a quarter of it: the whole print,
+            # asked for, closes in by as much about the same point.
+            whole, last = [.2, 0, .6, 1], [.3, .25, .3, .5]
+            first, end = L.drifted(path, dict(kind="push", first=whole, last=last), whole, 5)[::4]
+            for view, part in ((first, [0, 0, 1, 1]), (end, [.2, .25, .5, .5])):
+                shown = np.asarray(view([0, 0, 1, 1], (200, 150)), dtype=int)
+                self.assertLess(np.abs(shown - np.asarray(cut(path, part, (200, 150)), dtype=int)).mean(), 3, part)
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_key_photo_of_a_page_has_the_grain_of_the_page_as_drawn_and_every_other_frame_its_own(self):
+        film = L.looks(["film"])[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel, photos = live_day(tmp)
+            asked, draw = [], L.Page.draw
+
+            def drawn(page, moving=None, frame=None):
+                asked.append(frame)
+                return draw(page, moving, frame)
+
+            with mock.patch.object(L.Page, "draw", drawn):
+                L.live(film, day, prints, photos, DESIGN, carousel, 1)
+        # A push keys its first frame, and the movie its frame at a quarter of a second.
+        self.assertEqual(asked, [None, 1, 2, 3, 4, 5] + [k if k != 8 else None for k in range(15)])
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_command_makes_a_made_day_live_in_one_look_and_keeps_what_it_made_in_the_record(self):
+        gallery = L.looks(["gallery"])[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            folder = root / "days" / "2026-03-12"
+            folder.mkdir(parents=True)
+            prints, day, carousel, photos = live_day(folder, Path(tmp) / "photos")
+            (root / "project.private.json").write_text(json.dumps(dict(id="t", settings=dict(photos=str(photos)))), encoding="utf8")
+            record = dict(day, hidden=[], design=resolve("catalogue"), carousel=carousel,
+                          looks=[dict(id="original", name="原图", files=[c["file"] for c in carousel]),
+                                 dict(id="gallery", version=gallery["version"], name=gallery["name"], files=L.dress(gallery, day, prints, DESIGN, carousel))])
+            (folder / "day.private.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf8")
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                L.main([str(root), "2026-03-12", "gallery"])
+            self.assertEqual(said.getvalue().strip(), f"Ready {folder.resolve() / 'looks' / 'gallery' / 'live'}")
+            kept = json.loads((folder / "day.private.json").read_text(encoding="utf8"))
+            self.assertEqual(kept["looks"][1]["live"]["looks/gallery/02.jpg"], dict(file="looks/gallery/live/02.mov", seconds=.5, key=.25, sound=True))
+            self.assertEqual(dict(kept, looks=[kept["looks"][0], {k: v for k, v in kept["looks"][1].items() if k != "live"}]),
+                             json.loads(json.dumps(record, ensure_ascii=False)))
+            self.assertFalse((root / ".running").exists())
+            with self.assertRaisesRegex(ValueError, "made without the look film: make the day again"):
+                L.main([str(root), "2026-03-12", "film"])
+            record["looks"][1]["version"] = gallery["version"] - 1
+            (folder / "day.private.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "made before this version of the look gallery"):
+                L.main([str(root), "2026-03-12", "gallery"])
+            with self.assertRaisesRegex(ValueError, "Make the day 2026-03-13 first"):
+                L.main([str(root), "2026-03-13", "gallery"])
 
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):

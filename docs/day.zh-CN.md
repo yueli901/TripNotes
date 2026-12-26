@@ -32,6 +32,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `video/day.mp4` | 这一天的视频，除非用 `--disable video` 关掉，见下文 |
 | `live/01.mov` 起 | 分享里实况照片的动态部分，组图里每张有照片的图一个，编号和图相同，除非用 `--disable live` 关掉，见下文 |
 | `looks/样式/01.jpg` 起 | 组图在每种样式里重画一遍，图、顺序和编号都不变，除非用 `--disable looks` 关掉，见下文 |
+| `looks/样式/live/01.mov` 起 | 一种样式里实况照片的动态部分，用 `sycamo live` 要时才做，见“分享里的实况照片” |
 | `small/` | 每张海报、组图里每张图和每种样式里每一页的小图，边长是原图的三分之一，路径和原图相同，供挑选的界面用 |
 
 ## 精选照片
@@ -88,9 +89,11 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 
 做实况和做视频一样需要 PyAV，没有它时每张图的记录里写明。目前还没有哪个键能让某一张图不做成实况。
 
+样式里的页面要时才做成实况照片。`sycamo live 项目 日期 样式` 把这种样式里、组图中对应的图是实况照片的每一页，按那张图动态部分的每一帧重画一遍，家里的服务也替设备这样做（见 [serve.zh-CN.md](serve.zh-CN.md)）。照片在样式的画框里像在组图里一样移动或播放，页面其余部分不动。静态照片缓缓移动时，照片上每一部分都跟着组图显示的那一部分一起动，所以样式自己的裁切和组图里的图动得一样。动态部分在样式对这张照片的裁切里带原声播放。除主照片外，每一帧的颗粒都各不相同，主照片就是这一天画出的那一页。动态部分写成 `looks/样式/live/01.mov` 起，放在页面旁边，尺寸、帧率和编码和组图的相同，各页在手头的处理器核上同时画。记录把做出的东西记在这种样式下的 `live` 里。这一天做的时候没有这种样式，或者样式的版本已经变了，要先把这一天重做。组图里那张实况照片做于它记下自己播放什么之前的，那一页不动，并写明原因。
+
 ## 样式
 
-每种样式把组图里的每张图重画在同一种画框里，每一页的底色、字体和页码都一样，就像小红书上发的一组图那样，除非用 `--disable looks` 关掉。组图本身是样式 `original`，叫“原图”，也只有它的图做成实况照片。样式是 `src/sycamo/looks/` 里的一个 JSON 文件，用下文海报模板的那套写法，写明 `id`、`version`、`name`、`rank`、`ground`、纸有颗粒时的 `grain`，以及 `elements`。它的 `photo` 元素放这一页的照片，裁掉不超过 18%、不切到人，而且人没有裁过时裁成它的框，否则整张放在衬底 `mat` 上。衬底是一种颜色，或者 `blur`，也就是把这张照片放大、模糊、压暗后垫在下面。整张放的照片，色调和胶片相机印的日期都只落在照片上，单色衬底保持原色。横幅照片放进它的框要裁掉更多时，改用元素的 `wide` 框（写了才有），其他元素以 `wide_` 开头的键（例如 `wide_box`、`wide_from` 和 `wide_to`）这时代替去掉 `wide_` 的同名键（写了才有）。只画在第一页、第一页之后各页或最后一页的元素用 `on` 写明（`first`、`rest` 或 `last`），标了 `own` 的元素不画在路线卡和美食页上，`angles` 让每一页的照片依次转列表里的下一个角度，转完从头再来。`holes` 在每个 `x` 上从 `from` 到 `to` 每隔 `pitch` 像素画一个圆角方孔，带 `width`、`height`、`radius` 和 `colour`，就是胶片两边的齿孔。照片元素的 `neighbours` 让放进 `wide` 框的横幅照片上下露出前后两页的照片，就像一卷胶片上相邻的几格。每张都裁成这张横幅框的形状，上面露出前一张的下端，下面露出后一张的上端，离开 `gap` 像素，画在 `from` 到 `to` 之间，按 `dim` 压暗。只有前一张带胶片相机印的日期，不是这一天照片的页留空。路线卡和美食页整张放进照片元素，不加胶片效果、日期、黑白和调色。文字还可以用 `n`（这一页的序号）、`total`（总页数）和 `page`（例如 `01 / 09`）。
+每种样式把组图里的每张图重画在同一种画框里，每一页的底色、字体和页码都一样，就像小红书上发的一组图那样，除非用 `--disable looks` 关掉。组图本身是样式 `original`，叫“原图”，它的图在做这一天时就做成实况照片，其余样式的页面要时才做成实况照片，见上文。样式是 `src/sycamo/looks/` 里的一个 JSON 文件，用下文海报模板的那套写法，写明 `id`、`version`、`name`、`rank`、`ground`、纸有颗粒时的 `grain`，以及 `elements`。它的 `photo` 元素放这一页的照片，裁掉不超过 18%、不切到人，而且人没有裁过时裁成它的框，否则整张放在衬底 `mat` 上。衬底是一种颜色，或者 `blur`，也就是把这张照片放大、模糊、压暗后垫在下面。整张放的照片，色调和胶片相机印的日期都只落在照片上，单色衬底保持原色。横幅照片放进它的框要裁掉更多时，改用元素的 `wide` 框（写了才有），其他元素以 `wide_` 开头的键（例如 `wide_box`、`wide_from` 和 `wide_to`）这时代替去掉 `wide_` 的同名键（写了才有）。只画在第一页、第一页之后各页或最后一页的元素用 `on` 写明（`first`、`rest` 或 `last`），标了 `own` 的元素不画在路线卡和美食页上，`angles` 让每一页的照片依次转列表里的下一个角度，转完从头再来。`holes` 在每个 `x` 上从 `from` 到 `to` 每隔 `pitch` 像素画一个圆角方孔，带 `width`、`height`、`radius` 和 `colour`，就是胶片两边的齿孔。照片元素的 `neighbours` 让放进 `wide` 框的横幅照片上下露出前后两页的照片，就像一卷胶片上相邻的几格。每张都裁成这张横幅框的形状，上面露出前一张的下端，下面露出后一张的上端，离开 `gap` 像素，画在 `from` 到 `to` 之间，按 `dim` 压暗。只有前一张带胶片相机印的日期，不是这一天照片的页留空。路线卡和美食页整张放进照片元素，不加胶片效果、日期、黑白和调色。文字还可以用 `n`（这一页的序号）、`total`（总页数）和 `page`（例如 `01 / 09`）。
 
 | 样式 | 样子 |
 | --- | --- |
@@ -198,9 +201,9 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `posts` | 看的人能看到的这一天的投稿，按日记的排法，每条带 `visible`。见 [posts.zh-CN.md](posts.zh-CN.md) |
 | `counts` | `photographs`、`candidates`、`duplicates`、`set_aside`、`moments`、`picks`、`posts` 和 `stops` |
 | `posters` | 每个模板的 `template`、`version` 和 `name`，然后是文件 `file`、印上的文字 `words` 和照片 `photos`（每张有照片位 `slot`、编号 `number`、路人数 `strangers`、裁切框 `box`、裁掉的比例 `lost`、被文字压住的人物比例 `covered`，以及文字下面有多杂 `busy`），或者跳过的原因 `skipped` |
-| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole`。有照片的图在没关 `live` 时还带它的实况 `live`，包括动态部分的文件 `file`、长度 `seconds`、主照片所在的秒数 `key`、有没有声音 `sound`，以及和视频里那一拍一样的 `broken`，或者没有实况的原因 `skipped`（`its photograph stands still with motion off`、`its travellers fill the picture` 或 `its print is missing`，没有 PyAV 时写明需要它） |
+| `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole`。有照片的图在没关 `live` 时还带它的实况 `live`，包括动态部分的文件 `file`、长度 `seconds`、主照片所在的秒数 `key`、有没有声音 `sound`，以及和视频里那一拍一样的 `broken`，或者没有实况的原因 `skipped`（`its photograph stands still with motion off`、`its travellers fill the picture` 或 `its print is missing`，没有 PyAV 时写明需要它）。做出的动态部分还记下它播放什么，是像 `video` 里一拍那样写的 `movie`，或者是静态照片的 `motion`，带 `kind`、`first` 和 `last` |
 | `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，没关 `motion` 时还有每次交叠的秒数 `dissolve`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或不播放的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、截自视频片段时拍下照片的那一秒 `moment`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不播放的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。没关 `motion` 时，这样的照片还带它的移动 `motion`：类别 `kind`（`push`、`pull` 或 `still`），推拉时先后显示的部分 `first` 和 `last`，写成占成片左、上、宽、高的比例，以及原因 `why`（`towards the travellers it shows`、`it shows no traveller`、`its travellers fill the picture` 或 `its print is missing`）。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
-| `looks` | 这一天的样式，`original` 在最前，其余按 `rank` 排，每种带 `id`、`name`，`looks/` 里的样式还带文件的 `version`，以及和组图顺序相同、每张图一个的文件 `files`。关掉 `looks` 时只有 `original` |
+| `looks` | 这一天的样式，`original` 在最前，其余按 `rank` 排，每种带 `id`、`name`，`looks/` 里的样式还带文件的 `version`，以及和组图顺序相同、每张图一个的文件 `files`。关掉 `looks` 时只有 `original`。用过 `sycamo live` 后，这种样式还带 `live`，按页面文件记下每页做出的动态部分，写法和组图的 `live` 一样，或者没做的原因（`its Live Photo was made before a look could play it: make the day again`，或者组图里那张的原因） |
 | `previews` | 小图所在的目录 `small` |
 | `story` | 这一天读到的故事内容的摘要，算进所有键，但 `days` 下只算这一天自己的那一项。家用服务拿它和现在的故事比，看后来的故事会不会改变这一天 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

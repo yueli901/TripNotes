@@ -135,7 +135,7 @@ class Notes(unittest.TestCase):
                 self.assertEqual((tags[271], tags[272], tags[305], tags[270]), ("Maker", "Phone 9 video", "Sycamo", "clip.mov at 1.2 s"))
 
     def test_the_command_is_listed(self):
-        self.assertEqual(COMMANDS["frames"][0], "video")
+        self.assertEqual((COMMANDS["frames"][0], COMMANDS["live"][0]), ("video", "looks"))
 
 
 def clip(path, parts, size=(96, 64), rate=20, stamp="2031-05-06T07:08:09.000000Z"):
@@ -667,6 +667,13 @@ class DayVideo(unittest.TestCase):
                    carousel=[dict(number=n, file=f"carousel/{n:02}.jpg", box=cut, lost=.4375) for n in (1, 2, 3, 4)] + [dict(file="carousel/05.jpg")])
         rows = {n: dict(number=n, name=f"phone/IMG_{n}.JPG") for n in (1, 2, 3, 4)}
         made = video.lives(day, self.prints, self.photos, rows)
+        # Each says what it plays, so that a look can draw its page as the picture moves.
+        plays = {k: (v.pop("movie", None), v.pop("motion", None)) for k, v in made.items()}
+        movie_of, _ = plays.pop("carousel/01.jpg")
+        self.assertEqual(({k: v for k, v in movie_of.items() if k != "end"}, round(movie_of["end"])), (dict(kind="live", file="phone/IMG_1.MOV", start=0), 2))
+        self.assertEqual(plays, {"carousel/02.jpg": (None, dict(kind="pull", **{k: video.motion(day["carousel"][1], day["picks"][1])[k] for k in ("first", "last")})),
+                                 "carousel/03.jpg": (None, dict(kind="push", **{k: video.motion(day["carousel"][2], day["picks"][2])[k] for k in ("first", "last")})),
+                                 "carousel/04.jpg": (None, None)})
         self.assertEqual(made, {"carousel/01.jpg": dict(file="live/01.mov", seconds=2, key=1, sound=True),
                                 "carousel/02.jpg": dict(file="live/02.mov", seconds=3, key=round(89 / 30, 3), sound=False),
                                 "carousel/03.jpg": dict(file="live/03.mov", seconds=3, key=0, sound=False),

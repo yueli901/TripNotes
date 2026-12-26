@@ -639,21 +639,23 @@ def perforated(alpha, spec):
     return ImageChops.multiply(alpha, big.resize((w, h), Image.Resampling.LANCZOS))
 
 
-def place(canvas, image, e, design, seed, values=None):
+def place(canvas, image, e, design, seed, values=None, noise=None):
     """A photograph into its slot, with the shape, the frame and its caption, the turn and the shadow
     that the slot asks for. A photograph set whole on a mat fills the part of the slot named `within`.
     On a mat of one colour it takes its tone there and leaves the mat as it is, and on any mat the date
-    a film camera prints goes in its own corner."""
+    a film camera prints goes in its own corner. noise seeds the photograph's grain in place of seed, as
+    each frame of a Live Photo but its key photo does."""
     x, y, w, h = e["box"]
     within = e.get("within")
     flat = within if within and e.get("mat") != "blur" else None
     toned = image.crop(flat) if flat else image
     if e.get("mono"):
         toned = ImageOps.grayscale(toned).convert("RGB")
+    grain = seed if noise is None else noise
     if e.get("film"):
-        toned = film(toned, seed)
+        toned = film(toned, grain)
     if e.get("grade"):
-        toned = graded(toned, e["grade"], seed)
+        toned = graded(toned, e["grade"], grain)
     if flat:
         image = image.copy()
         image.paste(toned, flat[:2])

@@ -200,6 +200,36 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("PUT", "/v1/trips/coast/days/2025-13/choice", given)[0], 404)
         self.assertEqual(self.call("GET", choice)[1]["look"], "film")
 
+    def test_the_share_of_a_made_day_in_a_look_is_made_live_by_a_job_of_its_own(self):
+        from sycamo.looks import looks
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
+        days = "/v1/trips/coast/days/2025-12-03/"
+        self.assertEqual(self.call("POST", days + "looks/nonesuch/live")[:2], (404, dict(error="no such look")))
+        self.assertEqual(self.call("POST", days + "looks/film/live")[:2], (404, dict(error="make the day first")))
+        trip = self.root / "trips" / "coast"
+        folder = trip / "project" / "days" / "2025-12-03"
+        folder.mkdir(parents=True)
+        (trip / "project" / "project.private.json").write_text(json.dumps(dict(id="t", settings=dict(photos=str(trip / "photos")))), encoding="utf8")
+        film = looks(["film"])[0]
+        made = dict(started="2025-12-03T20:00:00+00:00", finished="2025-12-03T20:01:00+00:00")
+        (folder / "day.private.json").write_text(json.dumps(dict(
+            date="2025-12-03", picks=[], posters=[], carousel=[], stops=[], moments=[], hidden=[], design={}, made=made,
+            looks=[dict(id="original", name="原图", files=[]), dict(id="film", version=film["version"], name=film["name"], files=[])])), encoding="utf8")
+        # The same look of the same day asked for while it waits is the job asked for before.
+        waiting = dict(id="0123456789ab", trip="coast", kind="live", options=dict(date="2025-12-03", look="film"), state="queued", asked=S.now())
+        S.write(self.root / "jobs" / "0123456789ab.json", waiting)
+        self.assertEqual(self.call("POST", days + "looks/film/live")[:2], (202, waiting))
+        S.write(self.root / "jobs" / "0123456789ab.json", dict(waiting, state="done"))
+        job = self.wait(self.call("POST", days + "looks/film/live")[1])
+        self.assertEqual((job["state"], job["exit"], job["command"]), ("done", 0, ["live", str(trip / "project"), "2025-12-03", "film"]), job.get("log"))
+        record = json.loads((folder / "day.private.json").read_text(encoding="utf8"))
+        self.assertEqual(record["looks"][1], dict(id="film", version=film["version"], name=film["name"], files=[], live={}))
+        self.assertEqual(self.call("GET", days + "looks/film/live/01.mov")[:2], (404, dict(error="not made yet")))
+        (folder / "looks" / "film" / "live").mkdir(parents=True, exist_ok=True)
+        (folder / "looks" / "film" / "live" / "01.mov").write_bytes(b"moov")
+        status, body, response = self.call("GET", days + "looks/film/live/01.mov")
+        self.assertEqual((status, body, response.getheader("Content-Type")), (200, b"moov", "video/quicktime"))
+
     @unittest.skipUnless(av, "needs PyAV (extra: video)")
     def test_the_frames_of_the_clips_a_trip_was_sent_are_prepared_as_one_more_roll(self):
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="walk", title="走", city="Coast", zone="Europe/Lisbon"))[0], 201)

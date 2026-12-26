@@ -325,19 +325,38 @@ def developed(picture, development):
     return picture
 
 
+def cropped(picture, share, size):
+    """The part of a picture given as shares of its left, top, width and height, at size."""
+    image = Image.fromarray(np.ascontiguousarray(picture))
+    x, y, w, h = share
+    part = image.crop((round(x * image.width), round(y * image.height), round((x + w) * image.width), round((y + h) * image.height)))
+    return part.resize(size, Image.Resampling.LANCZOS)
+
+
 def placed(picture, entry, page):
     """A developed picture where the carousel's picture entry shows its photograph: cut to the posters'
     shape by the entry's box, or set on the paper of page in place of the photograph."""
     from .poster import SIZE
-    image = Image.fromarray(np.ascontiguousarray(picture))
     if entry.get("mat"):
         left, top, width, height = entry["rect"]
         made = page.copy()
-        made.paste(image.resize((width, height), Image.Resampling.LANCZOS), (left, top))
+        made.paste(Image.fromarray(np.ascontiguousarray(picture)).resize((width, height), Image.Resampling.LANCZOS), (left, top))
         return made
-    x, y, w, h = entry["box"]
-    part = image.crop((round(x * image.width), round(y * image.height), round((x + w) * image.width), round((y + h) * image.height)))
-    return part.resize(SIZE, Image.Resampling.LANCZOS)
+    return cropped(picture, entry["box"], SIZE)
+
+
+def voiced(path):
+    """The rate and the layout of a movie's sound, or None when it has none or cannot be read."""
+    import av
+    from av.error import FFmpegError
+    try:
+        with av.open(str(path)) as box:
+            if not box.streams.audio:
+                return None
+            ctx = box.streams.audio[0].codec_context
+            return ctx.rate, "stereo" if ctx.channels > 1 else "mono"
+    except (ValueError, OSError, FFmpegError):
+        return None
 
 
 def heard(path, start, end, rate, layout):
@@ -450,26 +469,37 @@ def framed(first, last, t):
     return edges + sizes
 
 
+def loaded(source, size, least):
+    """A print read at the size at which its smallest part to be shown, least, as shares of its width and
+    height, fills size, so that no picture is enlarged from it."""
+    with Image.open(source) as im:
+        im.draft("RGB", (int(size[0] / least[0]) + 1, int(size[1] / least[1]) + 1))
+        im = im.convert("RGB")
+        scale = max(size[0] / (least[0] * im.width), size[1] / (least[1] * im.height))
+        if scale < 1:
+            im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.Resampling.LANCZOS)
+        return np.asarray(im)
+
+
+def warped(picture, part, size):
+    """The part of a picture given as shares of its left, top, width and height, at size, placed to a
+    fraction of a pixel, so that a slow move does not step."""
+    tall, wide = picture.shape[:2]
+    x, y, w, h = part
+    sx, sy = size[0] / (w * wide), size[1] / (h * tall)
+    matrix = np.array([[sx, 0, sx * (.5 - x * wide) - .5], [0, sy, sy * (.5 - y * tall) - .5]])
+    return cv2.warpAffine(picture, matrix, tuple(size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+
 def drifting(page, entry, source, first, last, count):
     """count pictures of a still photograph moving from the part first of its print at source to last, each
     cut to where the picture shows the photograph: the whole picture, or its place on the paper. The print
-    is read once, at the size its smallest part needs, so that no picture is enlarged from it."""
+    is read once, at the size its smallest part needs."""
     left, top, width, height = entry["rect"] if entry.get("mat") else (0, 0, page.width, page.height)
-    least = min(first[2], last[2]), min(first[3], last[3])
-    with Image.open(source) as im:
-        im.draft("RGB", (int(width / least[0]) + 1, int(height / least[1]) + 1))
-        im = im.convert("RGB")
-        scale = max(width / (least[0] * im.width), height / (least[1] * im.height))
-        if scale < 1:
-            im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.Resampling.LANCZOS)
-        picture = np.asarray(im)
+    picture = loaded(source, (width, height), (min(first[2], last[2]), min(first[3], last[3])))
     base = np.asarray(page)
-    tall, wide = picture.shape[:2]
     for i in range(count):
-        x, y, w, h = framed(first, last, i / max(count - 1, 1))
-        sx, sy = width / (w * wide), height / (h * tall)
-        matrix = np.array([[sx, 0, sx * (.5 - x * wide) - .5], [0, sy, sy * (.5 - y * tall) - .5]])
-        part = cv2.warpAffine(picture, matrix, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        part = warped(picture, framed(first, last, i / max(count - 1, 1)), (width, height))
         if entry.get("mat"):
             made = base.copy()
             made[top:top + height, left:left + width] = part
@@ -496,8 +526,6 @@ def pictures(b, day, prints, photos):
     """The pictures of a beat, one for each of its frames: its still photograph as it moves, its movie where
     the picture shows the photograph, or the picture itself. A movie that stops early leaves the picture for
     the rest of the beat, and the beat says why."""
-    import av
-    from av.error import FFmpegError
     picks = {p["number"]: p for p in day["picks"]}
     shown = {e["file"]: e for e in day["carousel"]}
     with Image.open(prints / b["picture"]) as im:
@@ -507,36 +535,49 @@ def pictures(b, day, prints, photos):
         return
     done = 0
     if "movie" in b:
-        movie, entry = b["movie"], shown[b["picture"]]
-        development = picks[b["number"]].get("development", {})
-        try:
-            with av.open(str(photos / movie["file"])) as clip:
-                stream, depth, tags, _, first = reading(clip)
-                current, cached = None, None
-                for frame in clip.decode(stream):
-                    t = float(frame.time or 0) - first
-                    if t < movie["start"] - 1e-6:
-                        continue
-                    while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
-                        if cached is None:
-                            cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
-                        yield cached
-                        done += 1
-                    if done >= b["frames"]:
-                        break
-                    current, cached = frame, None
-                while current is not None and done < b["frames"]:
-                    if cached is None:
-                        cached = np.asarray(placed(developed(upright(current, depth, tags, movie.get("turn", 0)), development), entry, page))
-                    yield cached
-                    done += 1
-        except (ValueError, OSError, FFmpegError) as error:
-            b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
-        if done < b["frames"] and "broken" not in b:
-            b["broken"] = f"its movie gave {done} of {b['frames']} frames"
+        last = cached = None
+        for picture in played(b, photos, picks[b["number"]].get("development", {})):
+            if picture is not last:
+                last, cached = picture, np.asarray(placed(picture, shown[b["picture"]], page))
+            yield cached
+            done += 1
     still = np.asarray(page)
     for _ in range(done, b["frames"]):
         yield still
+
+
+def played(b, photos, development):
+    """The pictures of a beat's movie, developed as its photograph was, one for each frame of the beat, the
+    same picture again until the movie's next is due, for as long as the movie gives them. A movie that
+    stops early says why in the beat."""
+    import av
+    from av.error import FFmpegError
+    movie, done = b["movie"], 0
+    try:
+        with av.open(str(photos / movie["file"])) as clip:
+            stream, depth, tags, _, first = reading(clip)
+            current, cached = None, None
+            for frame in clip.decode(stream):
+                t = float(frame.time or 0) - first
+                if t < movie["start"] - 1e-6:
+                    continue
+                while current is not None and done < b["frames"] and movie["start"] + done / RATE < t - 1e-6:
+                    if cached is None:
+                        cached = developed(upright(current, depth, tags, movie.get("turn", 0)), development)
+                    yield cached
+                    done += 1
+                if done >= b["frames"]:
+                    break
+                current, cached = frame, None
+            while current is not None and done < b["frames"]:
+                if cached is None:
+                    cached = developed(upright(current, depth, tags, movie.get("turn", 0)), development)
+                yield cached
+                done += 1
+    except (ValueError, OSError, FFmpegError) as error:
+        b["broken"] = f"its movie stopped after {done} of {b['frames']} frames: {said(error)}"
+    if done < b["frames"] and "broken" not in b:
+        b["broken"] = f"its movie gave {done} of {b['frames']} frames"
 
 
 class Writer:
@@ -686,8 +727,10 @@ def lives(day, prints, photos, rows, moving=True):
         key = {"push": 0, "pull": (b["frames"] - 1) / RATE}.get(kind, movie["moment"] - movie["start"] if "moment" in movie else b["frames"] / 2 / RATE)
         # A photograph taken at the very end of its view keeps the last frame.
         key = min(key, (b["frames"] - 1) / RATE)
+        # What the movie plays, so that a look can draw its page as the picture moves.
         made[b["picture"]] = dict(file=target.relative_to(prints).as_posix(), seconds=round(b["frames"] / RATE, 3), key=round(key, 3),
-                                  sound=out.audio is not None, **({"broken": b["broken"]} if "broken" in b else {}))
+                                  sound=out.audio is not None, **({"broken": b["broken"]} if "broken" in b else {}),
+                                  **(dict(movie=dict(movie)) if movie else dict(motion={k: b["motion"][k] for k in ("kind", "first", "last")})))
     return made
 
 
