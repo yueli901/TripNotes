@@ -1,5 +1,6 @@
 """The household service: the travellers' devices send it a trip's photographs, posts and choices, and it
-makes the days and the book when asked, one job at a time. While nobody asks, it only listens.
+makes the days and the book when asked, one job at a time. Once a prepare has read the photographs sent, it
+makes every day that has none yet or was made from another scan or story. Otherwise it only listens.
 
 `sycamo serve ROOT` listens on the address that ROOT/settings.private.json names, an address of a
 private network, and answers only peers inside that network's range and devices that show a token it
@@ -18,10 +19,11 @@ import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
+import itertools
 import json
 import os
 from pathlib import Path
-from queue import Queue
+from queue import PriorityQueue
 import re
 import secrets
 import shutil
@@ -131,25 +133,26 @@ def peak(usage):
 
 
 class Jobs:
-    """The jobs of the service, run one at a time in the order they were asked for."""
+    """The jobs of the service, run one at a time in the order they were asked for. The days a prepare leaves
+    to make wait behind every job asked for, so a prepare asked for meanwhile goes first and they read its scan."""
 
     def __init__(self, root, settings):
         self.root, self.settings = root, settings
         self.folder = root / "jobs"
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.queue = Queue()
+        self.queue, self.order = PriorityQueue(), itertools.count()
         for path in self.folder.glob("*.json"):
             job = read(path)
             if isinstance(job, dict) and job.get("state") in ("queued", "running"):
                 write(path, dict(job, state="failed", error="the service stopped before the job finished", finished=now()))
         threading.Thread(target=self.work, daemon=True).start()
 
-    def add(self, trip, kind, options=None, body=None):
+    def add(self, trip, kind, options=None, body=None, behind=False):
         job = dict(id=uuid4().hex[:12], trip=trip, kind=kind, options=options or {}, state="queued", asked=now())
         if body is not None:
             write(self.folder / f"{job['id']}.input.json", body)
         write(self.folder / f"{job['id']}.json", job)
-        self.queue.put(job["id"])
+        self.queue.put((behind, next(self.order), job["id"]))
         return job
 
     def get(self, name):
@@ -161,32 +164,55 @@ class Jobs:
 
     def work(self):
         while True:
-            self.run(self.queue.get())
+            self.run(self.queue.get()[2])
+
+    def follow(self, prepare):
+        """Queue the days a prepare leaves to make: each date of its scan without a day, and each day made from
+        another scan or story than the trip holds now. A day made before keeps its switches, and a new one takes
+        those of the day made last."""
+        trip = prepare["trip"]
+        found = detail(self.root / "trips" / trip, [])
+        waiting = {j["options"].get("date") for j in self.recent(trip, None) if j["kind"] == "day" and j["state"] == "queued"}
+        last = max(found["days"].values(), key=lambda d: d["made"], default=None)
+        for date in found["dates"]:
+            like = found["days"].get(date) or last
+            if date not in waiting and due(found, date):
+                self.add(trip, "day", dict(date=date, off=like["off"] if like else [], on=like["on"] if like else [],
+                                           follows=prepare["id"]), behind=True)
 
     def run(self, name):
         path, log = self.folder / f"{name}.json", self.folder / f"{name}.log"
         job = dict(read(path), state="running", started=now())
         write(path, job)
         try:
-            with log.open("w", encoding="utf8") as out:
-                # The frames of the clips go before the prepare, which takes them as one more roll. When they
-                # cannot be saved, the prepare takes those saved before, if any.
-                clips = self.frames(job) if job["kind"] == "prepare" else None
-                if clips:
-                    job["frames"] = dict(command=clips)
+            if "follows" in job["options"] and not due(detail(self.root / "trips" / job["trip"], []), job["options"]["date"]):
+                # A job asked for since made the day from the scan and story the trip holds.
+                job.update(state="done", skipped="the day was made since")
+            else:
+                with log.open("w", encoding="utf8") as out:
+                    # The frames of the clips go before the prepare, which takes them as one more roll. When they
+                    # cannot be saved, the prepare takes those saved before, if any.
+                    clips = self.frames(job) if job["kind"] == "prepare" else None
+                    if clips:
+                        job["frames"] = dict(command=clips)
+                        write(path, job)
+                        job["frames"].update(self.step(clips, out))
+                    command = self.command(job)
+                    job["command"] = command
                     write(path, job)
-                    job["frames"].update(self.step(clips, out))
-                command = self.command(job)
-                job["command"] = command
-                write(path, job)
-                job.update(self.step(command, out))
-            job["state"] = "done" if job["exit"] == 0 else "failed"
-            if job["kind"] == "post" and job["exit"] == 0:
-                job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
+                    job.update(self.step(command, out))
+                job["state"] = "done" if job["exit"] == 0 else "failed"
+                if job["kind"] == "post" and job["exit"] == 0:
+                    job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
         except Exception as err:
             job.update(state="failed", error=str(err))
         job["finished"] = now()
         write(path, job)
+        if job["kind"] == "prepare" and job["state"] == "done" and self.settings.get("days", True):
+            try:
+                self.follow(job)
+            except Exception as err:
+                write(path, dict(job, follow=str(err)))
 
     def step(self, command, out):
         """Run one command of the engine with its output into out, and say how it went: its exit code, its
@@ -382,7 +408,9 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(404, "no such trip")
         project = folder / "project"
         if not rest and method == "GET":
-            return self.reply(200, detail(folder, jobs.recent(parts[1], 5)))
+            every = jobs.recent(parts[1], None)
+            return self.reply(200, dict(detail(folder, every[:5], [j for j in every if j["state"] in ("queued", "running")]),
+                                        prepare_makes_days=jobs.settings.get("days", True)))
         if rest == ["files"] and method == "GET":
             return self.reply(200, read(folder / "files.json", []))
         if rest[:1] == ["files"] and len(rest) <= 2 and method == "PUT":
@@ -396,7 +424,9 @@ class Handler(BaseHTTPRequestHandler):
             found = any(f["sha256"] == rest[1] and given in (None, f["device"]) for f in read(folder / "files.json", []))
             return self.reply(200 if found else 404, None)
         if rest in (["prepare"], ["make"]) and method == "POST":
-            return self.reply(202, jobs.add(parts[1], rest[0]))
+            # Asked for again before the one queued starts, it is that one, which reads every original sent until then.
+            asked = next((j for j in jobs.recent(parts[1], None) if j["kind"] == rest[0] and j["state"] == "queued"), None)
+            return self.reply(202, asked or jobs.add(parts[1], rest[0]))
         if rest == ["posts"] and method == "POST":
             return self.reply(202, jobs.add(parts[1], "post", body=self.body(lists=True)))
         if rest == ["story"] and method == "GET":
@@ -604,10 +634,11 @@ def chosen(given):
     return dict(cover=cover, look=look, **pages)
 
 
-def detail(folder, jobs):
-    """A trip as a device sees it: its photographs by device, the dates of its scan, its days and its book.
-    Each day counts the originals received since it began to be made and says whether the story was saved
-    since, as either may change what it hides and shows."""
+def detail(folder, jobs, active=()):
+    """A trip as a device sees it: its photographs by device, the dates of its scan, its days, the days being
+    made and the prepare under way among the jobs active, and its book. Each day counts the originals received
+    since it began to be made and says whether it read another scan than the trip holds and whether the story
+    changed since, as each may change what it hides and shows."""
     project = folder / "project"
     files = read(folder / "files.json", [])
     told = project / "story.private.json"
@@ -617,8 +648,10 @@ def detail(folder, jobs):
     devices = {}
     for f in files:
         devices[f["device"]] = devices.get(f["device"], 0) + 1
-    rows = read(project / "work" / "stills" / "photos.private.json", [])
-    from .day import ASKED, story_digest
+    from .day import ASKED, scan_digest, story_digest
+    scan = project / "work" / "stills" / "photos.private.json"
+    scan = scan.read_bytes() if scan.is_file() else None
+    rows, scanned = (json.loads(scan), scan_digest(scan)) if scan else ([], None)
     from .sequence import day as day_of
     dates = sorted({day_of(r) for r in rows if r.get("time")})
     days = {}
@@ -633,18 +666,33 @@ def detail(folder, jobs):
             # the video had to be asked for names it under off when the day went without it, so on keeps the rules
             # asked for now.
             on = [r for r in day.get("on", [r for r in ASKED if r not in off]) if r in ASKED]
+            since = sum(datetime.fromisoformat(f["received"]) >= began.replace(microsecond=0) for f in files if f.get("received"))
             days[d.name] = dict(picks=len(day["picks"]), food=len((day.get("food") or {}).get("photos", [])),
                                 posters=[p["file"] for p in day["posters"] if "file" in p], carousel=[c["file"] for c in day["carousel"]],
-                                title=day.get("title"), off=off, on=on, made=day["made"]["finished"],
-                                photos_since=sum(datetime.fromisoformat(f["received"]) >= began.replace(microsecond=0)
-                                                 for f in files if f.get("received")),
+                                title=day.get("title"), off=off, on=on, made=day["made"]["finished"], photos_since=since,
+                                # A day made with a digest of its scan read another scan when the digests differ, and one made
+                                # before when originals arrived after it began.
+                                scan_since=day["scan"] != scanned if "scan" in day else since > 0,
                                 # A day made with a digest of the story it read is stale when that part changed, and
                                 # one made before by the time the story was saved.
                                 story_since=(story_digest(story, d.name) != day["story"] if "story" in day and story is not None
                                              else told is not None and told >= began.timestamp()),
                                 previews=bool(day.get("previews")), chosen=read(folder / "choices" / f"{d.name}.json", {}).get("cover"))
-    return dict(summary(folder), devices=devices, dates=dates, days=days, jobs=jobs,
+    making = {}
+    for j in active:
+        if j["kind"] == "day":
+            date = j["options"]["date"]
+            making[date] = "running" if "running" in (j["state"], making.get(date)) else j["state"]
+    preparing = next((j["state"] for j in sorted(active, key=lambda j: j["state"] != "running") if j["kind"] == "prepare"), None)
+    return dict(summary(folder), devices=devices, dates=dates, days=days, jobs=jobs, making=making, preparing=preparing,
                 book=[f for f in BOOK if (project / "book" / f).is_file()])
+
+
+def due(found, date):
+    """Whether a date of a trip, as detail gives it, waits to be made: it has no day, or its day read another
+    scan or story than the trip holds now."""
+    made = found["days"].get(date)
+    return made is None or made["scan_since"] or made["story_since"]
 
 
 def serve(root, host, port, settings=None, allowed=TAILNET):

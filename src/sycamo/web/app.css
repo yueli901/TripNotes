@@ -24,6 +24,8 @@ h2 small, h3 small { font-family: var(--sans); font-size: 12px; font-weight: 400
 h3 { font-size: 12px; font-weight: 600; color: var(--soft); letter-spacing: .14em; margin: 28px 0 10px; }
 a { color: var(--accent); }
 .quiet { color: var(--soft); font-size: 14px; }
+.progress { color: var(--accent); margin: 14px 0 0; }
+.progress:empty { display: none; }
 .eyebrow { color: var(--soft); font-size: 13px; letter-spacing: .08em; margin: 0; }
 .crumbs { margin: 10px 0 0; font-size: 14px; }
 .crumbs a { color: var(--soft); text-decoration: none; }

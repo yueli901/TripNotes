@@ -149,23 +149,55 @@ async function upload(trip, files, deviceName, done) {
   show();
   // Several uploads at once: a far server gives each connection little, and their sum much more.
   await Promise.all([1, 2, 3, 4].map(worker));
-  done();
+  done(finished);
+}
+
+// What the service is doing to a day of a trip: making it, about to, or nothing.
+const doing = (t, date) => ({running: "正在做", queued: "排队中"})[(t.making || {})[date]] || "";
+// Whether the prepare under way makes the days that wait once it is done.
+const waits = t => Boolean(t.preparing && t.prepare_makes_days);
+
+// The days of a trip, each by the picture that stands for it, with what the service is doing to it.
+function cards(name, t) {
+  const days = t.dates.map(d => {
+    const made = t.days[d], src = made ? face(name, d, made) : "", now = doing(t, d);
+    const tag = now || (made && stale(made) ? (waits(t) ? "整理好就重做" : "要重做") : "");
+    return `<a class="card" href="#/day/${esc(name)}/${d}">${src ? `<img class="picture" loading="lazy" src="${esc(src)}" alt="">`
+        : `<div class="picture empty">${now || (waits(t) ? "整理好就做" : "点开做这一天")}</div>`}
+      <b><span class="date">${dotted(d)}</span> ${weekday(d)}</b><span>${made ? `${esc(made.title || `${made.picks} 张精选`)}${tag ? ` · <i class="tag">${tag}</i>` : ""}` : now || waits(t) ? "" : "还没做"}</span></a>`;
+  }).join("");
+  return days ? `<div class="cards">${days}</div>`
+    : `<p class="quiet">${t.preparing ? "正在整理照片，整理好以后这里按天排出来。" : t.photos ? "整理照片以后，这里按天排出来。" : "先添加照片。"}</p>`;
+}
+
+// What the service is doing to a trip, in one line.
+function progress(t) {
+  const making = Object.keys(t.making || {}).length;
+  if (t.preparing) return t.preparing === "queued" ? "整理照片排队中。" : `正在整理照片${t.prepare_makes_days ? "，整理好以后每一天会自己做出来" : ""}。`;
+  return making ? `正在做这趟旅行的 ${making} 天，做好一天就出来一天。` : "";
+}
+
+let ticking;
+// While the service prepares a trip or makes its days, a page follows the trip every few seconds until it is done.
+function track(t, then) {
+  const here = location.hash;
+  if (!t.preparing && !Object.keys(t.making || {}).length) return;
+  ticking = setTimeout(async () => {
+    const now = location.hash === here && await api("trips/" + encodeURIComponent(t.trip)).catch(() => null);
+    if (now && location.hash === here) then(now);
+  }, 4000);
 }
 
 async function trip(name) {
   const t = await api("trips/" + name);
   const deviceName = localStorage.getItem("device:" + name) || "";
-  const days = t.dates.map(d => {
-    const made = t.days[d], src = made ? face(name, d, made) : "";
-    return `<a class="card" href="#/day/${esc(name)}/${d}">${src ? `<img class="picture" loading="lazy" src="${esc(src)}" alt="">` : `<div class="picture empty">点开做这一天</div>`}
-      <b><span class="date">${dotted(d)}</span> ${weekday(d)}</b><span>${made ? `${esc(made.title || `${made.picks} 张精选`)}${stale(made) ? ` · <i class="tag">要重做</i>` : ""}` : "还没做"}</span></a>`;
-  }).join("");
   view.innerHTML = `<nav class="crumbs"><a href="#/">‹ 旅行</a></nav><h1>${esc(t.title)}</h1>
     <p class="quiet">${esc(t.city)} · ${t.photos} 张照片${Object.keys(t.devices).length ? "（" + Object.entries(t.devices).map(([d, n]) => esc(d) + " " + n).join("，") + "）" : ""}</p>
     <div class="row"><label class="button" for="files">添加照片</label><input id="files" type="file" multiple accept="image/*,video/*,.heic,.heif,.mov,.aae" hidden>
       <button id="prepare" class="light">${t.prepared ? "重新整理" : "整理照片"}</button></div>
     <div id="upbox" hidden><div class="bar"><i id="up"></i></div><p id="upmsg" class="quiet"></p></div>
-    <h2>每一天</h2>${days ? `<div class="cards">${days}</div>` : `<p class="quiet">${t.photos ? "整理照片以后，这里按天排出来。" : "先添加照片。"}</p>`}
+    <p class="quiet progress" id="progress">${progress(t)}</p>
+    <h2>每一天</h2><div id="days">${cards(name, t)}</div>
     <details class="fold"><summary>设置和整本书</summary>
       <label>这台设备的名字（相机、手机甲……，同一台设备一直用同一个名字）</label><input id="device" value="${esc(deviceName)}" placeholder="camera">
       <div class="row"><button id="make" class="light"${t.prepared ? "" : " disabled"}>做整本书</button>
@@ -183,14 +215,24 @@ async function trip(name) {
     }
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(d)) { alert("设备名只用字母、数字、点、横线和下划线"); return; }
     document.getElementById("upbox").hidden = false;
-    upload(name, e.target.files, d, () => route());
+    // Photographs sent are sorted at once, and the service then makes each day that waits.
+    upload(name, e.target.files, d, async sent => {
+      if (sent) await post(`trips/${name}/prepare`).catch(err => { document.getElementById("upmsg").textContent += `，没能整理：${err.message}`; });
+      route();
+    });
   };
   document.getElementById("prepare").onclick = async () => watch(await post(`trips/${name}/prepare`), () => route());
   document.getElementById("make").onclick = async () => watch(await post(`trips/${name}/make`), () => route());
+  const update = now => {
+    document.getElementById("progress").textContent = progress(now);
+    document.getElementById("days").innerHTML = cards(name, now);
+    track(now, update);
+  };
+  track(t, update);
 }
 
 function stale(made) {
-  const since = [made.photos_since ? `又收到 ${made.photos_since} 张照片` : "", made.story_since ? "改过故事" : ""].filter(Boolean);
+  const since = [made.photos_since ? `又收到 ${made.photos_since} 张照片` : made.scan_since ? "照片重新整理过" : "", made.story_since ? "改过故事" : ""].filter(Boolean);
   return since.length ? `做好以后${since.join("，")}。住处的保护和组图都可能变了，重做这一天再分享。` : "";
 }
 
@@ -242,11 +284,16 @@ async function day(name, date) {
   const saved = JSON.parse(localStorage.getItem("switches:" + name) || "{}");
   const on = k => made ? (ASKED.includes(k) ? made.on.includes(k) : !made.off.includes(k)) : saved[k] ?? !ASKED.includes(k);
   if (!made) {
+    const now = doing(t, date) || (waits(t) ? "整理好就做" : "");
     view.innerHTML = `<nav class="crumbs"><a href="#/trip/${esc(name)}">‹ ${esc(t.title)}</a></nav>
-      <div class="start"><p class="eyebrow">${dotted(date)} ${weekday(date)}</p><h1>这一天还没做</h1>
-      <p class="quiet">选出这一天最好的照片，做成十几种封面、一组图和一段视频，每种样式各一套，挑一组发。</p><button id="go">做这一天</button></div>${settingsFold(on, made)}`;
-    document.getElementById("go").onclick = () => build(name, date);
+      <div class="start"><p class="eyebrow">${dotted(date)} ${weekday(date)}</p>
+      <h1>${({"正在做": "这一天正在做", "排队中": "这一天排队中", "整理好就做": "正在整理照片"})[now] || "这一天还没做"}</h1>
+      <p class="quiet">${now ? ({"正在做": "正在选出这一天最好的照片，做成封面、一组图和视频，一两分钟就好", "排队中": "排在前面的做完就做这一天",
+          "整理好就做": "整理好以后就做这一天"})[now] + "，做好以后这里会自己打开。" : "选出这一天最好的照片，做成十几种封面、一组图和一段视频，每种样式各一套，挑一组发。"}</p>${now ? "" : `<button id="go">做这一天</button>`}</div>${settingsFold(on, made)}`;
+    if (!now) document.getElementById("go").onclick = () => build(name, date);
     document.getElementById("again").onclick = () => build(name, date);
+    const wait = later => (later.days[date] && !doing(later, date) ? route() : track(later, wait));
+    track(t, wait);
     return;
   }
   const [record, choice] = await Promise.all([api(`trips/${name}/days/${date}/day.private.json`), api(`trips/${name}/days/${date}/choice`).catch(() => ({}))]);
@@ -301,7 +348,8 @@ async function day(name, date) {
               enterkeyhint="done" aria-label="城市"></div>
           ${lines ? `<details class="fold near"><summary>每张照片写一句<small>印在它那一页上，不写就印地名或城市</small></summary><div class="captions">${lines}</div></details>` : ""}
           <button id="retitle" class="small" hidden>保存文字，重做这一天</button></div>
-        ${stale(made) ? `<div class="notice"><span>${stale(made)}</span><button id="redo" class="small">重做这一天</button></div>` : ""}
+        <div class="notice" id="remade"${doing(t, date) || stale(made) ? "" : " hidden"}>${doing(t, date) ? `<span>${doing(t, date) === "正在做" ? "正在重做这一天" : "这一天排队重做"}，做好以后在这里换成新的。</span>`
+          : stale(made) ? `<span>${stale(made)}</span>${waits(t) ? "" : `<button id="redo" class="small">重做这一天</button>`}` : ""}</div>
         <h3>封面</h3><div class="strip" id="covers"></div>
         <h3>样式</h3><div class="strip" id="looks"></div>
         <h3>页面<small>点一下去掉或放回，按住拖动换顺序</small></h3><div class="pages" id="pages"></div>
@@ -613,6 +661,16 @@ async function day(name, date) {
   $("again").onclick = () => build(name, date);
   const redo = $("redo");
   if (redo) redo.onclick = () => build(name, date);
+  // A day the service makes again replaces this one only when asked, so nothing chosen or typed meanwhile is lost.
+  const wait = later => {
+    const again = later.days[date];
+    if (again && again.made !== made.made && !doing(later, date)) {
+      $("remade").hidden = false;
+      $("remade").innerHTML = `<span>这一天重新做好了。</span><button id="fresh" class="small">看新的</button>`;
+      $("fresh").onclick = () => route();
+    } else track(later, wait);
+  };
+  track(t, wait);
   paint(false);
   const landing = sessionStorage.getItem(`at:${name}/${date}`);
   if (landing) {
@@ -635,7 +693,9 @@ async function build(name, date, after) {
   });
 }
 
+let opened = "";
 async function route() {
+  clearTimeout(ticking);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   try {
     const me = await api("me");
@@ -643,7 +703,9 @@ async function route() {
     if (parts[0] === "trip" && parts[1]) await trip(parts[1]);
     else if (parts[0] === "day" && parts[1] && parts[2]) await day(parts[1], parts[2]);
     else await trips();
-    scrollTo(0, 0);
+    // A page drawn again in place, as when a day is made, keeps where it was read.
+    if (location.hash !== opened) scrollTo(0, 0);
+    opened = location.hash;
   } catch (err) {
     if (err.message !== "需要登录") view.innerHTML = `<p class="quiet">出错了：${esc(err.message)}</p>`;
   }

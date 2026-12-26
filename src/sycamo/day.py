@@ -100,6 +100,13 @@ def story_digest(story, when):
     return hashlib.sha256(json.dumps(own, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
+def scan_digest(scan):
+    """What a day reads of the trip's scan, given as the bytes of its photos.private.json, to tell whether a
+    later prepare could change it. It is the whole scan, since where the travellers slept on any day may hide
+    a stop of this one."""
+    return hashlib.sha256(scan).hexdigest()[:16]
+
+
 def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=(), off=(), listed=()):
     """The best photographs of a day in the order they were taken, each with the rule that chose it,
     and every other candidate with the reason it was passed over. One pick leads the day's posters.
@@ -335,6 +342,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
             if member and member not in (members or {}):
                 raise ValueError(f"{member} is not a member of the trip")
             store = Store(root / "store")
+            scanned = scan_digest((folder / "photos.private.json").read_bytes())
             photos, story = prepare(args, folder, story, Watch(), cached=True, store=store)
             rows = [r for r in photos if day_of(r) == when.isoformat()]
             if not rows:
@@ -406,7 +414,8 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                                if k in s} for s in halts],
                        hidden=[dict(stop=i, start=halts[i]["start"], reason=why) for i, why in sorted(hide.items())],
                        moments=found, picks=chosen, passed=passed, food=dict(photos=plates, left=left), essay=essay, route=drawn, posts=notes,
-                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)), story=read)
+                       counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)), story=read,
+                       scan=scanned)
             shown = public(day, hide)
             day["posters"], day["carousel"] = render(shown, temp, design, folder, {r["number"]: r for r in rows}, only)
             # "原图" is the carousel itself, whose pages are Live Photos as the day is made.

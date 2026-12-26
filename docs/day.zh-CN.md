@@ -215,4 +215,5 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `reels` | 用过 `sycamo reel` 后，按尺寸（`3:4` 或 `9:16`）记下每种尺寸最近做的那一段：文件 `file`、按顺序的图 `pictures`，以及和 `video` 写法相同的 `seconds`、`rate`、`sound`、`dissolve` 和 `beats`。页面的那一拍还带样式 `look` 和 `page`，即它的图在组图里的位置，播放的页面还带图的 `number`，以及它播放的 `movie` 或 `motion`，写法和组图的 `live` 一样，动态部分提前停了的带 `broken`。不动的那一拍在 `still` 里写明原因（`it is the cover`、`it shows no photograph of its own`、`its Live Photo was made before a share could play it: make the day again`，或者组图里那张的原因） |
 | `previews` | 小图所在的目录 `small` |
 | `story` | 这一天读到的故事内容的摘要，算进所有键，但 `days` 下只算这一天自己的那一项。家用服务拿它和现在的故事比，看后来的故事会不会改变这一天 |
+| `scan` | 这一天读到的扫描的摘要，也就是项目里 `work/stills/photos.private.json` 的字节。家用服务拿它和现在的扫描比，看后来的整理会不会改变这一天。它算的是整个扫描，因为任何一天的照片都可能改变旅伴住在哪里的判断 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |

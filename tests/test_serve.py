@@ -77,6 +77,73 @@ def test_a_day_counts_what_came_after_it_began_to_be_made():
         assert found == [False, False, True, True]
 
 
+def test_a_prepare_leaves_to_make_each_day_without_one_or_made_from_another_scan_or_story():
+    from sycamo.day import scan_digest, story_digest
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(S.Jobs, "work", lambda self: None):
+        root = Path(tmp)
+        trip = root / "trips" / "t"
+        stills = trip / "project" / "work" / "stills"
+        stills.mkdir(parents=True)
+        (trip / "trip.json").write_text(json.dumps(dict(trip="t", title="t", city="c")), encoding="utf8")
+        for name in ("project.private.json", "story.private.json"):
+            (trip / "project" / name).write_text("{}", encoding="utf8")
+        scan = json.dumps([dict(number=n, time=f"2026-06-0{n + 1}T10:00:00") for n in (1, 2, 3, 4)]).encode()
+        (stills / "photos.private.json").write_bytes(scan)
+
+        def record(date, finished="2026-06-05T10:01:00+00:00", **given):
+            folder = trip / "project" / "days" / date
+            folder.mkdir(parents=True, exist_ok=True)
+            made = dict(started="2026-06-05T10:00:00+00:00", finished=finished, seconds=60)
+            (folder / "day.private.json").write_text(json.dumps(dict(picks=[], posters=[], carousel=[], made=made, on=[], **given)), encoding="utf8")
+
+        # 06-02 has no day, 06-03 read the scan and the story the trip holds, 06-04 another scan and 06-05 another story.
+        record("2026-06-03", scan=scan_digest(scan), story=story_digest({}, "2026-06-03"), off=["video"])
+        record("2026-06-04", "2026-06-05T11:00:00+00:00", scan="another", story=story_digest({}, "2026-06-04"), off=["live"])
+        record("2026-06-05", scan=scan_digest(scan), story="another", off=[])
+        found = S.detail(trip, [])["days"]
+        assert [(found[d]["scan_since"], found[d]["story_since"]) for d in sorted(found)] == [(False, False), (True, False), (False, True)]
+        jobs = S.Jobs(root, {})
+        prepared = jobs.add("t", "prepare")
+        jobs.follow(prepared)
+
+        def queue():
+            return [S.read(jobs.folder / f"{name}.json") for _, _, name in sorted(jobs.queue.queue)]
+
+        assert [(j["kind"], j["options"]) for j in queue()] == [
+            ("prepare", {}), ("day", dict(date="2026-06-02", off=["live"], on=[], follows=prepared["id"])),
+            ("day", dict(date="2026-06-04", off=["live"], on=[], follows=prepared["id"])),
+            ("day", dict(date="2026-06-05", off=[], on=[], follows=prepared["id"]))]
+        active = [j for j in jobs.recent("t", None) if j["state"] in ("queued", "running")]
+        assert (S.detail(trip, [], active)["making"], S.detail(trip, [], active)["preparing"]) == (
+            {"2026-06-02": "queued", "2026-06-04": "queued", "2026-06-05": "queued"}, "queued")
+        # A day already queued is not queued again, and a job asked for goes before the days a prepare left.
+        jobs.follow(jobs.add("t", "prepare"))
+        jobs.add("t", "day", dict(date="2026-06-04", off=[], on=[]))
+        assert [(j["kind"], j["options"].get("date"), "follows" in j["options"]) for j in queue()] == [
+            ("prepare", None, False), ("prepare", None, False), ("day", "2026-06-04", False),
+            ("day", "2026-06-02", True), ("day", "2026-06-04", True), ("day", "2026-06-05", True)]
+        commands = []
+        with mock.patch.object(S.Jobs, "step", lambda self, command, out: commands.append(command) or dict(exit=0, seconds=0.1, peak_kb=1)):
+            # The job asked for made 06-04 from the scan and the story the trip holds, so the day left for it is skipped.
+            record("2026-06-04", scan=scan_digest(scan), story=story_digest({}, "2026-06-04"), off=[])
+            for name in [name for _, _, name in sorted(jobs.queue.queue)][3:5]:
+                jobs.run(name)
+            ran = {j["options"]["date"]: j for j in jobs.recent("t", None) if "follows" in j["options"]}
+            assert (ran["2026-06-02"]["state"], ran["2026-06-02"]["exit"], ran["2026-06-04"]["state"], ran["2026-06-04"]["skipped"]) == (
+                "done", 0, "done", "the day was made since")
+            assert commands == [["day", str(trip / "project"), "2026-06-02", "--disable", "live"]]
+            assert "exit" not in ran["2026-06-04"]
+            # A prepare that ends well leaves the days to make, unless the service's settings say days is false.
+            record("2026-06-02", scan=scan_digest(scan), story=story_digest({}, "2026-06-02"), off=[])
+            with mock.patch.object(S.Jobs, "command", lambda self, job: ["prepare", "x"]):
+                for days, more in ((False, 0), (True, 1)):
+                    jobs.settings["days"] = days
+                    before = len(jobs.queue.queue)
+                    record("2026-06-03", scan="another", story=story_digest({}, "2026-06-03"), off=[])
+                    jobs.run(jobs.add("t", "prepare")["id"])
+                    assert len(jobs.queue.queue) - before == 1 + more, days
+
+
 class Service(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -85,7 +152,8 @@ class Service(unittest.TestCase):
         self.server = self.start(LOCAL)
 
     def start(self, allowed):
-        server = S.serve(self.root, "127.0.0.1", 0, dict(lite=True), allowed=allowed)
+        # The days a prepare leaves to make are tested apart, so these tests ask for each job they wait on.
+        server = S.serve(self.root, "127.0.0.1", 0, dict(lite=True, days=False), allowed=allowed)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -264,6 +332,22 @@ class Service(unittest.TestCase):
         self.assertEqual((status, response.getheader("Content-Type"), body[4:8]), (200, "video/mp4", b"ftyp"))
 
     @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_a_prepare_asked_for_again_while_one_waits_is_that_one(self):
+        with mock.patch.object(S.Jobs, "work", lambda self: None):
+            server = self.start(LOCAL)
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="wait", title="等", city="Coast"), server=server)[0], 201)
+        asked = [self.call("POST", f"/v1/trips/wait/{kind}", server=server)[1] for kind in ("prepare", "prepare", "make", "make")]
+        self.assertEqual([a["id"] for a in asked], [asked[0]["id"]] * 2 + [asked[2]["id"]] * 2)
+        self.assertNotEqual(asked[0]["id"], asked[2]["id"])
+        self.assertEqual(self.call("POST", "/v1/trips/wait/days/2026-06-02/build", dict(off=[], on=[]), server=server)[0], 202)
+        trip = self.call("GET", "/v1/trips/wait", server=server)[1]
+        self.assertEqual((trip["preparing"], trip["making"], trip["prepare_makes_days"]), ("queued", {"2026-06-02": "queued"}, False))
+        # A prepare under way may have read the originals before the last ones arrived, so another is queued behind it.
+        S.write(server.jobs.folder / f"{asked[0]['id']}.json", dict(asked[0], state="running"))
+        later = self.call("POST", "/v1/trips/wait/prepare", server=server)[1]
+        self.assertNotEqual(later["id"], asked[0]["id"])
+        self.assertEqual(self.call("GET", "/v1/trips/wait", server=server)[1]["preparing"], "running")
+
     def test_the_frames_of_the_clips_a_trip_was_sent_are_prepared_as_one_more_roll(self):
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="walk", title="走", city="Coast", zone="Europe/Lisbon"))[0], 201)
         sent = Path(self.tmp.name) / "sent"
@@ -328,8 +412,8 @@ class Service(unittest.TestCase):
         one, two = (json.loads((d / "day.private.json").read_text(encoding="utf8")) for d in (served, cli))
         self.assertEqual({k: v for k, v in one.items() if k != "made"}, {k: v for k, v in two.items() if k != "made"})
         day = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["story_since"], day["previews"], day["chosen"]),
-                         (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False, True, None))
+        self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["scan_since"], day["story_since"], day["previews"], day["chosen"]),
+                         (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False, False, True, None))
         cover = next(p["file"] for p in one["posters"] if "file" in p)
         self.assertEqual(self.call("PUT", "/v1/trips/example/days/2025-12-03/choice", dict(cover=cover, look="film"))[0], 200)
         self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["chosen"], cover)
@@ -387,5 +471,6 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/v1/trips/example/story", dict(current, keep=[1]))[0], 200)
         self.assertEqual(self.call("PUT", "/v1/trips/example/files?device=late&name=late.jpg", b"an original sent later")[0], 201)
         later = self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]
-        self.assertEqual((later["photos_since"], later["story_since"]), (1, True))
+        # An original sent is in no scan until a prepare reads it.
+        self.assertEqual((later["photos_since"], later["scan_since"], later["story_since"]), (1, False, True))
         self.assertEqual(json.loads((project / "story.private.json").read_text(encoding="utf8"))["keep"], [1])
