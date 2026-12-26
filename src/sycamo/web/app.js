@@ -1,10 +1,11 @@
 "use strict";
 const view = document.getElementById("view");
-const RULES = {lead: "主图", cover: "封面", featured: "精选", kept: "保留", posted: "投稿里有", "best of the rest": "评分最高"};
+const RULES = {lead: "主图", cover: "封面", featured: "精选", kept: "保留", posted: "投稿里有", chosen: "换上的", "best of the rest": "评分最高"};
 const REASONS = {
   "looks like a chosen photograph": "和选中的照片太像", "its moment holds enough chosen photographs": "这个场景选够了",
   "the day is full": "这一天选满了", "its subject is not a traveller": "主角不是旅伴", "it shows food and no traveller": "只有食物，没有旅伴",
-  "it shows things and no traveller": "只有物件，没有旅伴", "one shot with a chosen photograph": "和选中的是同一个镜头"};
+  "it shows things and no traveller": "只有物件，没有旅伴", "one shot with a chosen photograph": "和选中的是同一个镜头",
+  "the day lists its own picks": "这一天的照片是挑过的"};
 const SKIPS = [
   [/^needs (\d+) photographs, the day has (\d+)$/, "要 $1 张照片，这一天精选了 $2 张"],
   [/^no photograph fits slot (\d+) without cutting a person$/, "第 $1 个照片位放不下不切到人的照片"],
@@ -271,7 +272,7 @@ async function day(name, date) {
       <div class="stage"><div class="frame"><div class="slides" id="slides"></div>
         <button class="nav prev" id="prev" aria-label="上一张">‹</button><button class="nav next" id="next" aria-label="下一张">›</button></div>
         <div class="under"><div class="dots" id="dots"></div><span class="counter" id="counter"></span></div>
-        <div class="actions"><button id="zip"></button><button id="reset" class="light">还原</button></div>
+        <div class="actions"><button id="zip"></button><button id="swap" class="light" hidden>换一张</button><button id="reset" class="light">还原</button></div>
         <p class="quiet note" id="note"></p></div>
       <div class="panel">
         <p class="eyebrow">${dotted(date)} ${weekday(date)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食 ${record.food.photos.length} 张` : ""}</p>
@@ -291,13 +292,18 @@ async function day(name, date) {
           <p class="quiet">没选的 ${record.passed.length} 张：${Object.entries(reasons).map(([r, n]) => `${esc(REASONS[r] || r)} ${n}`).join("，")}</p>
           ${skipped.length ? `<p class="quiet">这一天没做的封面：${skipped.map(p => `${esc(p.name)}（${esc(skip(p.skipped))}）`).join("，")}</p>` : ""}</details>
       </div>
-    </section>`;
+    </section>
+    <dialog class="sheet" id="swapper"><h2>换一张<small id="swapwhat"></small></h2>
+      <p class="quiet">从这一天没选的照片里挑一张，换上以后重做这一天，要一两分钟。</p>
+      <div class="passed" id="passed"></div>
+      <div class="row"><button id="swapgo" disabled>换上这张</button><button id="swapno" class="light">取消</button></div></dialog>`;
   const $ = id => document.getElementById(id);
   const strip = $("slides"), note = $("note");
   const at = () => Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
   let current = 0;
   const mark = () => {
     const i = current = at(), total = strip.children.length;
+    $("swap").disabled = !photo();
     [...$("dots").children].forEach((d, k) => d.classList.toggle("on", k === i));
     $("counter").textContent = total ? `${Math.min(i + 1, total)} / ${total}` : "";
   };
@@ -334,6 +340,13 @@ async function day(name, date) {
     $("filmgo").textContent = made ? "下载视频" : "做成视频";
   }
   const label = () => { $("zip").textContent = `下载这一组 · ${slides().length} 张`; };
+  // A page of the share whose photograph may be swapped for one the day passed over: the one in view, when it shows a
+  // photograph of the day rather than a cover, the route card or the food page.
+  const choosable = record.passed.filter(p => p.small);
+  function photo() {
+    const k = at() - (state.cover ? 1 : 0), file = state.order.filter(f => !state.drop.has(f))[k];
+    return k >= 0 && record.carousel.find(c => c.file === file && c.number != null);
+  }
   function paintPages() {
     let n = 0;
     $("pages").innerHTML = state.order.map(f => `<button class="page${state.drop.has(f) ? " out" : ""}${drag && drag.file === f ? " hole" : ""}" data-file="${esc(f)}"
@@ -398,6 +411,51 @@ async function day(name, date) {
       if (!movie()) note.textContent = "这一组在做的时候又改过，再点一次“做成视频”。";
     } catch (err) { note.textContent = "视频没做成：" + err.message; }
     button.disabled = false; paintFilm();
+  };
+  const swapper = $("swapper");
+  let taking = null;
+  $("swap").hidden = !choosable.length;
+  $("swap").onclick = () => {
+    const page = photo();
+    if (!page) return;
+    taking = null;
+    $("swapwhat").textContent = `第 ${at() + 1} 张`;
+    $("passed").innerHTML = choosable.map(p => `<button data-n="${p.number}"><img src="${esc(full(p.small))}" alt="" loading="lazy">
+      <span>${esc([(p.time || "").slice(11, 16), p.reason === "the day lists its own picks" ? "" : REASONS[p.reason] || p.reason].filter(Boolean).join(" · "))}</span></button>`).join("");
+    $("swapgo").disabled = true;
+    swapper.dataset.page = page.number;
+    swapper.showModal();
+  };
+  $("passed").onclick = e => {
+    const tile = e.target.closest("[data-n]");
+    if (!tile) return;
+    taking = Number(tile.dataset.n);
+    [...$("passed").children].forEach(b => b.classList.toggle("on", b === tile));
+    $("swapgo").disabled = false;
+  };
+  $("swapno").onclick = () => swapper.close();
+  // The day is made again with these photographs as its picks, and the share keeps its order and its pages left out,
+  // each page found again by the photograph it shows, with the new photograph where the old one stood.
+  $("swapgo").onclick = async () => {
+    const out = Number(swapper.dataset.page), taken = taking;
+    swapper.close();
+    try {
+      const story = await api(`trips/${name}/story`);
+      story.days = story.days || {};
+      story.days[date] = {...(story.days[date] || {}), picks: record.picks.map(p => p.number === out ? taken : p.number)};
+      await post(`trips/${name}/story`, story);
+      sessionStorage.setItem(`at:${name}/${date}`, String(taken));
+      await build(name, date, async () => {
+        const again = await api(`trips/${name}/days/${date}/day.private.json`);
+        const key = c => c.number ?? (c.route ? "route" : c.food ? "food" : c.file);
+        const was = Object.fromEntries(record.carousel.map(c => [c.file, key(c) === out ? taken : key(c)]));
+        const now = Object.fromEntries(again.carousel.map(c => [key(c), c.file]));
+        const order = state.order.map(f => now[was[f]]).filter(Boolean);
+        order.push(...again.carousel.map(c => c.file).filter(f => !order.includes(f)));
+        const drop = [...state.drop].map(f => now[was[f]]).filter(Boolean);
+        await send(`trips/${name}/days/${date}/choice`, "PUT", {cover: state.cover, look: state.look, order, drop});
+      });
+    } catch (err) { note.textContent = "没换成：" + err.message; }
   };
   $("zip").onclick = async () => {
     const button = $("zip"), list = slides();
@@ -522,16 +580,25 @@ async function day(name, date) {
   const redo = $("redo");
   if (redo) redo.onclick = () => build(name, date);
   paint(false);
+  const landing = sessionStorage.getItem(`at:${name}/${date}`);
+  if (landing) {
+    sessionStorage.removeItem(`at:${name}/${date}`);
+    const page = record.carousel.find(c => String(c.number) === landing), i = page ? slides().indexOf(shown(page.file)) : -1;
+    if (i > 0) { strip.scrollLeft = i * strip.clientWidth; mark(); }
+  }
   window.onresize = () => { if (strip.isConnected) strip.scrollLeft = current * strip.clientWidth; };
 }
 
-async function build(name, date) {
+async function build(name, date, after) {
   const boxes = [...document.querySelectorAll("[data-rule]")];
   localStorage.setItem("switches:" + name, JSON.stringify(Object.fromEntries(boxes.map(b => [b.dataset.rule, b.checked]))));
   const off = boxes.filter(b => !b.checked && !ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
   const on = boxes.filter(b => b.checked && ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
   const job = await post(`trips/${name}/days/${date}/build`, {off, on});
-  await watch(job, () => route());
+  await watch(job, async j => {
+    if (after && j.state === "done") await after().catch(() => {});
+    route();
+  });
 }
 
 async function route() {

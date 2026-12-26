@@ -351,6 +351,15 @@ class Picks(unittest.TestCase):
         self.assertEqual(D.picks(self.rows(), {"omit": {"1": "blurred"}}, shown, self.vectors())[0][0]["number"], 2)
         self.assertIn((5, "posted"), [(p["number"], p["rule"]) for p in D.picks(self.rows(), {}, shown, self.vectors())[0]])
 
+    def test_a_day_that_lists_its_own_picks_takes_them_and_passes_over_the_rest(self):
+        chosen, passed = D.picks(self.rows(), {"lead": [2], "keep": [6]}, {}, self.vectors(), listed=[2, 5, 6, 99])
+        self.assertEqual([(p["number"], p["rule"], p["lead"]) for p in chosen], [(2, "lead", True), (5, "chosen", False), (6, "kept", False)])
+        self.assertEqual([(p["number"], p["time"], p["reason"]) for p in passed],
+                         [(k, f"2026-03-12T10:{k:02}:00", "the day lists its own picks") for k in (1, 3, 4, 7, 8)])
+        chosen, passed = D.picks(self.rows(), {}, {}, self.vectors(), most=2, listed=[1, 2, 3])
+        self.assertEqual(([p["number"] for p in chosen], {p["number"]: p["reason"] for p in passed}[3]), ([1, 2], "the day is full"))
+        self.assertEqual([p["number"] for p in D.picks(self.rows(), {"omit": {"5": "blurred"}}, {}, self.vectors(), listed=[5, 6])[0]], [6])
+
     def day(self):
         """A day of one traveller, a: a view, a smiling, a frowning, a stranger, a plate, things with a's face, and
         two more of the smiling a's moment five and thirty seconds after it."""
@@ -605,17 +614,39 @@ class Day(unittest.TestCase):
                     self.assertEqual(size(out / f), ((1440, 1920), "JPEG"))
             shown = [p["file"] for p in day["posters"] if "file" in p] + [f for look in day["looks"] for f in look["files"]]
             self.assertEqual(day["previews"], "small")
-            self.assertEqual(sorted(p.relative_to(out / "small").as_posix() for p in (out / "small").rglob("*.jpg")), sorted(shown))
+            self.assertEqual(sorted(p.relative_to(out / "small").as_posix() for p in (out / "small").rglob("*.jpg")),
+                             sorted(shown + [p["small"].removeprefix("small/") for p in day["passed"]]))
             for f in shown:
                 self.assertEqual(size(out / "small" / f), ((480, 640), "JPEG"))
+            # Each photograph passed over has its time and a small copy as long as a small copy of a picture is tall.
+            self.assertTrue(day["passed"])
+            for p in day["passed"]:
+                self.assertEqual((p["small"], p["time"][:10]), (f"small/passed/{p['number']}.jpg", "2025-12-03"))
+                (w, h), kind = size(out / p["small"])
+                self.assertEqual((max(w, h), kind), (640, "JPEG"))
             self.assertEqual(day["story"], D.story_digest(json.loads(project.latest(root).read_text(encoding="utf8")), "2025-12-03"))
             again = Path(tmp) / "again"
             quiet(command, ["day", str(root), "2025-12-03", "--out", str(again), "--templates", "magazine", "--disable", "video", "--disable", "live", "--disable", "looks"])
             second = record(again)
-            self.assertEqual(([t["id"] for t in second["looks"]], sorted(p.name for p in (again / "small").iterdir())), (["original"], ["carousel", "posters"]))
+            self.assertEqual(([t["id"] for t in second["looks"]], sorted(p.name for p in (again / "small").iterdir())), (["original"], ["carousel", "passed", "posters"]))
             self.assertEqual([p["template"] for p in second["posters"]], ["magazine"])
             self.assertEqual([p["number"] for p in second["picks"]], [p["number"] for p in picks])
             self.assertEqual((again / "posters/magazine.jpg").read_bytes(), (out / "posters/magazine.jpg").read_bytes())
+            # A day that lists its own picks under its entry of the story takes them, and the pick it leaves out is
+            # passed over for them, with a small copy to be chosen again.
+            told = json.loads(project.latest(root).read_text(encoding="utf8"))
+            left, taken = picks[0]["number"], day["passed"][0]["number"]
+            mine = [taken] + [p["number"] for p in picks[1:]]
+            told.setdefault("days", {}).setdefault("2025-12-03", {})["picks"] = mine
+            (root / "story.private.json").write_text(json.dumps(told, ensure_ascii=False), encoding="utf8")
+            listed = Path(tmp) / "listed"
+            quiet(command, ["day", str(root), "2025-12-03", "--out", str(listed), "--templates", "magazine", "--disable", "video", "--disable", "live", "--disable", "looks"])
+            third = record(listed)
+            self.assertEqual(sorted(p["number"] for p in third["picks"]), sorted(mine))
+            self.assertEqual(next(p["rule"] for p in third["picks"] if p["number"] == taken), "chosen")
+            self.assertEqual(next(p["reason"] for p in third["passed"] if p["number"] == left), "the day lists its own picks")
+            self.assertTrue((listed / "small" / "passed" / f"{left}.jpg").is_file())
+            self.assertNotEqual(third["story"], second["story"])
             with self.assertRaisesRegex(ValueError, "No poster template nonesuch"):
                 D.make(root, date(2025, 12, 3), Path(tmp) / "none", only=["nonesuch"])
             with self.assertRaisesRegex(ValueError, "not a member"):

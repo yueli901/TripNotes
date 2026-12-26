@@ -42,7 +42,7 @@ DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
 OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|video/reel-(3x4|9x16)-[0-9a-f]{8}\.mp4|live/\d{2}\.mov"
-                    r"|looks/[a-z0-9-]+/\d{2}\.jpg|looks/[a-z0-9-]+/live/\d{2}\.mov|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2})\.jpg")
+                    r"|looks/[a-z0-9-]+/\d{2}\.jpg|looks/[a-z0-9-]+/live/\d{2}\.mov|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2}|passed/\d{1,6})\.jpg")
 # A device's choice for a day's share: a page of the carousel by its file.
 PAGE = re.compile(r"carousel/\d{2}\.jpg")
 # A picture of a share, as a movie of it names them: a cover or a page of a look, the carousel's too.

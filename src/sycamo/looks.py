@@ -235,6 +235,21 @@ def previews(prints, files):
             image.convert("RGB").reduce(PREVIEW).save(target, quality=76)
 
 
+def passed_over(prints, folder, passed, rows):
+    """A small copy of each photograph the day passed over, made from its working copy in folder, as long on its
+    longer side as a small copy of a picture is tall, under small/passed/ by its number, so that a person can
+    choose one for a page. Each entry of passed names its copy as small."""
+    edge = SIZE[1] // PREVIEW
+    for entry in passed:
+        entry["small"] = f"small/passed/{entry['number']}.jpg"
+        (prints / entry["small"]).parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(folder / rows[entry["number"]]["file"]) as image:
+            image.draft("RGB", (edge, edge))
+            shown = image.convert("RGB")
+            shown.thumbnail((edge, edge))
+            shown.save(prints / entry["small"], quality=76)
+
+
 def drifted(path, motion, whole, count):
     """What page takes as moving for each of count frames of a still photograph's slow move: the part of the
     print at path asked for, carried where the move takes it. The carousel's picture shows the part whole of

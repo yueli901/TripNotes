@@ -333,7 +333,7 @@ class Service(unittest.TestCase):
         cover = next(p["file"] for p in one["posters"] if "file" in p)
         self.assertEqual(self.call("PUT", "/v1/trips/example/days/2025-12-03/choice", dict(cover=cover, look="film"))[0], 200)
         self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["chosen"], cover)
-        for name in [*one["looks"][1]["files"], "small/" + cover, "small/" + one["looks"][1]["files"][0], "small/carousel/01.jpg"]:
+        for name in [*one["looks"][1]["files"], "small/" + cover, "small/" + one["looks"][1]["files"][0], "small/carousel/01.jpg", one["passed"][0]["small"]]:
             status, picture, response = self.call("GET", f"/v1/trips/example/days/2025-12-03/{name}")
             self.assertEqual((status, response.getheader("Content-Type"), picture), (200, "image/jpeg", (served / name).read_bytes()), name)
         self.assertEqual(self.call("GET", "/v1/trips/example/days/2025-12-03/looks/film/../../day.private.json")[0], 404)

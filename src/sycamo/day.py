@@ -100,7 +100,7 @@ def story_digest(story, when):
     return hashlib.sha256(json.dumps(own, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=(), off=()):
+def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party=(), off=(), listed=()):
     """The best photographs of a day in the order they were taken, each with the rule that chose it,
     and every other candidate with the reason it was passed over. One pick leads the day's posters.
 
@@ -114,10 +114,13 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
     with what the travellers add to it, as seen tells, and one seen holds back stays out. So does one
     that shows the same travellers as a chosen photograph of its moment within WINDOW seconds. The best
     pick that may lead the day leads it. Without party, only a photograph the person chose to lead does.
-    off names the rules of MODULES that are switched off.
+    off names the rules of MODULES that are switched off. listed, the numbers of the photographs a person set
+    as the day's picks under its own entry of the story, makes them the picks, and every other photograph
+    is passed over for them.
     """
     from .curate import merit, subject
     omitted = {int(n) for n in story.get("omit", {})}
+    listed = {int(n) for n in listed}
     candidates = [r for r in rows if "file" in r and r["number"] not in omitted]
     by_number = {r["number"]: r for r in candidates}
     x = {n: seen(r, party) for n, r in by_number.items()} if party else {}
@@ -131,9 +134,11 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
 
     def own(r):
         n = r["number"]
+        if listed and n not in listed:
+            return None
         return ("lead" if n in story.get("lead", []) else "cover" if n == story.get("cover")
                 else "featured" if n in story.get("feature", []) else "kept" if n in story.get("keep", [])
-                else "posted" if r["sha256"] in shown else None)
+                else "posted" if r["sha256"] in shown else "chosen" if listed else None)
 
     def near(r):
         found, like = likeness(r, [by_number[c] for c in chosen], vectors)
@@ -148,13 +153,15 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
                 if by_number[c]["scene"] == r["scene"] and x[c]["travellers"] == x[n]["travellers"] and by_number[c].get("time")]
         return next(((c, gap) for c, gap in gaps if gap <= WINDOW), None)
 
-    order = ("lead", "cover", "featured", "kept", "posted")
+    order = ("lead", "cover", "featured", "kept", "posted", "chosen")
     chosen, passed = {}, {}
     mine = sorted((r for r in candidates if own(r)), key=lambda r: (order.index(own(r)), -score(r), r["number"]))
     for r in mine + sorted((r for r in candidates if not own(r)), key=lambda r: (-score(r), r["number"])):
         n, found = r["number"], near(r)
         held = sum(by_number[c]["scene"] == r["scene"] for c in chosen)
-        if party and x[n]["held"] and not own(r) and "held" not in off:
+        if listed and n not in listed:
+            passed[n] = dict(reason="the day lists its own picks")
+        elif party and x[n]["held"] and not own(r) and "held" not in off:
             passed[n] = dict(reason=x[n]["held"])
         elif len(chosen) >= most:
             passed[n] = dict(reason="the day is full")
@@ -189,7 +196,8 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
 
     timed = sorted(chosen.items(), key=lambda c: (by_number[c[0]].get("time") or "", c[0]))
     return ([entry(n, rule) for n, rule in timed],
-            [dict(number=n, score=round(score(by_number[n]), 3), **why, **evidence(n)) for n, why in sorted(passed.items())])
+            [dict(number=n, time=by_number[n].get("time"), score=round(score(by_number[n]), 3), **why, **evidence(n))
+             for n, why in sorted(passed.items())])
 
 
 def food(chosen, passed, rows, story, vectors, most=MOST, share=SHARE, off=()):
@@ -288,7 +296,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
     from .essay import order
     from .itinerary import survey
     from .lodging import hidden, public
-    from .looks import dress, looks, previews
+    from .looks import dress, looks, passed_over, previews
     from .poster import BASE, render, templates
     from .project import latest, locked, settings
     from .record import carriers, device
@@ -345,7 +353,8 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
             party = [] if "travellers" in off else sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
             vectors = features(folder)
-            chosen, passed = picks(rows, story, shown, vectors, party=party, off=off)
+            listed = story.get("days", {}).get(when.isoformat(), {}).get("picks", [])
+            chosen, passed = picks(rows, story, shown, vectors, party=party, off=off, listed=listed)
             plates, left = food(chosen, passed, rows, story, vectors, off=off)
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
@@ -403,6 +412,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                 day["looks"] += [dict(id=t["id"], version=t["version"], name=t["name"], files=dress(t, shown, temp, {**BASE, **design}, day["carousel"]))
                                  for t in looks()]
             previews(temp, [p["file"] for p in day["posters"] if "file" in p] + [f for look in day["looks"] for f in look["files"]])
+            passed_over(temp, folder, passed, by_number)
             day["previews"] = "small"
             if "video" not in off:
                 from .video import film
