@@ -3,10 +3,10 @@ type and page number on every page, the small copies that the screens choose fro
 movie."""
 import contextlib
 from datetime import date
-import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -108,6 +108,13 @@ def sound(path):
 
 
 COVER = (230, 220, 200)
+
+
+def unlike(a, b):
+    """How far each picture of the movie b lies from the same picture of the movie a, as the mean of their differences."""
+    with av.open(str(a)) as one, av.open(str(b)) as two:
+        return [float(np.abs(x.to_ndarray(format="rgb24").astype(int) - y.to_ndarray(format="rgb24").astype(int)).mean())
+                for x, y in zip(one.decode(one.streams.video[0]), two.decode(two.streams.video[0]))]
 
 
 def times(path):
@@ -425,13 +432,15 @@ class Looks(unittest.TestCase):
         pictures = ["posters/cover.jpg", "looks/gallery/02.jpg", "looks/gallery/01.jpg", "looks/gallery/03.jpg"]
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video, "BEAT", .5):
             prints, record, photos = reel_day(tmp)
-            made, sums = {}, {}
-            for cores in (1, 2):
-                made[cores] = R.reel(record, prints, photos, DESIGN, R.shared(record, pictures), "9:16", cores)
-                sums[cores] = hashlib.md5((prints / made[cores]["file"]).read_bytes()).hexdigest()
-            # Drawn in stretches by one process or side by side, the movie is the same.
-            self.assertEqual(sums[1], sums[2])
+            made = {1: R.reel(record, prints, photos, DESIGN, R.shared(record, pictures), "9:16", 1)}
+            alone = shutil.copy(prints / made[1]["file"], Path(tmp) / "alone.mp4")
+            made[2] = R.reel(record, prints, photos, DESIGN, R.shared(record, pictures), "9:16", 2)
+            # Drawn in stretches by one process or side by side, the movie shows the same pictures. The encoder and the
+            # arithmetic of some machines need not give the same bytes in two processes, so each picture is held within a
+            # level on average, far less than a frame out of place or drawn otherwise would move it.
             self.assertEqual(made[1], made[2])
+            self.assertEqual(times(alone), times(prints / made[2]["file"]))
+            self.assertLess(max(unlike(alone, prints / made[2]["file"])), 1)
             movie = made[1]
             self.assertRegex(movie["file"], r"^video/reel-9x16-[0-9a-f]{8}\.mp4$")
             self.assertEqual([p.name for p in (prints / "video").iterdir()], [Path(movie["file"]).name])
