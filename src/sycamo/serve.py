@@ -38,6 +38,8 @@ from uuid import uuid4
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TRIP = re.compile(r"[a-z0-9-]{1,40}")
 SHA = re.compile(r"[0-9a-f]{64}")
+# What a day read of the story, as its record names it.
+TOLD = re.compile(r"[0-9a-f]{16}")
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 # The folder beside the devices' folders that holds the frames of a trip's clips, which no device takes as its name.
@@ -488,11 +490,16 @@ class Handler(BaseHTTPRequestHandler):
                               and j["state"] in ("queued", "running")), None)
                 return self.reply(202, asked or jobs.add(parts[1], "reel", options))
             if rest[2:] == ["story"] and method == "POST":
-                told = said(self.body())
+                told, base = said(self.body())
+                from .day import story_digest
                 from .project import latest
                 with jobs.lock:
                     self.idle(parts[1], project)
                     story = json.loads(latest(project).read_text(encoding="utf8"))
+                    # A device changes the words and picks of the day as it was made, so once what the day reads of the
+                    # story has changed, by another device or a prepare, the change could undo one it never saw.
+                    if story_digest(story, rest[1]) != base:
+                        raise Refused(409, "the day's story changed since the version shown: open the day again once it is made again")
                     write(project / "story.private.json", retold(story, rest[1], told))
                 return self.reply(200, dict(saved=now()))
             if rest[2:] == ["choice"] and method == "GET":
@@ -706,11 +713,13 @@ def carried(choice, day):
 
 
 def said(given):
-    """A device's change to a day's entry of the story: its title, line in Latin letters and city, each as
-    words, empty to take it away, the captions of its photographs as words by their SHA-256, and its picks as
-    SHA-256 in their order."""
-    if not given or set(given) - {"title", "latin", "city", "captions", "picks"}:
+    """A device's change to a day's entry of the story and its base: its title, line in Latin letters and city,
+    each as words, empty to take it away, the captions of its photographs as words by their SHA-256, and its
+    picks as SHA-256 in their order, with base, what the day shown read of the story as its record says."""
+    if not set(given) - {"base"} or set(given) - {"title", "latin", "city", "captions", "picks", "base"}:
         raise Refused(400, "a day's entry of the story takes title, latin, city, captions and picks")
+    if not isinstance(given.get("base"), str) or not TOLD.fullmatch(given["base"]):
+        raise Refused(400, "base is what the day shown read of the story, as its record's story gives it")
     if any(not isinstance(given[key], str) for key in ("title", "latin", "city") if key in given):
         raise Refused(400, "title, latin and city are words")
     captions = given.get("captions", {})
@@ -720,7 +729,7 @@ def said(given):
     if "picks" in given and (not isinstance(picks, list) or not picks or len(set(map(str, picks))) < len(picks)
                              or not all(isinstance(h, str) and SHA.fullmatch(h) for h in picks)):
         raise Refused(400, "picks lists photographs of the day by their SHA-256, each once")
-    return given
+    return {k: v for k, v in given.items() if k != "base"}, given["base"]
 
 
 def retold(story, date, told):

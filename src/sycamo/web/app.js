@@ -47,6 +47,8 @@ async function api(path, options = {}) {
   return data;
 }
 const send = (path, method, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+// Whether the service refused a change to a day's story because what the day shown read of it has changed since.
+const elsewhere = err => err.status === 409 && /^the day's story changed/.test(err.message);
 const post = (path, body) => send(path, "POST", body);
 
 function signIn() {
@@ -549,12 +551,12 @@ async function day(name, date) {
     swapper.close();
     clearTimeout(timer);
     try {
-      await post(`trips/${name}/days/${date}/story`, {picks: record.picks.map(p => p.sha256 === out ? taken : p.sha256)});
+      await post(`trips/${name}/days/${date}/story`, {picks: record.picks.map(p => p.sha256 === out ? taken : p.sha256), base: record.story});
       const kept = standing();
       await store({...kept, order: kept.order.map(id => (id === out ? taken : id)), drop: kept.drop.filter(id => id !== taken)});
       sessionStorage.setItem(`at:${name}/${date}`, taken);
       await build(name, date);
-    } catch (err) { note.textContent = "没换成：" + err.message; }
+    } catch (err) { note.textContent = elsewhere(err) ? "这一天刚在别处改过，没换成，等它重新做好后再换。" : "没换成：" + err.message; }
   };
   $("zip").onclick = async () => {
     const button = $("zip"), list = slides();
@@ -666,7 +668,20 @@ async function day(name, date) {
   // story, so a key the book also reads is left as it was.
   const box = $("words"), retitle = $("retitle"), fields = [...box.querySelectorAll("[data-was]")];
   const changed = () => fields.filter(f => f.value.trim() !== f.dataset.was);
-  box.oninput = () => { retitle.hidden = !changed().length; };
+  // Words a save could not keep, as the day changed elsewhere meanwhile, stay on this device under the day and come
+  // back into their fields when it is opened again, until they are saved or typed back to the day's own.
+  const draft = `words:${name}/${date}`, typed = JSON.parse(sessionStorage.getItem(draft) || "null");
+  for (const f of typed ? fields : []) {
+    const value = f.dataset.sha ? (typed.captions || {})[f.dataset.sha] : typed[f.dataset.key];
+    if (value === undefined || value === f.dataset.was) continue;
+    f.value = value;
+    f.closest("details")?.setAttribute("open", "");
+  }
+  retitle.hidden = !changed().length;
+  box.oninput = () => {
+    retitle.hidden = !changed().length;
+    if (retitle.hidden) sessionStorage.removeItem(draft);
+  };
   box.onkeydown = e => {
     if (e.key !== "Enter" || !e.target.matches("input")) return;
     e.preventDefault();
@@ -674,14 +689,20 @@ async function day(name, date) {
   };
   retitle.onclick = async () => {
     retitle.disabled = true;
+    const told = {}, lines = {};
+    for (const f of changed()) {
+      if (f.dataset.sha) lines[f.dataset.sha] = f.value.trim(); else told[f.dataset.key] = f.value.trim();
+    }
+    const said = Object.keys(lines).length ? {...told, captions: lines} : told;
     try {
-      const told = {}, lines = {};
-      for (const f of changed()) {
-        if (f.dataset.sha) lines[f.dataset.sha] = f.value.trim(); else told[f.dataset.key] = f.value.trim();
-      }
-      await post(`trips/${name}/days/${date}/story`, Object.keys(lines).length ? {...told, captions: lines} : told);
+      await post(`trips/${name}/days/${date}/story`, {...said, base: record.story});
+      sessionStorage.removeItem(draft);
       await build(name, date);
-    } catch (err) { note.textContent = "文字没存上：" + err.message; retitle.disabled = false; }
+    } catch (err) {
+      if (elsewhere(err)) sessionStorage.setItem(draft, JSON.stringify(said));
+      note.textContent = elsewhere(err) ? "这一天刚在别处改过，你写的字还留着，等它重新做好后看一眼再存。" : "文字没存上：" + err.message;
+      retitle.disabled = false;
+    }
   };
   $("again").onclick = () => build(name, date);
   const redo = $("redo");
@@ -698,6 +719,7 @@ async function day(name, date) {
   track(t, wait);
   paint(false);
   if (choice.recheck) note.textContent = "之前存的页面对不上重做后的这一天，请再看一遍要哪几页。";
+  else if (!retitle.hidden) note.textContent = "上次没存上的字还在这里，看一眼再存。";
   const landing = sessionStorage.getItem(`at:${name}/${date}`);
   if (landing) {
     sessionStorage.removeItem(`at:${name}/${date}`);

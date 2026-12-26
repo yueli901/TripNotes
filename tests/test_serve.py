@@ -292,10 +292,11 @@ class Service(unittest.TestCase):
         self.assertNotIn("recheck", self.call("GET", choice)[1])
 
     def test_a_days_words_and_picks_are_told_by_photograph_and_kept_by_their_numbers_now(self):
+        from sycamo.day import story_digest
         from sycamo.record import carry
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
         told = "/v1/trips/coast/days/2025-12-03/story"
-        self.assertEqual(self.call("POST", told, dict(title="海"))[:2], (404, dict(error="prepare the trip first")))
+        self.assertEqual(self.call("POST", told, dict(title="海", base="0" * 16))[:2], (404, dict(error="prepare the trip first")))
         project = self.root / "trips" / "coast" / "project"
         project.mkdir()
         (project / "project.private.json").write_text("{}", encoding="utf8")
@@ -303,30 +304,43 @@ class Service(unittest.TestCase):
         story = project / "story.private.json"
         S.write(story, dict(title="海边", keep=[2], sources=dict(photos=[a, b, c]),
                             days={"2025-12-03": dict(title="旧的", city="Vila", captions={"1": "风", "3": "浪"}), "2025-12-04": dict(title="别的")}))
-        self.assertEqual(self.call("POST", told, dict(title=" 新的 ", city="", captions={a: " ", c: "雾散了"}, picks=[c, a]))[0], 200)
+        # What a day shown read of the story, as its record names it.
+        seen = lambda when="2025-12-03": story_digest(S.read(story), when)
+        shown = seen()
+        self.assertEqual(self.call("POST", told, dict(title=" 新的 ", city="", captions={a: " ", c: "雾散了"}, picks=[c, a], base=shown))[0], 200)
         kept = S.read(story)
         self.assertEqual((kept["keep"], kept["days"]), ([2], {"2025-12-03": dict(title="新的", captions={"3": "雾散了"}, picks=[3, 1]),
                                                               "2025-12-04": dict(title="别的")}))
+        # A device that still shows the day as it was before is refused, so that it undoes no change it never saw, and
+        # a change to another day leaves what this one read as it was.
+        self.assertEqual(self.call("POST", told, dict(title="旧的", base=shown))[:2],
+                         (409, dict(error="the day's story changed since the version shown: open the day again once it is made again")))
+        now = seen()
+        self.assertEqual(self.call("POST", "/v1/trips/coast/days/2025-12-04/story", dict(title="又一天", base=seen("2025-12-04")))[0], 200)
+        self.assertEqual(seen(), now)
         # A photograph taken before all the others is numbered first by the next prepare, and a photograph told by its
         # SHA-256 is then kept by its number now, where the number of the day shown would name another.
         rows = [dict(number=n, sha256=h) for n, h in enumerate([x, a, b, c], 1)]
-        S.write(story, carry(kept, rows))
-        self.assertEqual(self.call("POST", told, dict(captions={b: "灯下"}))[0], 200)
+        S.write(story, carry(S.read(story), rows))
+        self.assertEqual(self.call("POST", told, dict(captions={b: "灯下"}, base=now))[0], 409)
+        self.assertEqual(self.call("POST", told, dict(captions={b: "灯下"}, base=seen()))[0], 200)
         self.assertEqual(S.read(story)["days"]["2025-12-03"], dict(title="新的", captions={"4": "雾散了", "3": "灯下"}, picks=[4, 2]))
         for wrong in (dict(), dict(note="x"), dict(title=3), dict(captions=[a]), dict(captions={"12": "x"}), dict(captions={a: 1}),
-                      dict(picks=[]), dict(picks=[a, a]), dict(picks=[3]), dict(picks=a), b"[]"):
+                      dict(picks=[]), dict(picks=[a, a]), dict(picks=[3]), dict(picks=a)):
+            self.assertEqual(self.call("POST", told, dict(wrong, base=seen()))[0], 400, wrong)
+        for wrong in (dict(title="海"), dict(title="海", base=None), dict(title="海", base=seen().upper()), dict(title="海", base=seen()[:15]), b"[]"):
             self.assertEqual(self.call("POST", told, wrong)[0], 400, wrong)
         gone = hashlib.sha256(b"gone").hexdigest()
-        self.assertEqual(self.call("POST", told, dict(picks=[a, gone]))[:2],
+        self.assertEqual(self.call("POST", told, dict(picks=[a, gone], base=seen()))[:2],
                          (409, dict(error="a photograph named is no longer in the trip: open the day again")))
         # Neither the day's entry nor the whole story is written while a job runs on the trip, as a prepare writes the story.
         self.server.jobs.active = "coast"
-        refused = [self.call("POST", path, body)[0] for path, body in ((told, dict(title="海")), ("/v1/trips/coast/story", S.read(story)))]
+        refused = [self.call("POST", path, body)[0] for path, body in ((told, dict(title="海", base=seen())), ("/v1/trips/coast/story", S.read(story)))]
         self.server.jobs.active = "elsewhere"
-        self.assertEqual((refused, self.call("POST", told, dict(title="海"))[0]), ([409, 409], 200))
+        self.assertEqual((refused, self.call("POST", told, dict(title="海", base=seen()))[0]), ([409, 409], 200))
         self.server.jobs.active = None
         S.write(story, dict(S.read(story), sources={}))
-        self.assertEqual(self.call("POST", told, dict(title="海"))[:2], (409, dict(error="prepare the trip first")))
+        self.assertEqual(self.call("POST", told, dict(title="海", base=seen()))[:2], (409, dict(error="prepare the trip first")))
 
     def test_the_share_of_a_made_day_in_a_look_is_made_live_by_a_job_of_its_own(self):
         from sycamo.looks import looks
