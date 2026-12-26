@@ -24,6 +24,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import shutil
+import sys
 from uuid import uuid4
 
 import numpy as np
@@ -314,9 +315,11 @@ def live(look, day, prints, photos, design, carousel, cores=None):
                                temp / Path(shown["file"]).name)
         cores = cores or (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
         if len(tasks) > 1 and cores > 1:
-            # Fresh processes, one for each page: a fork of one whose OpenCV or encoder has started its threads can wait
-            # forever on their locks, and a process that drew pages before holds the memory they took.
-            with ProcessPoolExecutor(min(len(tasks), cores), mp_context=multiprocessing.get_context("spawn"), max_tasks_per_child=1) as pool:
+            # Fresh processes, one for each page where Python can give one (3.11 on): a fork of one whose OpenCV or encoder
+            # has started its threads can wait forever on their locks, and a process that drew pages before holds the memory
+            # they took.
+            fresh = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
+            with ProcessPoolExecutor(min(len(tasks), cores), mp_context=multiprocessing.get_context("spawn"), **fresh) as pool:
                 results = dict(zip(tasks, pool.map(moved, tasks.values())))
         else:
             results = {name: moved(task) for name, task in tasks.items()}

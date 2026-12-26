@@ -221,7 +221,7 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", days + "looks/film/live")[:2], (202, waiting))
         S.write(self.root / "jobs" / "0123456789ab.json", dict(waiting, state="done"))
         job = self.wait(self.call("POST", days + "looks/film/live")[1])
-        self.assertEqual((job["state"], job["exit"], job["command"]), ("done", 0, ["live", str(trip / "project"), "2025-12-03", "film"]), job.get("log"))
+        self.assertEqual((job["state"], job["exit"], job["command"]), ("done", 0, ["live", str(self.server.root / "trips" / "coast" / "project"), "2025-12-03", "film"]), job.get("log"))
         record = json.loads((folder / "day.private.json").read_text(encoding="utf8"))
         self.assertEqual(record["looks"][1], dict(id="film", version=film["version"], name=film["name"], files=[], live={}))
         self.assertEqual(self.call("GET", days + "looks/film/live/01.mov")[:2], (404, dict(error="not made yet")))
