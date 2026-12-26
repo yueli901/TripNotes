@@ -353,14 +353,18 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
             spans = carriers(story.get("carriers") or {}, {device(s) for r in photos for s in r.get("sources", [r])}, members)
             party = [] if "travellers" in off else sorted({m[1] for r in photos for m in r.get("members", []) if m[1]})
             vectors = features(folder)
-            listed = story.get("days", {}).get(when.isoformat(), {}).get("picks", [])
-            chosen, passed = picks(rows, story, shown, vectors, party=party, off=off, listed=listed)
+            told = story.get("days", {}).get(when.isoformat(), {})
+            chosen, passed = picks(rows, story, shown, vectors, party=party, off=off, listed=told.get("picks", []))
             plates, left = food(chosen, passed, rows, story, vectors, off=off)
             found = moments(rows, halts, notes, spans, chosen)
             for m in found:
                 for p in chosen:
                     if p["number"] in m["picks"]:
                         p.update(moment=m["moment"], place=m["place"])
+            said = {str(n): " ".join(v.split()) for n, v in (told.get("captions") or {}).items() if isinstance(v, str)}
+            for p in chosen:
+                if said.get(str(p["number"])):
+                    p["caption"] = said[str(p["number"])]
             by_number = {r["number"]: r for r in rows}
             selected = [by_number[p["number"]] for p in chosen]
             # Copies taken before the picks develop, so that a photograph of the food page keeps its still
@@ -382,7 +386,6 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                     shutil.copyfile(temp / "develop" / r["file"], temp / p["print"])
                     p.update({key: r[key] for key in ("width", "height", "people", "faces", "development") if key in r})
                 shutil.rmtree(temp / "develop")
-            told = story.get("days", {}).get(when.isoformat(), {})
             window = story.get("window")
             dated = sorted({day_of(r) for r in photos if r.get("time")})
             issue = ((when - date.fromisoformat(window[0])).days + 1 if window

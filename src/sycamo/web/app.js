@@ -29,6 +29,8 @@ const SWITCHES = {travellers: ["认出旅伴", "按标过的脸认出谁是旅�
   motion: ["画面动起来", "视频里的静态照片缓缓推近旅途中反复出现的人，照片里没有这样的人就从中间拉远，前后两张交叠着淡入淡出"],
   live: ["实况", "组图里有照片的图都做成实况照片，播放照片自己的动态部分，或者它在视频里的缓缓移动，别的样式在 iPhone 上存进相册时也做成实况"]};
 const ASKED = ["essay"];
+// The size of a picture of the share, in which a page of the carousel gives the place of its photograph.
+const PAGE = [1440, 1920];
 const WEEK = "日一二三四五六";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const weekday = d => "周" + WEEK[new Date(d + "T12:00:00").getDay()];
@@ -267,6 +269,21 @@ async function day(name, date) {
   const reasons = {};
   for (const p of record.passed) reasons[p.reason] = (reasons[p.reason] || 0) + 1;
   const video = record.video && record.video.file;
+  // A city the day was given of its own, apart from the trip's, which the day's pages print when it has one.
+  const city = record.city && record.city !== t.city ? record.city : "";
+  const said = Object.fromEntries(record.picks.map(p => [p.number, p]));
+  // A square of a page's small picture around its photograph, where the page sets it on paper.
+  const square = c => {
+    const [l, t, w, h] = c.rect || [0, 0, ...PAGE], side = 48, k = side / Math.min(w, h);
+    return `background-image:url("${small(c.file)}");background-size:${PAGE[0] * k}px ${PAGE[1] * k}px;`
+      + `background-position:${-(l + (w - side / k) / 2) * k}px ${-(t + (h - side / k) / 2) * k}px`;
+  };
+  const lines = record.carousel.filter(c => said[c.number]).map((c, k) => {
+    const p = said[c.number];
+    return `<label class="caption"><i class="thumb" style="${esc(square(c))}"></i>
+      <input data-number="${p.number}" data-was="${esc(p.caption || "")}" value="${esc(p.caption || "")}" placeholder="${esc(p.place || "写一句")}"
+        maxlength="40" enterkeyhint="done" aria-label="第 ${k + 1} 张照片的一句"></label>`;
+  }).join("");
   view.innerHTML = `<nav class="crumbs"><a href="#/trip/${esc(name)}">‹ ${esc(t.title)}</a></nav>
     <section class="studio">
       <div class="stage"><div class="frame"><div class="slides" id="slides"></div>
@@ -276,8 +293,14 @@ async function day(name, date) {
         <p class="quiet note" id="note"></p></div>
       <div class="panel">
         <p class="eyebrow">${dotted(date)} ${weekday(date)} · ${record.picks.length} 张精选${record.food && record.food.photos.length ? ` · 美食 ${record.food.photos.length} 张` : ""}</p>
-        <div class="titled"><input id="title" class="title" value="${esc(record.title || "")}" placeholder="给这一天起个标题" maxlength="40" enterkeyhint="done" aria-label="这一天的标题">
-          <button id="retitle" class="small" hidden>保存，重做这一天</button></div>
+        <div class="words" id="words"><input id="title" class="title" data-key="title" data-was="${esc(record.title || "")}" value="${esc(record.title || "")}"
+            placeholder="给这一天起个标题" maxlength="40" enterkeyhint="done" aria-label="这一天的标题">
+          <div class="lines"><input class="line latin" data-key="latin" data-was="${esc(record.latin || "")}" value="${esc(record.latin || "")}"
+              placeholder="外文的一行" maxlength="40" enterkeyhint="done" aria-label="外文的一行">
+            <input class="line" data-key="city" data-was="${esc(city)}" value="${esc(city)}" placeholder="${esc(t.city || "城市")}" maxlength="40"
+              enterkeyhint="done" aria-label="城市"></div>
+          ${lines ? `<details class="fold near"><summary>每张照片写一句<small>印在它那一页上，不写就印地名或城市</small></summary><div class="captions">${lines}</div></details>` : ""}
+          <button id="retitle" class="small" hidden>保存文字，重做这一天</button></div>
         ${stale(made) ? `<div class="notice"><span>${stale(made)}</span><button id="redo" class="small">重做这一天</button></div>` : ""}
         <h3>封面</h3><div class="strip" id="covers"></div>
         <h3>样式</h3><div class="strip" id="looks"></div>
@@ -561,20 +584,31 @@ async function day(name, date) {
   pagesBox.addEventListener("touchend", lift);
   pagesBox.addEventListener("touchcancel", e => { if (press) { clearTimeout(press.timer); press.moved = true; lift(e); } });
 
-  const title = $("title"), retitle = $("retitle");
-  title.oninput = () => { retitle.hidden = title.value.trim() === (record.title || ""); };
-  title.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); if (!retitle.hidden) retitle.click(); else title.blur(); } };
+  // The day's words: its title, its line in Latin letters, its city and a line for each photograph. Only the words
+  // changed are written into the day's entry of the story, so a key the book also reads is left as it was.
+  const box = $("words"), retitle = $("retitle"), fields = [...box.querySelectorAll("[data-was]")];
+  const changed = () => fields.filter(f => f.value.trim() !== f.dataset.was);
+  box.oninput = () => { retitle.hidden = !changed().length; };
+  box.onkeydown = e => {
+    if (e.key !== "Enter" || !e.target.matches("input")) return;
+    e.preventDefault();
+    if (changed().length) retitle.click(); else e.target.blur();
+  };
   retitle.onclick = async () => {
     retitle.disabled = true;
     try {
-      const story = await api(`trips/${name}/story`), words = title.value.trim();
+      const story = await api(`trips/${name}/story`);
       story.days = story.days || {};
-      const own = {...(story.days[date] || {})};
-      if (words) own.title = words; else delete own.title;
+      const own = {...(story.days[date] || {})}, lines = {...(own.captions || {})};
+      for (const f of changed()) {
+        const [into, key] = f.dataset.number ? [lines, f.dataset.number] : [own, f.dataset.key], words = f.value.trim();
+        if (words) into[key] = words; else delete into[key];
+      }
+      if (Object.keys(lines).length) own.captions = lines; else delete own.captions;
       story.days[date] = own;
       await post(`trips/${name}/story`, story);
       await build(name, date);
-    } catch (err) { note.textContent = "标题没存上：" + err.message; retitle.disabled = false; }
+    } catch (err) { note.textContent = "文字没存上：" + err.message; retitle.disabled = false; }
   };
   $("again").onclick = () => build(name, date);
   const redo = $("redo");

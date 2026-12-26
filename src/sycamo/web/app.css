@@ -74,8 +74,18 @@ label { display: block; font-size: 13px; color: var(--soft); margin: 12px 0 4px;
 .title::placeholder { color: var(--faint); }
 .title:hover { border-bottom-color: var(--line); }
 .title:focus { outline: none; border-bottom-color: var(--accent); }
-.titled { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.titled .title { flex: 1 1 260px; }
+.lines { display: flex; gap: 18px; flex-wrap: wrap; }
+.line { flex: 2 1 0; min-width: 0; width: auto; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0; color: var(--soft); }
+.line.latin { flex-grow: 3; font-family: var(--latin); font-style: italic; font-size: 18px; }
+.line::placeholder { color: var(--faint); }
+.line:hover { border-bottom-color: var(--line); }
+.line:focus { outline: none; border-bottom-color: var(--accent); color: var(--ink); }
+details.fold.near { border-top: 0; padding: 0; margin: 12px 0 0; }
+.captions { margin-top: 10px; }
+.caption { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.caption .thumb { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 8px; background-color: var(--line); background-repeat: no-repeat; }
+.caption input { padding: 8px 12px; }
+.words #retitle { margin-top: 14px; }
 .notice { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--tint); color: var(--ink); border-radius: 14px; padding: 12px 16px; margin: 16px 0 0; font-size: 14px; }
 
 .strip { display: flex; gap: 12px; overflow-x: auto; padding: 4px 36px 10px 4px; margin: 0 -4px; scrollbar-width: thin;
@@ -121,6 +131,7 @@ details.fold summary { cursor: pointer; font-size: 14px; color: var(--soft); lis
 details.fold summary::-webkit-details-marker { display: none; }
 details.fold summary::before { content: "+"; display: inline-block; width: 16px; color: var(--faint); }
 details.fold[open] summary::before { content: "−"; }
+details.fold summary small { margin-left: 8px; font-size: 12px; color: var(--faint); }
 .switch { display: flex; gap: 10px; align-items: baseline; margin: 12px 0; font-size: 15px; color: var(--ink); }
 .switch input { width: auto; accent-color: var(--accent); }
 .switch small { color: var(--soft); font-size: 13px; }

@@ -197,7 +197,7 @@ def fields(day, slot=None):
         found["itinerary"] = "\n".join(f"{clock}  {name}" for clock, name, _, _ in stops(day)[:4])
     if slot:
         pick = slot["pick"]
-        found.update(time=(pick.get("time") or "")[11:16], spot=shown(pick.get("place")), numeral=roman(slot["index"]),
+        found.update(time=(pick.get("time") or "")[11:16], spot=pick.get("caption") or shown(pick.get("place")), numeral=roman(slot["index"]),
                      n=slot["index"] + 1, **{k: pick.get("exif", {}).get(k, "") for k in EXPOSURE})
     return found
 

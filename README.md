@@ -175,7 +175,7 @@ Each successful build moves the previous edition into a timestamped folder. A fa
 | Key | Meaning |
 | --- | --- |
 | `window` | First and last day of the trip, inclusive. A day runs to 03:00 the next morning |
-| `days` | Per date: `title`, `latin` subtitle, `theme`, the `city` that groups days and is printed on the diagram of the whole trip, `events`, short labels printed on the day page, or under the diary heading when the day has no day page, and `picks`, the photographs by number that `sycamo day` takes as the day's picks, which the book never reads |
+| `days` | Per date: `title`, `latin` subtitle, `theme`, the `city` that groups days and is printed on the diagram of the whole trip, `events`, short labels printed on the day page, or under the diary heading when the day has no day page, `picks`, the photographs by number that `sycamo day` takes as the day's picks, and `captions`, words by photograph number that the day's pictures to share print in place of the photograph's stop, neither of which the book reads |
 | `chapters` | Chapter starts by photograph number, with titles and hand-picked quotes such as `{"range": "1.4-8", "with": 3}` |
 | `cover` | Cover photograph |
 | `lead` | Photographs that lead their day in `sycamo day`: each is chosen and goes into the first slot of each poster where it fits, the best-scoring when a day has several |

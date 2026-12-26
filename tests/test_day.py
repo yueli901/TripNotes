@@ -103,6 +103,12 @@ class Posters(unittest.TestCase):
         self.assertIsNone(P.words(["{title}", "{place}", "{city}"], found, ["望湖台"]))
         self.assertEqual(P.words(["{latin}", "{city}"], dict(latin="Serra", city="Vila"), ["Serra"]), "Vila")
 
+    def test_a_photographs_own_words_stand_for_its_stop_on_its_page(self):
+        day = dict(date="2026-03-12", stops=[])
+        pick = dict(number=4, time="2026-03-12T09:30:00+08:00", place="望湖台")
+        self.assertEqual(P.fields(day, dict(pick=pick, index=0))["spot"], "望湖台")
+        self.assertEqual(P.fields(day, dict(pick=dict(pick, caption="雾散了"), index=0))["spot"], "雾散了")
+
     def test_a_rule_that_goes_with_a_title_is_left_out_when_the_title_has_no_words(self):
         template = dict(id="t", version=1, name="t", canvas=[200, 100], ground="white", elements=[
             dict(kind="text", name="title", text=["{title}"], box=[10, 10, 180, 40], size=30, colour="black"),
@@ -638,6 +644,7 @@ class Day(unittest.TestCase):
             left, taken = picks[0]["number"], day["passed"][0]["number"]
             mine = [taken] + [p["number"] for p in picks[1:]]
             told.setdefault("days", {}).setdefault("2025-12-03", {})["picks"] = mine
+            told["days"]["2025-12-03"]["captions"] = {str(n): f" 海风  {k} " for k, n in enumerate(mine)}
             (root / "story.private.json").write_text(json.dumps(told, ensure_ascii=False), encoding="utf8")
             listed = Path(tmp) / "listed"
             quiet(command, ["day", str(root), "2025-12-03", "--out", str(listed), "--templates", "magazine", "--disable", "video", "--disable", "live", "--disable", "looks"])
@@ -646,6 +653,11 @@ class Day(unittest.TestCase):
             self.assertEqual(next(p["rule"] for p in third["picks"] if p["number"] == taken), "chosen")
             self.assertEqual(next(p["reason"] for p in third["passed"] if p["number"] == left), "the day lists its own picks")
             self.assertTrue((listed / "small" / "passed" / f"{left}.jpg").is_file())
+            # Its words for each photograph stand in the pick with their spaces made single, and on the photograph's page.
+            self.assertEqual({p["number"]: p["caption"] for p in third["picks"]}, {n: f"海风 {k}" for k, n in enumerate(mine)})
+            matted = [c for c in third["carousel"] if c.get("mat")]
+            self.assertTrue(matted)
+            self.assertTrue(all(f"海风 {mine.index(c['number'])}" in c["words"][0] for c in matted))
             self.assertNotEqual(third["story"], second["story"])
             with self.assertRaisesRegex(ValueError, "No poster template nonesuch"):
                 D.make(root, date(2025, 12, 3), Path(tmp) / "none", only=["nonesuch"])
