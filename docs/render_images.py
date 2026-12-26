@@ -83,6 +83,20 @@ def readme(book):
     save(table(pair, [(40, 40), (1020, 40)], (2000, max(im.height for im in pair) + 80)), "before-after.jpg")
 
 
+def card(spreads, out):
+    image = table([spread(spreads, 0, 540)], [(612, 132)], (1200, 630), SITE_PAPER)
+    draw = ImageDraw.Draw(image)
+    draw.text((72, 92), "YUE LI  ·  LABS", font=bodoni(21, opsz=11), fill=ACCENT)
+    draw.text((66, 120), "Sycamo", font=bodoni(118), fill=INK)
+    lines = ("Take photos as you travel.", "Say a few words along the way.",
+             "Come home to a travel book", "that feels handmade.")
+    for k, line in enumerate(lines):
+        draw.text((72, 292 + 46 * k), line, font=bodoni(34, italic=True, opsz=36), fill=INK)
+    draw.text((72, 540), "Source available  ·  github.com/yueli901/Sycamo", font=bodoni(21, opsz=11), fill=MUTED)
+    image.save(out / "og.jpg", quality=88, optimize=True, progressive=True)
+    print(out / "og.jpg")
+
+
 def site(book, themes, out):
     img = out / "img"
     img.mkdir(parents=True, exist_ok=True)
@@ -111,17 +125,7 @@ def site(book, themes, out):
     cover = spread(spreads, 0, 860)
     webp(table([cover], [(50, (640 - cover.height) // 2)], (960, 640), SITE_PAPER), out / "cover-960x640.webp", 960)
 
-    card = table([spread(spreads, 0, 540)], [(612, 132)], (1200, 630), SITE_PAPER)
-    draw = ImageDraw.Draw(card)
-    draw.text((72, 92), "YUE LI  ·  LABS", font=bodoni(21, opsz=11), fill=ACCENT)
-    draw.text((66, 120), "Sycamo", font=bodoni(118), fill=INK)
-    lines = ("Take photos as you travel.", "Say a few words along the way.",
-             "Come home to a travel book", "that feels handmade.")
-    for k, line in enumerate(lines):
-        draw.text((72, 292 + 46 * k), line, font=bodoni(34, italic=True, opsz=36), fill=INK)
-    draw.text((72, 540), "Source available  ·  github.com/yueli901/Sycamo", font=bodoni(21, opsz=11), fill=MUTED)
-    card.save(out / "og.jpg", quality=88, optimize=True, progressive=True)
-    print(out / "og.jpg")
+    card(spreads, out)
 
     reader, writer = PdfReader(str(book / "spreads.pdf")), PdfWriter()
     for i in HIGHLIGHTS:
@@ -137,7 +141,12 @@ def main(argv=None):
     parser.add_argument("book", type=Path, nargs="?", default=Path("output/lisboa-porto"))
     parser.add_argument("--themes", type=Path, help="folder of <theme>.pdf spreads, for --site")
     parser.add_argument("--site", type=Path, help="also write the website demo assets into this folder")
+    parser.add_argument("--card", type=Path, help="write only the website's social card into this folder")
     args = parser.parse_args(argv)
+    if args.card:
+        args.card.mkdir(parents=True, exist_ok=True)
+        card(pdfium.PdfDocument(str(args.book / "spreads.pdf")), args.card)
+        return
     readme(args.book)
     if args.site:
         if not args.themes:
