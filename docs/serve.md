@@ -2,7 +2,7 @@
 
 `sycamo serve` keeps a household's trips on one computer and makes their days and books when a device asks, and every day that waits once a prepare has read the photographs sent. The travellers' phones and browsers send it photographs, posts and choices, and see the day's pictures and the book in return. While nobody asks, it only listens: one Python process that does no work of its own. A [Chinese version](serve.zh-CN.md) is also available.
 
-It answers only inside a private network, such as a tailnet, whose own encryption carries the traffic, so plain HTTP is enough. It is meant for the household's own devices. It has no accounts, no public links and no sharing.
+It answers only inside a private network, such as a tailnet, whose own encryption carries the traffic, so plain HTTP is enough. It is meant for the household's own devices, and has no public links and no sharing. With accounts, described below, it also serves people outside the household, each of whom reaches only the trips they belong to.
 
 ## Setting it up
 
@@ -17,12 +17,17 @@ sycamo serve /srv/sycamo
 
 | Setting | Use |
 | --- | --- |
-| `host` | The address to listen on, an address of the private network inside 100.64.0.0/10. The service never listens on every address |
+| `host` | The address to listen on, an address of the private network inside 100.64.0.0/10, or `127.0.0.1` behind a proxy on the same computer that gives HTTPS, such as Caddy. The service never listens on every address |
 | `port` | The port, 8765 by default |
 | `cores` | The cores a job may use, as `taskset -c` takes them, such as `8-11`. Every core by default |
 | `models`, `insights` | The model folders a trip's scan uses, as `sycamo build` takes them. `lite: true` scans without models |
 | `disable` | The switches a new trip's project is built with, as `sycamo build --disable` takes them, such as `["recognition"]`, which finds faces but never tells one from another. The project keeps them for every later prepare and day. None by default |
 | `python` | The interpreter that runs the jobs. The service's own by default |
+| `accounts` | `true` keeps people as well as devices (see [Accounts](#accounts)). Off by default |
+| `secure` | `true` marks the browser's cookie Secure, for a service behind HTTPS |
+| `site` | The address the pages are reached at, such as `https://app.example.com`, so that an invite comes with its link |
+| `trip_files`, `trip_bytes` | The most originals a trip keeps and their bytes in all. No bound by default |
+| `keep_free` | The bytes the disk keeps free. An original that would leave less is refused |
 | `days` | `false` leaves every day for a device to ask for. By default a prepare that ends well makes the days that wait |
 
 `--add-device NAME` prints a new device's token once and keeps only its SHA-256 in `devices.private.json`. `--remove-device NAME` withdraws it at once. Every call but the pages and the sign-in needs a device's token, and every request from outside 100.64.0.0/10 is refused. Tokens are compared in constant time and never written to a log.
@@ -50,10 +55,16 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | Call | Does |
 | --- | --- |
 | `POST /v1/session` | With `{"token": ...}`, sets the cookie of a device's browser: HttpOnly, SameSite=Strict, for a year |
-| `GET /v1/me` | The device that calls |
+| `GET /v1/me` | The device that calls, and with accounts its person, their name, the trips they may start and what the device may do |
+| `POST /v1/join` | With accounts, comes in by an invite from `{"code": ..., "name": ..., "kind": ...}`. Someone new is named `name`, at most 60 letters, and gets a device of `kind`, `browser` by default, `phone` or `computer`. A person signed in joins the invite's trip with the account they have. It gives `person`, `trip` and the new device's name under `device`, and for a phone or a computer its `token`. A code that is not an invite's, or whose time or uses are spent, is 404, and an invite to start trips spent by someone signed in is 409 |
+| `POST /v1/pair` | With accounts, comes in by a pairing code from `{"code": ...}`, in any case. It gives the person, the new device, what it may do and, for a phone or a computer, its token |
+| `POST /v1/pairings` | A pairing code for another device of the person calling, ten letters that last ten minutes, from its `kind` and its `scope`, `all` by default, or `upload` with the `trip` to send originals to, the `days` the grant lasts, 1 to 30, and the `bytes` it may send, when given |
+| `GET /v1/devices`, `POST /v1/devices/NAME/remove` | The person's devices, with `this` for the one calling, or one of them withdrawn |
+| `POST /v1/me/remove` | Removes the person calling, as [Accounts](#accounts) describes |
 | `GET /v1/trips`, `POST /v1/trips` | The trips, or a new one from `trip` (a to z, 0 to 9 and dashes, at most 40), `title`, `city`, `zone`, `country`, `members` and the `story` it starts from |
 | `GET /v1/trips/TRIP` | The trip with its photographs by device, the dates of its scan, its days, its book and its last jobs. Each day gives the switches it was made with under `off` and `on`, counts under `photos_since` the originals received since it began to be made, says under `scan_since` whether it read another scan than the trip holds, and under `story_since` whether the story has changed since in what the day reads of it, as each may change what the day hides and shows. Another day's entry under `days` leaves it as it was. A day made before it kept a digest of the scan counts the scan as another when originals arrived after it began, and one made before it kept a digest of the story counts the story as changed when it was saved after the day began. Each day also says under `previews` whether it has small copies and under `chosen` the cover a device chose. The trip gives under `making` each date whose day is queued or being made, as `queued` or `running`, under `preparing` the state of a prepare queued or running, or `null`, and under `prepare_makes_days` whether a prepare that ends well makes the days that wait, as the setting `days` says |
 | `GET /v1/trips/TRIP/files` | The originals it holds |
+| `POST /v1/trips/TRIP/files/SHA256/remove` | Withdraws an original, every copy of it that the caller sent or, for the trip's owner, every copy, as [Withdrawing](#withdrawing) describes. It gives how many copies went and the prepare it asked for |
 | `PUT /v1/trips/TRIP/files/SHA256?device=D&name=N` | Keeps the body as the original N of device D. The service hashes what arrives and refuses a body that does not match (422). The same file from the same device again changes nothing (200, otherwise 201), and another file under a name the device used is refused (409). Without the SHA-256 in the path the service only computes it. The device `frames` is refused (400). At most 2 GB |
 | `HEAD /v1/trips/TRIP/files/SHA256` | Whether the trip holds that file, from any device or with `?device=D` from one |
 | `POST /v1/trips/TRIP/prepare`, `POST /v1/trips/TRIP/make` | Queues a prepare or the book. While one is queued and has not started, it answers with that job, which reads every original sent until it starts |
@@ -67,8 +78,28 @@ JSON over HTTP under `/v1`. A device sends its token as `Authorization: Bearer T
 | `GET /v1/trips/TRIP/days/DATE/FILE` | One output of the day: `day.private.json`, `picks/01.jpg`, `food/01.jpg`, `carousel/01.jpg`, `looks/LOOK/01.jpg` or `posters/TEMPLATE.jpg` and on, the small copy of a poster, a picture of the carousel, a page of a look or a photograph passed over under `small/`, `video/day.mp4`, the share as one movie, `video/reel-3x4-HASH.mp4` or `video/reel-9x16-HASH.mp4`, or the movie of a Live Photo of the share, `live/01.mov` and on, or of a page of a look, `looks/LOOK/live/01.mov` and on. A request may ask for one range of bytes, as a browser does to play a video, and gets 206 with it, or 416 when the range lies outside the file. A request that names the version of the day with `?v=`, its `made.finished`, as the pages and the phone do, may be kept, since a day made again has another version, and once the day has been made again it is refused (409), so that a share gathered from the version shown never holds a picture of another |
 | `GET /v1/trips/TRIP/book/FILE` | `album.pdf`, `spreads.pdf`, `adjustments.html` or `review.html`, whose button saves the story to the service instead of downloading it |
 | `GET /v1/jobs`, `GET /v1/jobs/ID` | The last jobs, or one with the end of its log |
+| `POST /v1/trips/TRIP/remove` | Removes the trip and all it holds, also what others sent, with the records and logs of its jobs, its invites and the devices held to it. Refused while a job of the trip is queued or running (409) |
+| `GET /v1/trips/TRIP/people`, `POST /v1/trips/TRIP/people/PERSON/remove` | With accounts, the trip's people with their names and roles, or one of them taken out, oneself included |
+| `POST /v1/trips/TRIP/invites`, `GET /v1/trips/TRIP/invites`, `POST /v1/trips/TRIP/invites/ID/remove` | With accounts, an invite to the trip from its `role`, `contributor` by default or `viewer`, the `days` it lasts, 1 to 30 and 7 by default, and its `uses`, 1 to 20 and 1 by default, which gives its code and, with `site`, its link. Or the invites whose time is not up, each by an id, or one of them withdrawn |
 
 A name is checked before any path is formed, so no request reaches outside its trip.
+
+## Withdrawing
+
+An original that is withdrawn is deleted at once, and when the trip has a project or a job, a prepare is asked for. Before that prepare reads the originals, the trip's store is removed but for its table of hashes, since each kind of work keeps photographs by keys that lead back to none, and so are the frames of its clips, which the prepare saves again, and the whole project once no original is left. When the prepare ends well, every day and the book made before it are removed, and the days are made again. Until then the trip gives `withheld` true, and every file of its days, their movies and Live Photos, and its book are refused (410). A copy that someone else sent keeps the photograph in the trip.
+
+## Accounts
+
+With `"accounts": true` the service keeps people as well as devices, so that friends can reach it from the internet through a proxy on the same computer that gives HTTPS. A device without a person, such as one `--add-device` would make, reaches nothing, and `--add-device` is refused.
+
+- **Invites.** `sycamo serve ROOT --invite TRIPS` prints an invite for someone new, good once for a week, who may then start up to TRIPS trips, and with `site` the link that opens it on the pages. An invite that a trip's owner makes lets people in as contributors or viewers of that trip. Someone signed in who opens one joins with the account they have.
+- **Pairing.** A device of a person lets another in with a pairing code. A computer may be held to sending originals to one trip, for some days and up to a number of bytes, so that an agent acting for the person can do nothing else. It may say who it is, list, look for and send the trip's originals, ask for a prepare and follow the jobs of its trip, and every other call is refused (403).
+- **Tokens.** A browser keeps its token as a cookie and is never shown it. A phone or a computer is given its token once. Tokens and codes are kept only as their SHA-256, in `people.private.json`, `devices.private.json`, `invites.private.json` and `pairings.private.json`, each written whole under one lock that the service and its command line share.
+- **Guessing.** An address that gives ten codes that are not codes within ten minutes is refused every code until the oldest is ten minutes old (429). Behind the proxy, the address is the last one that its `X-Forwarded-For` names.
+- **Trips.** A trip answers its people only, and anyone else is told there is no such trip (404). Its `trip.json` gives each person's role under `people`. The person who starts a trip owns it, and the service names it. A viewer looks. A contributor also sends originals, withdraws them, asks for prepares, days, movies and Live Photos, and changes the words, picks and choices of each day. Only the owner invites, takes people out, replaces the whole story, makes the book and removes the trip. Anyone but the owner may leave, and what they sent stays unless they withdraw it.
+- **Originals.** The originals of each person's devices are kept apart, under `photos/PERSON.DEVICE/`, so a device's name is at most 31 letters, and each entry of `files.json` names its person.
+- **Bounds.** An original that would take a trip past `trip_files` or `trip_bytes`, or leave the disk with less than `keep_free`, is refused as it begins to arrive (507).
+- **Leaving.** A person who removes their account removes the trips they own, withdraws what they sent to every other trip and leaves it, and their devices, invites and codes go with them.
 
 ## The pages
 
