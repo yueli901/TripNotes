@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from .clock import PLACED
+from .clock import PLACED, stray
 from .days import inside
 from .edits import given, ordered, replaced, standing
 from .record import merge
@@ -66,6 +66,8 @@ def inventory(root,rolls,zone=None,window=None,recovery=None,said=None,hashes=di
         for r in batch:
             if given(said,r):
                 r.update(time=given(said,r),clock="said")
+    if not window:
+        stray([r for _,batch in batches for r in batch])
     if recovery:
         recovery([r for _,batch in batches for r in batch])
     result=[]

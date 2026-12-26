@@ -29,6 +29,8 @@ REACH=600
 JUMP=.2
 SPREAD=1800
 LEAST=8
+# Photographs a month apart are of different stretches of time, so a clock that far from the trip's is wrong.
+MONTH=30*86400
 PLACED=("offset","copy","matched","spread","aligned")
 # A time a person gives holds the frames around it, but it is only as close as they remember it.
 ESTIMATED=("copy","matched","spread","aligned","said")
@@ -129,6 +131,25 @@ def place(part,refs,vectors,lo,hi,pinned=(False,False)):
     return times,cos,source,method
 
 
+def stray(rows):
+    """Without the trip's dates, the trip is its main stretches of photographs, a stretch ending where a month
+    passes without one: those that hold a photograph from a clock that records the zone, as a phone's, set from
+    the network, or else the stretch with the most photographs. A frame outside them from a clock that records
+    no zone was taken with the clock reset or set wrong, and becomes an outlier, which takes its day from the
+    frames beside it on its roll. A time a person gave stays."""
+    stretches=[]
+    for r in sorted((r for r in rows if r["time"]),key=lambda r:seconds(r["time"])):
+        if not stretches or seconds(r["time"])-seconds(stretches[-1][-1]["time"])>MONTH:
+            stretches.append([])
+        stretches[-1].append(r)
+    main=[s for s in stretches if any(r.get("offset") for r in s)] or stretches and [max(stretches,key=len)]
+    for s in stretches:
+        if not any(s is m for m in main):
+            for r in s:
+                if r.get("clock")!="said":
+                    r.update(time=None,clock="outlier")
+
+
 def recover(rows,lookup,window=None):
     """Fill in missing or astray times in place. lookup(rows) returns {sha256: unit vector} for at least
     the rows asked for. Only the photographs that a frame could be compared with are asked for: a stretch
@@ -143,7 +164,7 @@ def recover(rows,lookup,window=None):
     trusted=trusted or max((v for v in spans.values() if v),key=max,default=[])
     for key,group in groups.items():
         mine=spans[key]
-        if mine and trusted and (max(mine)<min(trusted)-30*86400 or min(mine)>max(trusted)+30*86400):
+        if mine and trusted and (max(mine)<min(trusted)-MONTH or min(mine)>max(trusted)+MONTH):
             for r in group:
                 if r["time"] and r.get("clock")!="said":
                     r.update(time=None,clock="outlier")
