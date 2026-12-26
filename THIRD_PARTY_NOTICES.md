@@ -1,6 +1,6 @@
 # Third-party notices
 
-Sycamo is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles five font families. Model weights are not bundled: `sycamo models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
+Sycamo is released under the Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT, see [LICENSE](LICENSE)). The package bundles eight font families. Model weights are not bundled: `sycamo models` downloads each file from its original publisher and checks its SHA-256 before first use. This file lists every third-party component, its licence and its source.
 
 ## Bundled fonts
 
@@ -13,6 +13,11 @@ The fonts in [`src/sycamo/fonts/`](src/sycamo/fonts) are distributed under the S
 | Noto Serif SC | `NotoSerifSC.ttf` | Copyright 2012 Google Inc. | `SC-license.txt` |
 | Allura | `Allura-Regular.ttf` | Copyright 2010 The Allura Project Authors ([googlefonts/allura](https://github.com/googlefonts/allura)) | `Allura-license.txt` |
 | Ma Shan Zheng | `MaShanZheng-Regular.ttf` | Copyright 2018 The Ma Shan Zheng Project Authors ([googlefonts/mashanzheng](https://github.com/googlefonts/mashanzheng)) | `MaShanZheng-license.txt` |
+| Noto Sans SC, cut | `NotoSansSC.ttf` | Copyright 2014-2021 Adobe, with Reserved Font Name "Source" | `NotoSansSC-license.txt` |
+| DM Sans | `DMSans.ttf` | Copyright 2014 The DM Sans Project Authors ([googlefonts/dm-fonts](https://github.com/googlefonts/dm-fonts)) | `DMSans-license.txt` |
+| DM Mono | `DMMono-Regular.ttf`, `DMMono-Medium.ttf` | Copyright 2020 The DM Mono Project Authors ([googlefonts/dm-mono](https://github.com/googlefonts/dm-mono)) | `DMMono-license.txt` |
+
+`NotoSansSC.ttf` is the variable Noto Sans SC of [google/fonts](https://github.com/google/fonts/tree/main/ofl/notosanssc), cut with fontTools to the 8,105 characters of the Table of General Standard Chinese Characters (the Unihan field `kTGH`), the characters of GB 2312, the 5,401 frequent characters of Big5, Latin, kana, punctuation and common symbols. The cut keeps its weight axis, layout features and vertical metrics, and none of its names uses the Reserved Font Name.
 
 ## Model weights
 

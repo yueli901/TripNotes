@@ -1,0 +1,21 @@
+{
+  "id": "headline",
+  "version": 1,
+  "name": "大字",
+  "rank": 72,
+  "ground": "#f2f0eb",
+  "elements": [
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [88, 92, 1264, 384], "font": "geometric", "weight": 800, "size": 176, "least": 96, "lines": 2, "leading": 1.04, "valign": "bottom", "colour": "#141414"},
+    {"kind": "text", "on": "rest", "text": ["{time}", "{spot}", "{title}"], "box": [88, 92, 1264, 384], "font": "geometric", "weight": 800, "size": 176, "least": 96, "lines": 2, "leading": 1.04, "valign": "bottom", "colour": "#141414"},
+    {"kind": "rule", "box": [96, 504, 1248, 6], "colour": "#141414"},
+    {"kind": "photo", "box": [432, 556, 912, 1216], "wide": [96, 556, 1248, 832], "mat": "#f2f0eb"},
+    {"kind": "text", "text": "{month:02}.{dayn:02}", "box": [96, 548, 316, 84], "wide_box": [96, 1436, 420, 84], "font": "monospace", "weight": 500, "size": 72, "lines": 1, "colour": "#141414"},
+    {"kind": "text", "text": "{weekday_en}", "box": [96, 648, 316, 40], "wide_box": [96, 1536, 420, 40], "font": "monospace", "size": 28, "tracking": 2, "lines": 1, "colour": "#77736b"},
+    {"kind": "text", "text": "{year}", "box": [96, 692, 316, 40], "wide_box": [96, 1580, 420, 40], "font": "monospace", "size": 28, "tracking": 2, "lines": 1, "colour": "#77736b"},
+    {"kind": "text", "text": "{time}", "box": [96, 736, 316, 40], "wide_box": [96, 1624, 420, 40], "font": "monospace", "size": 28, "tracking": 2, "lines": 1, "colour": "#77736b"},
+    {"kind": "rule", "box": [96, 820, 56, 56], "wide_box": [1288, 1436, 56, 56], "colour": "accent"},
+    {"kind": "text", "on": "first", "text": ["{latin}", "{city}"], "box": [96, 1600, 316, 110], "wide_box": [560, 1440, 680, 110], "font": "geometric", "weight": 500, "size": 40, "lines": 2, "least": 28, "colour": "#141414"},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{place}"], "box": [96, 1600, 316, 110], "wide_box": [560, 1440, 680, 110], "font": "geometric", "weight": 500, "size": 40, "lines": 2, "least": 28, "colour": "#141414"},
+    {"kind": "text", "text": "{page}", "box": [96, 1732, 316, 40], "font": "monospace", "size": 26, "tracking": 2, "lines": 1, "colour": "#77736b"}
+  ]
+}

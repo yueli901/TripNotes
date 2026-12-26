@@ -96,7 +96,7 @@ class Looks(unittest.TestCase):
     def test_a_grade_tones_a_photograph_of_the_day_and_leaves_a_page_that_is_no_photograph(self):
         with tempfile.TemporaryDirectory() as tmp:
             prints, day, carousel = made_up(tmp)
-            for grade in ("ccd", "cinema", "mono"):
+            for grade in ("ccd", "cinema", "video", "mono"):
                 look = dict(id=grade, version=1, name=grade, rank=1, ground="white",
                             elements=[dict(kind="photo", box=[0, 0, *SIZE], mat="blur", grade=grade)])
                 first, _, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
@@ -149,6 +149,30 @@ class Looks(unittest.TestCase):
                 # Only the photograph above shows the date in its corner.
                 self.assertEqual(orange(slice(y - 150, y - 44)) > 50, above, order)
                 self.assertEqual(orange(slice(1600, 1710)), 0, order)
+
+    def test_an_element_marked_own_skips_a_page_without_a_photograph_and_wide_keys_stand_in_on_a_landscape(self):
+        look = dict(id="keys", version=1, name="keys", rank=1, ground="white", elements=[
+            dict(kind="photo", box=[0, 0, *SIZE], wide=[0, 420, 1440, 1080], mat="white"),
+            dict(kind="rule", box=[100, 100, 120, 120], colour="#ff00ff", own=True),
+            dict(kind="badge", box=[600, 100, 120, 120], wide_box=[600, 1700, 120, 120], colour="#00c800"),
+            {"kind": "dots", "from": [100, 1800], "to": [1300, 1800], "wide_from": [100, 200], "wide_to": [1300, 200], "dot": 10, "pitch": 24,
+             "colour": "#0000ff"}])
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            first, second, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
+
+            def blue(path, y):
+                with Image.open(path) as image:
+                    a = np.asarray(image.convert("RGB"), dtype=int)[y - 10:y + 11, 100:1300]
+                return int(((a[..., 2] > 180) & (a[..., 0] < 80) & (a[..., 1] < 80)).sum())
+
+            self.assertTrue(near(at(first, 160, 160), (255, 0, 255)), at(first, 160, 160))
+            self.assertTrue(near(at(second, 160, 160), (255, 0, 255)), at(second, 160, 160))
+            self.assertTrue(near(at(third, 160, 160), ROUTE), at(third, 160, 160))
+            self.assertTrue(near(at(first, 660, 160), (0, 200, 0)), at(first, 660, 160))
+            self.assertTrue(near(at(second, 660, 1760), (0, 200, 0)), at(second, 660, 1760))
+            self.assertTrue(near(at(second, 660, 160), (255, 255, 255), 16), at(second, 660, 160))
+            self.assertEqual([blue(first, 1800) > 0, blue(first, 200) > 0, blue(second, 200) > 0, blue(second, 1800) > 0], [True, False, True, False])
 
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):

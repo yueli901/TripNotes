@@ -27,7 +27,9 @@ FONTS = HERE / "fonts"
 TEMPLATES = HERE / "posters"
 FACES = {"serif": "NotoSerifSC.ttf", "bodoni": "BodoniModa.ttf", "bodoni-italic": "BodoniModa-Italic.ttf",
          "display": "DMSerifDisplay-Regular.ttf", "display-italic": "DMSerifDisplay-Italic.ttf", "script": "Allura-Regular.ttf",
-         "brush": "MaShanZheng-Regular.ttf"}
+         "brush": "MaShanZheng-Regular.ttf", "sans": "NotoSansSC.ttf", "geometric": "DMSans.ttf", "monospace": "DMMono-Regular.ttf"}
+NEAREST = {"geometric": "sans", "monospace": "sans"}
+"""The face that draws the words a face has no letter for, nearest to it in style. serif draws the rest."""
 BASE = {"white": "#fffdf8", "black": "#141210", "frame": "#fbfaf6"}
 NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 WEEKDAYS = "一二三四五六日"
@@ -56,15 +58,28 @@ def drawn(face):
     return frozenset(TTFont(FONTS / FACES[face], lazy=True).getBestCmap())
 
 
+def face_for(face, text):
+    """The face that draws every letter of text: face, else the nearest face that does, else serif."""
+    letters = set(map(ord, text.replace("\n", "")))
+    while face != "serif" and not letters <= drawn(face):
+        face = NEAREST.get(face, "serif")
+    return face
+
+
 @lru_cache(maxsize=128)
 def font(face, size, weight=None):
-    f = ImageFont.truetype(str(FONTS / FACES[face]), size)
+    f = ImageFont.truetype(str(FONTS / ("DMMono-Medium.ttf" if face == "monospace" and (weight or 400) >= 500 else FACES[face])), size)
+    # The optical size is the size in points at which the feed shows the words. At a larger optical size
+    # a hairline is thinner than a pixel there, and the crossbar of the italic H is not drawn.
+    seen = size * FEED / SIZE[0]
     if face == "serif":
         f.set_variation_by_axes([weight or 430])
+    elif face == "sans":
+        f.set_variation_by_axes([weight or 400])
+    elif face == "geometric":
+        f.set_variation_by_axes([min(40, max(9, seen)), weight or 400])
     elif face.startswith("bodoni"):
-        # The optical size is the size in points at which the feed shows the words. At a larger optical
-        # size a hairline is thinner than a pixel there, and the crossbar of the italic H is not drawn.
-        f.set_variation_by_axes([weight or 500, min(96, max(6, size * FEED / SIZE[0]))])
+        f.set_variation_by_axes([weight or 500, min(96, max(6, seen))])
     return f
 
 
@@ -173,7 +188,8 @@ def fields(day, slot=None):
     found = dict(title=day.get("title") or "", latin=day.get("latin") or "", city=day.get("city") or "",
                  place=max(named, key=lambda n: sizes[n]) if named else "", stops="  ·  ".join(named[:3]), date=when, month=when.month,
                  dayn=when.day, weekday="周" + WEEKDAYS[when.weekday()], weekday_en=when.strftime("%A").upper(),
-                 issue=day.get("issue") or 1, year=when.year, film=when.strftime("'%y %m %d"), stopcount=len(named) or "",
+                 month_en=when.strftime("%b").upper(), issue=day.get("issue") or 1, year=when.year, film=when.strftime("'%y %m %d"),
+                 stopcount=len(named) or "",
                  first_time=min(starts)[11:16] if starts else "", last_time=max(ends)[11:16] if ends else "")
     if len(set(route)) >= 2 and route[0] != route[-1]:
         found.update({"from": route[0], "to": route[-1]})
@@ -267,9 +283,7 @@ def upright(canvas, e, values, design, used=()):
                  if t and HAN.fullmatch(t) and fits(t, least)), None)
     if not text:
         return None
-    face = e.get("font", "brush")
-    if not set(map(ord, text)) <= drawn(face):
-        face = "serif"
+    face = face_for(e.get("font", "brush"), text)
     size = e["size"]
     while size > least and not fits(text, size):
         size = max(least, size * .94)
@@ -299,9 +313,7 @@ def write(canvas, e, values, design, used=()):
     if not text:
         return None
     x, y, w, h = e["box"]
-    face = e.get("font", "serif")
-    if face != "serif" and not set(map(ord, text.replace("\n", ""))) <= drawn(face):
-        face = "serif"
+    face = face_for(e.get("font", "serif"), text)
     size, tracking, leading = e["size"], e.get("tracking", 0), e.get("leading", 1.22)
     while True:
         f = font(face, int(size), e.get("weight"))
@@ -372,7 +384,9 @@ def film(image, seed):
 def graded(image, grade, seed):
     """A photograph in a grade. ccd is the bright, cool colour of an early digital camera, its light
     blooming. cinema is the still of a film, teal in the shadows and warm in the light over lifted blacks.
-    mono is a black and white of full contrast, in which a blue sky darkens as under a yellow filter."""
+    mono is a black and white of full contrast, in which a blue sky darkens as under a yellow filter. video
+    is the frame of a home video camera, soft, saturated and warm over lifted blacks, its red bleeding to
+    the right."""
     a = np.asarray(image.convert("RGB"), dtype=np.float32) / 255
     y = (a @ np.array([.299, .587, .114], dtype=np.float32))[..., None]
     if grade == "ccd":
@@ -389,8 +403,15 @@ def graded(image, grade, seed):
         g = np.clip(.5 + (a @ np.array([.36, .54, .10], dtype=np.float32) - .5) * 1.12, 0, 1)
         a = np.repeat((g * .55 + g * g * (3 - 2 * g) * .45)[..., None], 3, axis=2)
         grain = .02
+    elif grade == "video":
+        a = np.asarray(image.convert("RGB").filter(ImageFilter.GaussianBlur(image.width / 900)), dtype=np.float32) / 255
+        y = (a @ np.array([.299, .587, .114], dtype=np.float32))[..., None]
+        a = .05 + (y + (a - y) * 1.28 + np.array([.02, 0, -.015], dtype=np.float32)) * .97
+        k = max(1, image.width // 600)
+        a[:, k:, 0] = a[:, :-k, 0].copy()
+        grain = .018
     else:
-        raise ValueError(f"No grade {grade}. There are ccd, cinema and mono")
+        raise ValueError(f"No grade {grade}. There are ccd, cinema, mono and video")
     return grained(Image.fromarray((np.clip(a, 0, 1) * 255).round().astype(np.uint8)), grain, seed)
 
 
@@ -537,7 +558,7 @@ def impression(canvas, e, values, design, seed):
     if e.get("shape") == "seal":
         pen.rounded_rectangle((0, 0, size - 1, size - 1), size // 14, fill=255)
         if centre_words:
-            f = font(face if set(map(ord, centre_words)) <= drawn(face) else "serif", int(size * .78 / len(centre_words)), 800)
+            f = font(face_for(face, centre_words), int(size * .78 / len(centre_words)), 800)
             for j, ch in enumerate(centre_words):
                 pen.text((size / 2, size * (j + .5) / len(centre_words)), ch, font=f, fill=0, anchor="mm")
     else:
@@ -550,7 +571,7 @@ def impression(canvas, e, values, design, seed):
         for key, top in (("top", True), ("bottom", False)):
             said = words(e[key], values) if e.get(key) else None
             if said:
-                arc(mask, said, face if set(map(ord, said)) <= drawn(face) else "serif", band * .62, size / 2, middle, top, np.radians(150))
+                arc(mask, said, face_for(face, said), band * .62, size / 2, middle, top, np.radians(150))
         for sign in (-1, 1):
             cx, cy, r = size / 2 + sign * middle, size / 2, band * .26
             pen.polygon([(cx + (r if i % 2 == 0 else r * .42) * np.sin(i * np.pi / 5), cy - (r if i % 2 == 0 else r * .42) * np.cos(i * np.pi / 5))

@@ -141,6 +141,33 @@ class Posters(unittest.TestCase):
                 ink = (np.asarray(picture) >= least).astype(np.uint8)
                 self.assertEqual(cv2.connectedComponents(ink)[0] - 1, 1, (size, picture.size))
 
+    def test_a_face_hands_the_letters_it_lacks_to_the_nearest_face_that_draws_them(self):
+        from PIL import ImageDraw
+        self.assertEqual([P.face_for(face, text) for face, text in (("geometric", "Lisboa 12:09"), ("geometric", "里斯本"), ("monospace", "DEC 03"),
+                                                                     ("monospace", "周三"), ("sans", "梧桐记"), ("script", "里斯本"), ("display", "里斯本"))],
+                         ["geometric", "sans", "monospace", "sans", "sans", "serif", "serif"])
+        rare = next(chr(u) for u in sorted(P.drawn("serif") - P.drawn("sans")) if 0x4e00 <= u <= 0x9fff)
+        self.assertEqual(P.face_for("geometric", "里" + rare), "serif")
+        # The cut of Noto Sans SC draws every Chinese character that a template or a look prints as it stands.
+        fixed = set("周" + P.WEEKDAYS)
+        for folder in ("posters", "looks"):
+            for path in (Path(P.__file__).parent / folder).glob("*.json"):
+                fixed |= set("".join(P.HAN.findall(path.read_text(encoding="utf8"))))
+        self.assertEqual(sorted(c for c in fixed if ord(c) not in P.drawn("sans")), [])
+
+        def ink(face, weight, text):
+            im = Image.new("L", (400, 200), 0)
+            ImageDraw.Draw(im).text((20, 20), text, font=P.font(face, 120, weight), fill=255)
+            return np.asarray(im, dtype=float).sum()
+
+        # Heavier words lay more ink, and the sans face drawn without a weight is the regular one, not the
+        # thinnest that the font itself starts at. The medium cut of the mono face is its own file.
+        self.assertGreater(ink("sans", None, "国"), ink("sans", 300, "国"))
+        self.assertGreater(ink("sans", 800, "国"), ink("sans", None, "国"))
+        self.assertGreater(ink("geometric", 800, "H"), ink("geometric", 300, "H"))
+        self.assertGreater(ink("monospace", 500, "H"), ink("monospace", None, "H"))
+        self.assertEqual([Path(P.font("monospace", 60, w).path).name for w in (None, 500)], ["DMMono-Regular.ttf", "DMMono-Medium.ttf"])
+
     def test_the_first_slot_takes_the_pick_that_leads_the_day_when_it_fits(self):
         magazine, = P.templates(["magazine"])
         with tempfile.TemporaryDirectory() as tmp:

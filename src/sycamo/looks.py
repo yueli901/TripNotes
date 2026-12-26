@@ -5,12 +5,13 @@ A look is a JSON file in `looks/` in the vocabulary of the poster templates: its
 `rank`, `ground`, `grain` and `elements`. Its one `photo` element takes the page's photograph, cut to its
 box when that loses little and nobody, else set whole on its `mat`, which may be `blur`, the photograph
 itself enlarged, blurred and darkened, and its tone and the date a film camera prints stay within the
-photograph. A landscape photograph takes the element's `wide` box instead when
-one is given, and the other elements then take their `wide_box`. An element shown only on the first page,
-the pages after it or the last says so with `on`. `angles` turns the photograph of page k by the k-th
-angle, round again. `neighbours` fills the strip above and below a landscape with the frames before and after
-it, as on a roll of film. A page without a photograph of its own, the route card or the food page, is set in
-the photo element as it stands."""
+photograph. A landscape photograph takes the element's `wide` box instead when one is given, and a key of
+the other elements that puts `wide_` before another key's name, such as `wide_box` or `wide_from`, then
+stands in for that key. An element shown only on the first page, the pages after it or the last says so
+with `on`, and one marked `own` is left out of a page without a photograph of its own. `angles` turns the
+photograph of page k by the k-th angle, round again. `neighbours` fills the strip above and below a
+landscape with the frames before and after it, as on a roll of film. A page without a photograph of its
+own, the route card or the food page, is set in the photo element as it stands."""
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from .poster import LOSS, SIZE, colour, cut, fields, grained, guarded, impression, place, rule, shade, tape, window, write
+from .poster import LOSS, SIZE, badge, colour, cut, dots, fields, grained, guarded, impression, place, rule, shade, tape, window, write
 
 LOOKS = Path(__file__).with_name("looks")
 # The pictures that screens show while a person chooses: a third of the side of the pictures to share.
@@ -110,9 +111,11 @@ def page(look, day, prints, design, entry, pick, k, total, ground, beside=(None,
     seed = int(hashlib.sha256(f"{day['date']}{look['id']}{k}".encode()).hexdigest()[:8], 16)
     used = []
     for e in look["elements"]:
-        if not shown_on(e, k, total):
+        if not shown_on(e, k, total) or (e.get("own") and not own):
             continue
-        e = dict(e, box=e["wide"] if e["kind"] == "photo" and wide else e.get("wide_box") if wide and "wide_box" in e else e.get("box"))
+        e = dict(e, box=e["wide"] if e["kind"] == "photo" and wide else e.get("box"))
+        if wide:
+            e.update({key[5:]: value for key, value in e.items() if key.startswith("wide_")})
         kind = e["kind"]
         if kind == "photo":
             if wide and e.get("neighbours"):
@@ -145,6 +148,10 @@ def page(look, day, prints, design, entry, pick, k, total, ground, beside=(None,
             impression(canvas, e, values, design, seed)
         elif kind == "holes":
             holes(canvas, e, design)
+        elif kind == "badge":
+            badge(canvas, e, values, design)
+        elif kind == "dots":
+            dots(canvas, e, design)
         else:
             raise ValueError(f"Unknown element {kind} in the look {look['id']}")
     return canvas

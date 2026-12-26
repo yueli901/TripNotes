@@ -90,7 +90,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 
 ## 样式
 
-每种样式把组图里的每张图重画在同一种画框里，每一页的底色、字体和页码都一样，就像小红书上发的一组图那样，除非用 `--disable looks` 关掉。组图本身是样式 `original`，叫“原图”，也只有它的图做成实况照片。样式是 `src/sycamo/looks/` 里的一个 JSON 文件，用下文海报模板的那套写法，写明 `id`、`version`、`name`、`rank`、`ground`、纸有颗粒时的 `grain`，以及 `elements`。它的 `photo` 元素放这一页的照片，裁掉不超过 18%、不切到人，而且人没有裁过时裁成它的框，否则整张放在衬底 `mat` 上。衬底是一种颜色，或者 `blur`，也就是把这张照片放大、模糊、压暗后垫在下面。整张放的照片，色调和胶片相机印的日期都只落在照片上，单色衬底保持原色。横幅照片放进它的框要裁掉更多时，改用元素的 `wide` 框（写了才有），其他元素这时也改用各自的 `wide_box`（写了才有）。只画在第一页、第一页之后各页或最后一页的元素用 `on` 写明（`first`、`rest` 或 `last`），`angles` 让每一页的照片依次转列表里的下一个角度，转完从头再来。`holes` 在每个 `x` 上从 `from` 到 `to` 每隔 `pitch` 像素画一个圆角方孔，带 `width`、`height`、`radius` 和 `colour`，就是胶片两边的齿孔。照片元素的 `neighbours` 让放进 `wide` 框的横幅照片上下露出前后两页的照片，就像一卷胶片上相邻的几格。每张都裁成这张横幅框的形状，上面露出前一张的下端，下面露出后一张的上端，离开 `gap` 像素，画在 `from` 到 `to` 之间，按 `dim` 压暗。只有前一张带胶片相机印的日期，不是这一天照片的页留空。路线卡和美食页整张放进照片元素，不加胶片效果、日期、黑白和调色。文字还可以用 `n`（这一页的序号）、`total`（总页数）和 `page`（例如 `01 / 09`）。
+每种样式把组图里的每张图重画在同一种画框里，每一页的底色、字体和页码都一样，就像小红书上发的一组图那样，除非用 `--disable looks` 关掉。组图本身是样式 `original`，叫“原图”，也只有它的图做成实况照片。样式是 `src/sycamo/looks/` 里的一个 JSON 文件，用下文海报模板的那套写法，写明 `id`、`version`、`name`、`rank`、`ground`、纸有颗粒时的 `grain`，以及 `elements`。它的 `photo` 元素放这一页的照片，裁掉不超过 18%、不切到人，而且人没有裁过时裁成它的框，否则整张放在衬底 `mat` 上。衬底是一种颜色，或者 `blur`，也就是把这张照片放大、模糊、压暗后垫在下面。整张放的照片，色调和胶片相机印的日期都只落在照片上，单色衬底保持原色。横幅照片放进它的框要裁掉更多时，改用元素的 `wide` 框（写了才有），其他元素以 `wide_` 开头的键（例如 `wide_box`、`wide_from` 和 `wide_to`）这时代替去掉 `wide_` 的同名键（写了才有）。只画在第一页、第一页之后各页或最后一页的元素用 `on` 写明（`first`、`rest` 或 `last`），标了 `own` 的元素不画在路线卡和美食页上，`angles` 让每一页的照片依次转列表里的下一个角度，转完从头再来。`holes` 在每个 `x` 上从 `from` 到 `to` 每隔 `pitch` 像素画一个圆角方孔，带 `width`、`height`、`radius` 和 `colour`，就是胶片两边的齿孔。照片元素的 `neighbours` 让放进 `wide` 框的横幅照片上下露出前后两页的照片，就像一卷胶片上相邻的几格。每张都裁成这张横幅框的形状，上面露出前一张的下端，下面露出后一张的上端，离开 `gap` 像素，画在 `from` 到 `to` 之间，按 `dim` 压暗。只有前一张带胶片相机印的日期，不是这一天照片的页留空。路线卡和美食页整张放进照片元素，不加胶片效果、日期、黑白和调色。文字还可以用 `n`（这一页的序号）、`total`（总页数）和 `page`（例如 `01 / 09`）。
 
 | 样式 | 样子 |
 | --- | --- |
@@ -99,12 +99,15 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `mono`（黑白） | 黑白照片放在浅色纸上，旁边竖排标题，第一页之后字小一些，停留点是中文名时竖排停留点，下方印时间和停留点，还有一枚红印章 |
 | `film`（胶片） | 两排齿孔中间的一格胶片，带胶片相机印的日期、这一格的编号、时间和停留点，以及页码，横幅照片上下露出前后两格的一端 |
 | `ccd`（数码） | 照片铺满整页，调成早年数码相机的颜色，横幅照片放在它自己模糊后的底上，角上是相机印的日期 |
+| `camcorder`（录像） | 照片做成家用摄像机的画面，柔和偏暖，带取景框的角标、REC、电池、标题或停留点以及日期和时间，横幅照片上下是黑边 |
 | `kraft`（手账） | 一张照片用胶带贴在牛皮纸上，微微转开，旁边是印着城市和日期的邮戳，文字用毛笔字 |
 | `museum`（画框） | 照片装进黑框白卡纸，挂在展厅的墙上，旁边的展签写标题或停留点、城市和年份，以及时间 |
 | `night`（夜色） | 照片放在它自己模糊压暗后的底上，带细边框，印星期、日期和浅色的字 |
 | `cinema`（电影） | 照片做成上下黑边的电影画面，调成电影的颜色，标题或停留点是字幕，下面一行是时间 |
 | `postcard`（明信片） | 照片做成明信片上带齿边的图，旁边有邮戳、写地址的横线，文字用毛笔字 |
+| `ticket`（票根） | 照片印在一张票上，角上盖着邮戳，下面是标题或停留点，再往下是带齿孔的票根，印日期、时间、页码、地点和条形码，横幅照片的票短一些 |
 | `magazine`（杂志） | 照片铺满整页，上下两道暗影，白色的字，第一页印大号标题 |
+| `headline`（大字） | 第一页用特大号的无衬线字印标题，其余各页印照片的时间，下面一道粗线、照片，以及等宽字的日期和一个色块 |
 | `press`（报纸） | 一版报纸，报头是城市，下面一行日期，标题做大字标题，照片是黑白的，旁边或下方是它的时间、停留点和日期 |
 | `exif`（参数） | 照片放在白底上，旁边是相机记下的拍摄参数、日期和时间 |
 
@@ -160,8 +163,8 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 
 | 元素 | 画什么 | `kind` 以外的键 |
 | --- | --- | --- |
-| `photo` | 在 `box` 里放一张选中的照片 | `clear`（留给文字、要清净的部分），`shape`（`rect`、`arch` 或 `circle`），`radius`，`frame`（`side`、`top`、`bottom`、`colour`）和其中的图注 `caption`（一段文字），`edge`（带 `sides` 和 `depth` 的 `torn`，或带 `radius` 和 `pitch` 的 `perforated`），`angle`，`shadow`，`mono`，`film`，`grade`（早年数码相机的颜色 `ccd`、电影画面的颜色 `cinema` 或反差足的黑白 `mono`），`stamp`（胶片相机印的日期，写 `true` 时高是框高的十五分之一，写数字时高是这么多像素）和 `exif` |
-| `text` | 在 `box` 里写字 | `text`（一个说法，或按优先顺序排列的一组），`font`（`serif`、`bodoni`、`bodoni-italic`、`display`、`display-italic`、`script` 或 `brush`），`weight`，`size`，`least`，`lines`，`leading`，`tracking`，`align`，`valign`，`colour`（一种颜色，或者 `auto` 配 `dark`、`light` 和 `shade`），`glow`，`plate`，`slot`，`name`，`need` 和 `vertical` |
+| `photo` | 在 `box` 里放一张选中的照片 | `clear`（留给文字、要清净的部分），`shape`（`rect`、`arch` 或 `circle`），`radius`，`frame`（`side`、`top`、`bottom`、`colour`）和其中的图注 `caption`（一段文字），`edge`（带 `sides` 和 `depth` 的 `torn`，或带 `radius` 和 `pitch` 的 `perforated`），`angle`，`shadow`，`mono`，`film`，`grade`（早年数码相机的颜色 `ccd`、电影画面的颜色 `cinema`、家用摄像机的颜色 `video` 或反差足的黑白 `mono`），`stamp`（胶片相机印的日期，写 `true` 时高是框高的十五分之一，写数字时高是这么多像素）和 `exif` |
+| `text` | 在 `box` 里写字 | `text`（一个说法，或按优先顺序排列的一组），`font`（`serif`、`sans`、`bodoni`、`bodoni-italic`、`display`、`display-italic`、`geometric`、`monospace`、`script` 或 `brush`），`weight`，`size`，`least`，`lines`，`leading`，`tracking`，`align`，`valign`，`colour`（一种颜色，或者 `auto` 配 `dark`、`light` 和 `shade`），`glow`，`plate`，`slot`，`name`，`need` 和 `vertical` |
 | `shade` | 从一边渐隐的暗角 | `from`、`to`、`alpha` |
 | `rule` | 一条线或一张卡片 | `box`、`colour`、`radius`、`alpha`、`shadow` |
 | `tape` | 一条两端撕开的纸胶带 | `box`、`colour`、`alpha`、`angle` |
@@ -171,7 +174,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `legend` | 海报上每张照片一条图注 | `box`、`columns`、`gap`，以及一段文字 `entry` |
 | `route` | 当天有名字的停留点沿一条折线往下排 | `box`、`node`、`pitch`、`thumb`、`radius`、`size`、`most` |
 
-文字可以用的字段有 `title`、`latin`、`city`、`place`（照片最多的停留点，从不是住处）、`stops`（前三个有名字的停留点）、`stopcount`（有名字的停留点个数）、`first_time` 和 `last_time`（这一天第一个场景开始、最后一个场景结束的时间）、`from` 和 `to`（这一天第一个和最后一个有名字的停留点，要有两个，而且最后没有回到出发的地方）、`itinerary`（前四个有名字的停留点，每行一个，带时间，要有两个）、`date`、`year`、`month`、`dayn`、`weekday`、`weekday_en`、`issue`（这一天在旅行中的序号）和 `film`。绑定照片位的文字还可以用 `time`、`spot`（这张照片所在的停留点）、`numeral`、`n`（照片位的序号，从 1 数起），以及相机为这张照片记下的参数：`camera`、`focal`、`aperture`、`shutter` 和 `iso`。停留点图章上的字还可以用 `stop` 和 `at`。
+文字可以用的字段有 `title`、`latin`、`city`、`place`（照片最多的停留点，从不是住处）、`stops`（前三个有名字的停留点）、`stopcount`（有名字的停留点个数）、`first_time` 和 `last_time`（这一天第一个场景开始、最后一个场景结束的时间）、`from` 和 `to`（这一天第一个和最后一个有名字的停留点，要有两个，而且最后没有回到出发的地方）、`itinerary`（前四个有名字的停留点，每行一个，带时间，要有两个）、`date`、`year`、`month`、`dayn`、`weekday`、`weekday_en`、`month_en`、`issue`（这一天在旅行中的序号）和 `film`。文字的字体缺这些字时，`geometric` 和 `monospace` 改用有这些字的 `sans`，其余改用 `serif`。绑定照片位的文字还可以用 `time`、`spot`（这张照片所在的停留点）、`numeral`、`n`（照片位的序号，从 1 数起），以及相机为这张照片记下的参数：`camera`、`focal`、`aperture`、`shutter` 和 `iso`。停留点图章上的字还可以用 `stop` 和 `at`。
 
 ## 记录
 
