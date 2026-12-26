@@ -127,6 +127,29 @@ class Looks(unittest.TestCase):
                     # A mat of one colour keeps its colour, where film would lift it.
                     self.assertTrue(near(at(second, 720, 200), mat), at(second, 720, 200))
 
+    def test_a_landscape_on_the_roll_of_film_shows_the_photographs_before_and_after_it(self):
+        film = L.looks(["film"])[0]
+        x, y, w, h = next(e for e in film["elements"] if e["kind"] == "photo")["wide"]
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            # The landscape after the portrait and before the route card, then first and before the portrait.
+            for order, above, below in (((0, 1, 2), True, False), ((1, 0, 2), False, True)):
+                made = L.dress(film, day, prints, DESIGN, [carousel[i] for i in order])
+                with Image.open(prints / made[order.index(1)]) as image:
+                    a = np.asarray(image.convert("RGB"), dtype=int)
+
+                def orange(rows):
+                    part = a[rows, x:x + w]
+                    return int(((part[..., 0] > 120) & (part[..., 0] - part[..., 1] > 40)).sum())
+
+                for shown, rows in ((above, slice(250, y - 60)), (below, slice(y + h + 60, 1690))):
+                    # The portrait stays green under film and darkened, where the roll is nearly black.
+                    part = a[rows, x + 40:x + w - 40]
+                    self.assertEqual((part[..., 1] > part[..., 0] + 30).mean() > .5, shown, (order, rows))
+                # Only the photograph above shows the date in its corner.
+                self.assertEqual(orange(slice(y - 150, y - 44)) > 50, above, order)
+                self.assertEqual(orange(slice(1600, 1710)), 0, order)
+
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):
             L.looks(["nonesuch"])

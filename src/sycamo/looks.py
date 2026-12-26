@@ -8,8 +8,9 @@ itself enlarged, blurred and darkened, and its tone and the date a film camera p
 photograph. A landscape photograph takes the element's `wide` box instead when
 one is given, and the other elements then take their `wide_box`. An element shown only on the first page,
 the pages after it or the last says so with `on`. `angles` turns the photograph of page k by the k-th
-angle, round again. A page without a photograph of its own, the route card or the food page, is set in the
-photo element as it stands."""
+angle, round again. `neighbours` fills the strip above and below a landscape with the frames before and after
+it, as on a roll of film. A page without a photograph of its own, the route card or the food page, is set in
+the photo element as it stands."""
 import hashlib
 import json
 from pathlib import Path
@@ -72,8 +73,34 @@ def fits(pick, size):
     return found if found and found["lost"] <= LOSS and not pick.get("development", {}).get("crop") else None
 
 
-def page(look, day, prints, design, entry, pick, k, total, ground):
-    """One page of the carousel, picture k of total, in a look."""
+def middle(pick, aspect):
+    """The box of a photograph's middle in the shape of aspect, as fractions of its sides."""
+    share = aspect * pick["height"] / pick["width"]
+    return [(1 - share) / 2, 0, (1 + share) / 2, 1] if share < 1 else [0, (1 - 1 / share) / 2, 1, (1 + 1 / share) / 2]
+
+
+def strip(canvas, e, beside, prints, design, seed, values):
+    """The frames before and after a landscape on a roll of film, each cut to the landscape's box, the end of
+    the one before above it and the start of the one after below it, `gap` pixels away, between `from` and
+    `to`, darkened by `dim`. Only the one before shows the date in its corner. A frame that is no
+    photograph of the day is left out."""
+    spec = e["neighbours"]
+    x, y, w, h = e["box"]
+    for pick, top, bottom in ((beside[0], spec["from"], y - spec["gap"]), (beside[1], y + h + spec["gap"], spec["to"])):
+        if not pick or bottom <= top or not (prints / pick["print"]).is_file():
+            continue
+        found = fits(pick, (w, h))
+        image = cut(prints / pick["print"], found["box"] if found else middle(pick, w / h), (w, h))
+        above = top < y
+        part = image.crop((0, h - (bottom - top), w, h) if above else (0, 0, w, bottom - top))
+        slot = {key: value for key, value in e.items() if key not in ("within", "neighbours", "shadow") and (above or key != "stamp")}
+        place(canvas, part, dict(slot, box=[x, top, w, bottom - top]), design, seed, values)
+        area = (x, top, x + w, bottom)
+        canvas.paste(Image.fromarray((np.asarray(canvas.crop(area), dtype=np.float32) * spec.get("dim", 1)).astype(np.uint8)), area[:2])
+
+
+def page(look, day, prints, design, entry, pick, k, total, ground, beside=(None, None)):
+    """One page of the carousel, picture k of total, in a look, beside the picks of the pages before and after it."""
     photo = next(e for e in look["elements"] if e["kind"] == "photo" and shown_on(e, k, total))
     own = bool(pick) and (prints / pick["print"]).is_file()
     path = prints / pick["print"] if own else prints / entry["file"]
@@ -88,6 +115,8 @@ def page(look, day, prints, design, entry, pick, k, total, ground):
         e = dict(e, box=e["wide"] if e["kind"] == "photo" and wide else e.get("wide_box") if wide and "wide_box" in e else e.get("box"))
         kind = e["kind"]
         if kind == "photo":
+            if wide and e.get("neighbours"):
+                strip(canvas, e, beside, prints, design, seed, values)
             target = tuple(e["box"][2:])
             if own:
                 found = fits(pick, target)
@@ -131,9 +160,10 @@ def dress(look, day, prints, design, carousel):
     if look.get("grain"):
         ground = grained(ground, look["grain"], seed)
     files = []
+    picks = [None, *(by_number.get(entry.get("number")) for entry in carousel), None]
     for k, entry in enumerate(carousel, 1):
         name = f"looks/{look['id']}/{Path(entry['file']).name}"
-        page(look, day, prints, design, entry, by_number.get(entry.get("number")), k, len(carousel), ground).save(prints / name, quality=92, subsampling=0)
+        page(look, day, prints, design, entry, picks[k], k, len(carousel), ground, (picks[k - 1], picks[k + 1])).save(prints / name, quality=92, subsampling=0)
         files.append(name)
     return files
 
