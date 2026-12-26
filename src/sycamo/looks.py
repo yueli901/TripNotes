@@ -276,16 +276,39 @@ def moved(task):
         views = ((lambda share, size, p=p: video.cropped(p, share, size)) for p in video.played(beat, photos, pick.get("development", {})))
     else:
         views = drifted(prints / pick["print"], made["motion"], entry.get("box", (0, 0, 1, 1)), count)
-    drawn, done = Page(look, day, prints, design, entry, pick, k, total, paper(look, day, design), beside), 0
+    drawn = Page(look, day, prints, design, entry, pick, k, total, paper(look, day, design), beside)
     with video.Writer(target, track if track is not None and track.size else None, rate, layout) as out:
-        for view in views:
-            out.put(np.asarray(drawn.draw(view, None if done == key else done)))
-            done += 1
-        if done < count:
-            still = np.asarray(drawn.draw())
-            for _ in range(done, count):
-                out.put(still)
+        for picture in acted(drawn, views, count, key):
+            out.put(picture)
     return dict(seconds=made["seconds"], key=made["key"], sound=out.audio is not None, **({"broken": beat["broken"]} if "broken" in beat else {}))
+
+
+def acted(drawn, views, count, key=None, skip=0):
+    """count pictures of a page drawn again for each of views, from frame skip on: each frame with a grain of
+    its own but the key frame, which has the page's, and the page as it stands for any frame the views stop
+    short of."""
+    done, still = 0, None
+    for view in views:
+        if done >= skip:
+            yield np.asarray(drawn.draw(view, None if done == key else done))
+        done += 1
+    for k in range(max(done, skip), count):
+        if still is None:
+            still = np.asarray(drawn.draw())
+        yield still
+
+
+def side_by_side(work, tasks, cores=None):
+    """What work gives for each of tasks, in their order, the tasks side by side on the cores at hand in
+    fresh processes, one for each task where Python can give one (3.11 on): a fork of one whose OpenCV or
+    encoder has started its threads can wait forever on their locks, and a process that drew pages before
+    holds the memory they took. One task, or one core, works here."""
+    cores = cores or (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
+    if len(tasks) > 1 and cores > 1:
+        fresh = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
+        with ProcessPoolExecutor(min(len(tasks), cores), mp_context=multiprocessing.get_context("spawn"), **fresh) as pool:
+            return list(pool.map(work, tasks))
+    return [work(task) for task in tasks]
 
 
 def live(look, day, prints, photos, design, carousel, cores=None):
@@ -313,16 +336,7 @@ def live(look, day, prints, photos, design, carousel, cores=None):
             else:
                 tasks[name] = (look, day, prints, photos, design, entry, picks[k], k, len(carousel), (picks[k - 1], picks[k + 1]),
                                temp / Path(shown["file"]).name)
-        cores = cores or (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
-        if len(tasks) > 1 and cores > 1:
-            # Fresh processes, one for each page where Python can give one (3.11 on): a fork of one whose OpenCV or encoder
-            # has started its threads can wait forever on their locks, and a process that drew pages before holds the memory
-            # they took.
-            fresh = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
-            with ProcessPoolExecutor(min(len(tasks), cores), mp_context=multiprocessing.get_context("spawn"), **fresh) as pool:
-                results = dict(zip(tasks, pool.map(moved, tasks.values())))
-        else:
-            results = {name: moved(task) for name, task in tasks.items()}
+        results = dict(zip(tasks, side_by_side(moved, list(tasks.values()), cores)))
         for name, task in tasks.items():
             made[name] = dict(file=f"looks/{look['id']}/live/{task[-1].name}", **results[name])
         old = folder / f".live-old-{uuid4().hex[:10]}"

@@ -397,7 +397,7 @@ def make(root, when, out=None, member=None, only=None, off=(), on=()):
                        counts=counts(rows, found, chosen, notes, halts), off=sorted(off), on=sorted(set(ASKED) - set(off)), story=read)
             shown = public(day, hide)
             day["posters"], day["carousel"] = render(shown, temp, design, folder, {r["number"]: r for r in rows}, only)
-            # "原图" is the carousel itself, and the only look whose pages are Live Photos.
+            # "原图" is the carousel itself, whose pages are Live Photos as the day is made.
             day["looks"] = [dict(id="original", name="原图", files=[c["file"] for c in day["carousel"]])]
             if "looks" not in off:
                 day["looks"] += [dict(id=t["id"], version=t["version"], name=t["name"], files=dress(t, shown, temp, {**BASE, **design}, day["carousel"]))

@@ -1,6 +1,9 @@
 """The looks of the carousel: every page of the day's share drawn again in each look, with the same ground,
-type and page number on every page, and the small copies that the screens choose from."""
+type and page number on every page, the small copies that the screens choose from, and the share as one
+movie."""
 import contextlib
+from datetime import date
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -12,6 +15,8 @@ import numpy as np
 from PIL import Image
 
 from sycamo import looks as L
+from sycamo import reels as R
+from sycamo import video
 from sycamo.poster import BASE, SIZE, cut
 from sycamo.themes import resolve
 
@@ -100,6 +105,28 @@ def sound(path):
         if not box.streams.audio:
             return np.zeros(0)
         return np.concatenate([f.to_ndarray() for f in box.decode(box.streams.audio[0])], axis=1)[0]
+
+
+COVER = (230, 220, 200)
+
+
+def times(path):
+    """When each picture of a movie shows, in frames from its first."""
+    with av.open(str(path)) as box:
+        found = [float(f.time) for f in box.decode(box.streams.video[0])]
+    return [round((t - found[0]) * video.RATE) for t in found]
+
+
+def reel_day(tmp, photos=None):
+    """The day of live_day as its record keeps it, with a cover and the looks original and gallery."""
+    prints, day, carousel, photos = live_day(tmp, photos)
+    (prints / "posters").mkdir()
+    Image.new("RGB", SIZE, COVER).save(prints / "posters" / "cover.jpg")
+    gallery = L.looks(["gallery"])[0]
+    record = dict(day, hidden=[], off=[], design=resolve("catalogue"), carousel=carousel, posters=[dict(template="cover", name="封面", file="posters/cover.jpg")],
+                  looks=[dict(id="original", name="原图", files=[c["file"] for c in carousel]),
+                         dict(id="gallery", version=gallery["version"], name=gallery["name"], files=L.dress(gallery, day, prints, DESIGN, carousel))])
+    return prints, record, photos
 
 
 class Looks(unittest.TestCase):
@@ -389,6 +416,108 @@ class Looks(unittest.TestCase):
                 L.main([str(root), "2026-03-12", "gallery"])
             with self.assertRaisesRegex(ValueError, "Make the day 2026-03-13 first"):
                 L.main([str(root), "2026-03-13", "gallery"])
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_share_is_one_movie_of_its_pictures_in_their_order_look_and_shape(self):
+        gallery = L.looks(["gallery"])[0]
+        wx, wy, ww, wh = next(e for e in gallery["elements"] if e["kind"] == "photo")["wide"]
+        middle = (round((wx + ww // 2) * .75), round((wy + wh // 2) * .75) + 240)
+        pictures = ["posters/cover.jpg", "looks/gallery/02.jpg", "looks/gallery/01.jpg", "looks/gallery/03.jpg"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video, "BEAT", .5):
+            prints, record, photos = reel_day(tmp)
+            made, sums = {}, {}
+            for cores in (1, 2):
+                made[cores] = R.reel(record, prints, photos, DESIGN, R.shared(record, pictures), "9:16", cores)
+                sums[cores] = hashlib.md5((prints / made[cores]["file"]).read_bytes()).hexdigest()
+            # Drawn in stretches by one process or side by side, the movie is the same.
+            self.assertEqual(sums[1], sums[2])
+            self.assertEqual(made[1], made[2])
+            movie = made[1]
+            self.assertRegex(movie["file"], r"^video/reel-9x16-[0-9a-f]{8}\.mp4$")
+            self.assertEqual([p.name for p in (prints / "video").iterdir()], [Path(movie["file"]).name])
+            # The cover and the route card stay for half a second each, the landscape plays its movie and the portrait moves,
+            # each dissolving into the next.
+            self.assertEqual({k: movie[k] for k in ("pictures", "seconds", "rate", "sound", "dissolve")},
+                             dict(pictures=pictures, seconds=1.4, rate=30, sound=True, dissolve=.5))
+            self.assertEqual([(b["picture"], b["start"], b["seconds"], b.get("still"), "movie" in b, "motion" in b) for b in movie["beats"]],
+                             [("posters/cover.jpg", 0, .5, "it is the cover", False, False), ("looks/gallery/02.jpg", .333, .5, None, True, False),
+                              ("looks/gallery/01.jpg", .767, .2, None, False, True), ("looks/gallery/03.jpg", .9, .5, "it shows no photograph of its own", False, False)])
+            seen = frames(prints / movie["file"])
+            self.assertEqual([len(seen), seen[0].shape, times(prints / movie["file"])], [42, (1920, 1080, 3), list(range(42))])
+            # The page in the middle at the movie's width, the ground of the look above and below.
+            ground = np.asarray(L.paper(gallery, record, DESIGN), dtype=float).mean((0, 1))
+            for frame in (seen[3], seen[30]):
+                self.assertTrue(near(frame[:200].mean((0, 1)), ground, 3))
+                self.assertTrue(near(frame[1730:].mean((0, 1)), ground, 3))
+            self.assertTrue(near(seen[3][950:970, 530:550].mean((0, 1)), COVER, 8))
+            # The landscape's movie plays red and then yellow in its wide box, with its tone.
+            for frame, shade in ((seen[16], LANDSCAPE), (seen[22], (240, 200, 40))):
+                self.assertTrue(near(frame[middle[1] - 4:middle[1] + 5, middle[0] - 4:middle[0] + 5].mean((0, 1)), shade, 24))
+            heard = sound(prints / movie["file"])
+            self.assertGreater(np.sqrt((heard[round(.45 * 44100):round(.75 * 44100)] ** 2).mean()), .1)
+            self.assertLess(np.abs(heard[:round(.25 * 44100)]).max(), .01)
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_a_share_without_pictures_is_the_day_as_made_and_a_post_is_three_by_four(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video, "BEAT", .5):
+            prints, record, photos = reel_day(tmp)
+            beats = R.shared(record)
+            self.assertEqual([b["picture"] for b in beats], ["posters/cover.jpg", "carousel/01.jpg", "carousel/02.jpg", "carousel/03.jpg"])
+            movie = R.reel(record, prints, photos, DESIGN, beats, "3:4", 1)
+            seen = frames(prints / movie["file"])
+            # The carousel's landscape plays on its mat, as the day's video shows it.
+            self.assertEqual([len(seen), seen[0].shape, movie["seconds"]], [42, (1920, 1440, 3), 1.4])
+            for frame, shade in ((seen[23], LANDSCAPE), (seen[26], (240, 200, 40))):
+                self.assertTrue(near(frame[955:965, 715:725].mean((0, 1)), shade, 24))
+            # A movie gone from its folder leaves its page as it stands, drawn in another process too, and the beat says why.
+            (photos / "phone" / "IMG_2.MOV").rename(photos / "phone" / "gone.MOV")
+            movie = R.reel(record, prints, photos, DESIGN, R.shared(record, ["posters/cover.jpg", "carousel/02.jpg"]), "3:4", 2)
+            self.assertEqual([movie["sound"], movie["beats"][1]["broken"], movie["beats"][1]["movie"]["sound"], len(frames(prints / movie["file"]))],
+                             [False, "its movie stopped after 0 of 15 frames: No such file or directory", False, 25])
+            # A picture the day has not is refused, and a page whose picture moves in no Live Photo stays still with the reason.
+            with self.assertRaisesRegex(ValueError, "The day has no picture posters/none.jpg"):
+                R.shared(record, ["posters/none.jpg"])
+            record["carousel"][0]["live"] = dict(skipped="its travellers fill the picture")
+            record["carousel"][1]["live"] = dict(file="live/02.mov", seconds=.5, key=.25, sound=True)
+            self.assertEqual([b.get("still") for b in R.shared(record, ["looks/gallery/01.jpg", "looks/gallery/02.jpg"])],
+                             ["its travellers fill the picture", "its Live Photo was made before a share could play it: make the day again"])
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_command_keeps_the_last_movie_of_each_shape_in_the_record(self):
+        gallery = L.looks(["gallery"])[0]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(video, "BEAT", .5):
+            root = Path(tmp) / "project"
+            folder = root / "days" / "2026-03-12"
+            folder.mkdir(parents=True)
+            prints, record, photos = reel_day(folder, Path(tmp) / "photos")
+            record.update(stops=[dict(name="湖边")], hidden=[dict(stop=0, reason="its own")])
+            (root / "project.private.json").write_text(json.dumps(dict(id="t", settings=dict(photos=str(photos)))), encoding="utf8")
+            (folder / "day.private.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf8")
+            with contextlib.redirect_stdout(io.StringIO()) as said, mock.patch.object(R, "reel", wraps=R.reel) as reeled:
+                R.main([str(root), "2026-03-12", "--shape", "9:16", "looks/gallery/02.jpg", "looks/gallery/01.jpg"])
+            # Its pages are drawn from the day as its pictures to share see it, without the name of a hidden stop.
+            self.assertEqual([p["place"] for p in reeled.call_args.args[0]["picks"]], ["", "山脚"])
+            kept = json.loads((folder / "day.private.json").read_text(encoding="utf8"))
+            first = kept["reels"]["9:16"]
+            self.assertEqual(said.getvalue().strip(), f"Ready {folder.resolve() / first['file']}")
+            self.assertEqual([first["pictures"], first["sound"], {k: v for k, v in kept.items() if k != "reels"}],
+                             [["looks/gallery/02.jpg", "looks/gallery/01.jpg"], True, json.loads(json.dumps(record, ensure_ascii=False))])
+            # Another share of the same shape takes its place, and one of the other shape stands beside it.
+            again = R.made(root, date(2026, 3, 12), ["looks/gallery/01.jpg"], "9:16", cores=1)
+            R.made(root, date(2026, 3, 12), None, "3:4", cores=1)
+            kept = json.loads((folder / "day.private.json").read_text(encoding="utf8"))
+            self.assertEqual([sorted(kept["reels"]), kept["reels"]["9:16"]["pictures"], again.name], [["3:4", "9:16"], ["looks/gallery/01.jpg"], Path(kept["reels"]["9:16"]["file"]).name])
+            self.assertNotEqual(again.name, Path(first["file"]).name)
+            self.assertEqual(sorted(p.name for p in (folder / "video").iterdir()), sorted(Path(r["file"]).name for r in kept["reels"].values()))
+            self.assertFalse((root / ".running").exists())
+            with self.assertRaisesRegex(ValueError, "The day has no picture looks/film/01.jpg"):
+                R.made(root, date(2026, 3, 12), ["looks/film/01.jpg"], "9:16", cores=1)
+            record["looks"][1]["version"] = gallery["version"] - 1
+            (folder / "day.private.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "made before this version of the look gallery"):
+                R.made(root, date(2026, 3, 12), ["looks/gallery/01.jpg"], "9:16", cores=1)
+            with self.assertRaisesRegex(ValueError, "Make the day 2026-03-13 first"):
+                R.made(root, date(2026, 3, 13), None, "9:16", cores=1)
 
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):

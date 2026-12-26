@@ -580,25 +580,44 @@ def played(b, photos, development):
         b["broken"] = f"its movie gave {done} of {b['frames']} frames"
 
 
-class Writer:
-    """A movie at the posters' size, RATE frames a second in H.264, with the sound of track, AAC at rate in
-    layout, when it has one, laid down as far as the pictures put so far."""
+class Voice:
+    """The sound of track in the movie box, AAC at rate in layout, laid down as far as a time asks."""
 
-    def __init__(self, target, track=None, rate=0, layout="mono"):
+    def __init__(self, box, track, rate, layout):
+        import av
+        self.av, self.box, self.track, self.rate, self.layout = av, box, track, rate, layout
+        self.stream = box.add_stream("aac", rate=rate)
+        self.stream.codec_context.layout = layout
+        self.stream.codec_context.open()
+        self.written = 0
+
+    def to(self, seconds):
+        while self.written < min(self.track.shape[1], round(seconds * self.rate)):
+            part = self.av.AudioFrame.from_ndarray(np.ascontiguousarray(self.track[:, self.written:self.written + self.stream.codec_context.frame_size]),
+                                                   format="fltp", layout=self.layout)
+            part.sample_rate, part.pts = self.rate, self.written
+            self.box.mux(self.stream.encode(part))
+            self.written += part.samples
+
+    def end(self):
+        self.box.mux(self.stream.encode())
+
+
+class Writer:
+    """A movie of size, the posters' unless given, RATE frames a second in H.264, with the sound of track, AAC
+    at rate in layout, when it has one, laid down as far as the pictures put so far."""
+
+    def __init__(self, target, track=None, rate=0, layout="mono", size=None):
         import av
         from .poster import SIZE
-        self.av, self.track, self.rate, self.layout = av, track, rate, layout
+        self.av = av
         self.box = av.open(str(target), "w", options={"movflags": "+faststart"})
         self.video = self.box.add_stream("libx264", rate=RATE)
         ctx = self.video.codec_context
-        ctx.width, ctx.height, ctx.pix_fmt = SIZE[0], SIZE[1], "yuv420p"
+        (ctx.width, ctx.height), ctx.pix_fmt = size or SIZE, "yuv420p"
         ctx.colorspace = ctx.color_primaries = ctx.color_trc = ctx.color_range = 1
-        self.audio = None
-        if track is not None:
-            self.audio = self.box.add_stream("aac", rate=rate)
-            self.audio.codec_context.layout = layout
-            self.audio.codec_context.open()
-        self.sent = self.written = 0
+        self.audio = Voice(self.box, track, rate, layout) if track is not None else None
+        self.sent = 0
 
     def __enter__(self):
         return self
@@ -608,29 +627,52 @@ class Writer:
         frame.pts = self.sent
         self.box.mux(self.video.encode(frame))
         self.sent += 1
-        while self.audio and self.written < min(self.track.shape[1], round(self.sent / RATE * self.rate)):
-            part = self.av.AudioFrame.from_ndarray(np.ascontiguousarray(self.track[:, self.written:self.written + self.audio.codec_context.frame_size]),
-                                                   format="fltp", layout=self.layout)
-            part.sample_rate, part.pts = self.rate, self.written
-            self.box.mux(self.audio.encode(part))
-            self.written += part.samples
+        if self.audio:
+            self.audio.to(self.sent / RATE)
 
     def __exit__(self, kind, error, trace):
         try:
             if kind is None:
                 self.box.mux(self.video.encode())
                 if self.audio:
-                    self.box.mux(self.audio.encode())
+                    self.audio.end()
         finally:
             self.box.close()
 
 
+def joined(parts, target, track=None, rate=0, layout="mono"):
+    """Stretches of one movie written apart, each a file and its count of frames, joined into target by
+    copying their pictures as they were encoded, with the sound of track laid along them as Writer lays it."""
+    import av
+    with av.open(str(parts[0][0])) as first, av.open(str(target), "w", options={"movflags": "+faststart"}) as box:
+        pictures = box.add_stream_from_template(first.streams.video[0])
+        audio = Voice(box, track, rate, layout) if track is not None else None
+        done = 0
+        for path, count in parts:
+            with av.open(str(path)) as part:
+                stream = part.streams.video[0]
+                shift = round(done / RATE / stream.time_base)
+                for packet in part.demux(stream):
+                    if packet.dts is None:
+                        continue
+                    packet.pts += shift
+                    packet.dts += shift
+                    # Timed before the muxer takes the packet into the time of its own stream.
+                    if audio:
+                        audio.to(float(packet.dts * stream.time_base))
+                    packet.stream = pictures
+                    box.mux(packet)
+            done += count
+        if audio:
+            audio.to(done / RATE)
+            audio.end()
+
+
 def film(day, prints, photos, rows, moving=True):
-    """Write the day's video into prints as video/day.mp4 and say what it shows: each beat's picture, when
-    it starts and how long it lasts, and the movie it plays or why it stays still. H.264 at the posters'
-    size, with the sound of the movies, AAC at the highest rate among them and in stereo when one of them
-    is, and silence between them. Moving, a still photograph moves through its beat, as motion says, and
-    each picture dissolves into the next, its sound with it."""
+    """Write the day's video into prints as video/day.mp4 and say what it shows, as told says: the cover and
+    the carousel at the posters' size with the sound of their movies, each beat's movie or why it stays
+    still. Moving, a still photograph moves through its beat, as motion says, and each picture dissolves
+    into the next, its sound with it."""
     try:
         import av  # noqa: F401
     except ImportError:
@@ -638,23 +680,41 @@ def film(day, prints, photos, rows, moving=True):
     beats = staged(day, prints, photos, rows, moving)
     if not beats:
         return dict(skipped="the day has no picture to show")
+    starts, overlaps, total = timeline(beats, moving)
+    track, rate, layout = soundtrack(beats, starts, overlaps, total, photos)
+    target = prints / "video" / "day.mp4"
+    target.parent.mkdir(exist_ok=True)
+    with Writer(target, track, rate, layout) as out:
+        for picture in cut(beats, starts, overlaps, lambda b, skip: pictures(b, day, prints, photos), 0, total):
+            out.put(picture)
+    return dict(file="video/day.mp4", **told(beats, starts, total, track is not None, moving))
+
+
+def timeline(beats, moving=True):
+    """Where each beat starts in a movie of them one after the other, in frames, how many frames each beat
+    and the next overlap for, which moving they dissolve through, and the length of the movie."""
     fade = round(DISSOLVE * RATE) if moving else 0
     overlaps = [min(fade, a["frames"] // 3, c["frames"] // 3) for a, c in zip(beats, beats[1:])]
     starts = [0]
     for b, overlap in zip(beats, overlaps):
         starts.append(starts[-1] + b["frames"] - overlap)
-    total = starts[-1] + beats[-1]["frames"]
+    return starts, overlaps, starts[-1] + beats[-1]["frames"]
+
+
+def soundtrack(beats, starts, overlaps, total, photos):
+    """The sound of the beats' movies laid along the movie, AAC's rate the highest among them, in stereo
+    when one of them is, with silence between them, rising and falling with each picture at an even power
+    through a dissolve: the samples, their rate and their layout, or None when no beat has sound. Each beat
+    with a movie says whether its sound was heard."""
     voiced = [b for b in beats if b.get("voice")]
     rate = max((b["voice"][0] for b in voiced), default=0)
     layout = "stereo" if any(b["voice"][1] > 1 for b in voiced) else "mono"
     track = np.zeros((2 if layout == "stereo" else 1, round(total / RATE * rate)), np.float32)
     for k, b in enumerate(beats):
-        b["start"], b["seconds"] = round(starts[k] / RATE, 3), round(b["frames"] / RATE, 3)
         if b.get("voice"):
             movie = b["movie"]
             length = round(b["frames"] / RATE * rate)
             samples = heard(photos / movie["file"], movie["start"], movie["end"], rate, layout)[:, :length]
-            # The sound rises and falls with its picture, at an even power through a dissolve.
             gain = np.ones(length, np.float32)
             rise = round(overlaps[k - 1] / RATE * rate) if k else 0
             fall = round(overlaps[k] / RATE * rate) if k < len(overlaps) else 0
@@ -666,32 +726,39 @@ def film(day, prints, photos, rows, moving=True):
             movie["sound"] = bool(samples.size)
         elif "movie" in b:
             b["movie"]["sound"] = False
-    target = prints / "video" / "day.mp4"
-    target.parent.mkdir(exist_ok=True)
+    return (track if voiced else None), rate, layout
+
+
+def cut(beats, starts, overlaps, frames, a, b):
+    """The pictures of frames a to b of a movie of the beats, each beat's as frames(beat, skip) gives them
+    from its frame skip on, the two beats of a dissolve blended."""
     streams = {}
     try:
-        with Writer(target, track if voiced else None, rate, layout) as out:
-            for n in range(total):
-                playing = [k for k, s in enumerate(starts) if s <= n < s + beats[k]["frames"]]
-                for k in [k for k in streams if k not in playing]:
-                    streams.pop(k).close()
-                for k in playing:
-                    if k not in streams:
-                        streams[k] = pictures(beats[k], day, prints, photos)
-                now = [next(streams[k]) for k in playing]
-                if len(now) == 1:
-                    out.put(now[0])
-                else:
-                    share = (n - starts[playing[1]] + .5) / overlaps[playing[1] - 1]
-                    out.put(cv2.addWeighted(now[0], 1 - share, now[1], share, 0))
+        for n in range(a, b):
+            playing = [k for k, s in enumerate(starts) if s <= n < s + beats[k]["frames"]]
+            for k in [k for k in streams if k not in playing]:
+                streams.pop(k).close()
+            for k in playing:
+                if k not in streams:
+                    streams[k] = frames(beats[k], n - starts[k])
+            now = [next(streams[k]) for k in playing]
+            if len(now) == 1:
+                yield now[0]
+            else:
+                share = (n - starts[playing[1]] + .5) / overlaps[playing[1] - 1]
+                yield cv2.addWeighted(now[0], 1 - share, now[1], share, 0)
     finally:
         for stream in streams.values():
             stream.close()
-    for b in beats:
-        b.pop("frames")
+
+
+def told(beats, starts, total, sound, moving=True):
+    """What a movie of the beats shows: its length, its rate, whether it has sound and each beat with when
+    it starts and how long it lasts, and how long each dissolve lasts when moving."""
+    for k, b in enumerate(beats):
+        b["start"], b["seconds"] = round(starts[k] / RATE, 3), round(b.pop("frames") / RATE, 3)
         b.pop("voice", None)
-    return dict(file="video/day.mp4", seconds=round(total / RATE, 3), rate=RATE, sound=bool(voiced), beats=beats,
-                **(dict(dissolve=round(fade / RATE, 3)) if moving else {}))
+    return dict(seconds=round(total / RATE, 3), rate=RATE, sound=sound, beats=beats, **(dict(dissolve=round(round(DISSOLVE * RATE) / RATE, 3)) if moving else {}))
 
 
 def lives(day, prints, photos, rows, moving=True):

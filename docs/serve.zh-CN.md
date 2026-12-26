@@ -59,8 +59,9 @@ sycamo serve /srv/sycamo
 | `POST /v1/trips/旅行/posts` | 排队收一条投稿或一组，和 `sycamo post` 一样存下，任务记录里有回执（见 [posts.zh-CN.md](posts.zh-CN.md)） |
 | `GET /v1/trips/旅行/story`、`POST /v1/trips/旅行/story` | 项目的故事文件，或者换一份新的。这趟旅行正在整理、做某一天或做书时拒绝 |
 | `POST /v1/trips/旅行/days/日期/looks/样式/live` | 排队把做好的一天的分享按一种样式做成实况照片，和 `sycamo live` 做的一样（见 [day.zh-CN.md](day.zh-CN.md)）。同一天同一种样式正在排队或正在做时，回答的就是那个任务。这一天做的时候没有这种样式，或者样式的版本已经变了，任务会失败，要先把这一天重做 |
+| `POST /v1/trips/旅行/days/日期/reel` | 排队把做好的一天的分享连成一段视频，和 `sycamo reel` 做的一样（见 [day.zh-CN.md](day.zh-CN.md)）。请求体里的 `pictures` 按顺序列出分享里的图，每张一次，写法和记录里的一样，`shape` 是 `3:4`（默认）或 `9:16`。同一组图同一种尺寸正在排队或正在做时，回答的就是那个任务。这一天做的时候样式是另一个版本的，任务会失败，要先把这一天重做 |
 | `GET /v1/trips/旅行/days/日期/choice`、`PUT /v1/trips/旅行/days/日期/choice` | 这一天分享的挑选，或者换一份新的，和存下它的设备、时间一起保存，包括封面 `cover`（这一天的一张海报，例如 `posters/film.jpg`，或者 `null`）、样式 `look`（没写时是 `original`）、按文件写的组图页的顺序 `order`（例如 `carousel/02.jpg`）和不要的页 `drop`，后两项各不超过 40 个。手机和网页共用这一份 |
-| `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg`、`looks/样式/01.jpg` 或 `posters/模板.jpg` 等，`small/` 下一张海报、组图里一张图或样式里一页的小图，`video/day.mp4`，或者分享里一张实况照片的动态部分 `live/01.mov` 起，样式里一页的动态部分 `looks/样式/live/01.mov` 起。请求可以只要一段字节，浏览器播放视频时就这样要，服务回 206 和这一段，这一段超出文件时回 416。像网页和手机那样用 `?v=` 写明这一天的版本时，可以缓存下来，因为重做的一天版本不同 |
+| `GET /v1/trips/旅行/days/日期/文件` | 这一天的一个成果：`day.private.json`、`picks/01.jpg`、`food/01.jpg`、`carousel/01.jpg`、`looks/样式/01.jpg` 或 `posters/模板.jpg` 等，`small/` 下一张海报、组图里一张图或样式里一页的小图，`video/day.mp4`，分享连成的视频 `video/reel-3x4-哈希.mp4` 或 `video/reel-9x16-哈希.mp4`，或者分享里一张实况照片的动态部分 `live/01.mov` 起，样式里一页的动态部分 `looks/样式/live/01.mov` 起。请求可以只要一段字节，浏览器播放视频时就这样要，服务回 206 和这一段，这一段超出文件时回 416。像网页和手机那样用 `?v=` 写明这一天的版本时，可以缓存下来，因为重做的一天版本不同 |
 | `GET /v1/trips/旅行/book/文件` | `album.pdf`、`spreads.pdf`、`adjustments.html` 或 `review.html`。经服务打开的选片页，按钮把故事文件保存到服务，不再下载 |
 | `GET /v1/jobs`、`GET /v1/jobs/编号` | 最近的任务，或者一个任务和它日志的末尾 |
 

@@ -41,10 +41,12 @@ DEVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 # The folder beside the devices' folders that holds the frames of a trip's clips, which no device takes as its name.
 FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
-OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|live/\d{2}\.mov"
+OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|video/reel-(3x4|9x16)-[0-9a-f]{8}\.mp4|live/\d{2}\.mov"
                     r"|looks/[a-z0-9-]+/\d{2}\.jpg|looks/[a-z0-9-]+/live/\d{2}\.mov|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2})\.jpg")
 # A device's choice for a day's share: a page of the carousel by its file.
 PAGE = re.compile(r"carousel/\d{2}\.jpg")
+# A picture of a share, as a movie of it names them: a cover or a page of a look, the carousel's too.
+SHARED = re.compile(r"posters/[a-z0-9-]+\.jpg|carousel/\d{2}\.jpg|looks/[a-z0-9-]+/\d{2}\.jpg")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
 TYPES = {".json": "application/json", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".html": "text/html; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".mp4": "video/mp4",
@@ -255,6 +257,8 @@ class Jobs:
             return command
         if job["kind"] == "live":
             return ["live", str(project), options["date"], options["look"]]
+        if job["kind"] == "reel":
+            return ["reel", str(project), options["date"], "--shape", options["shape"], *options["pictures"]]
         if job["kind"] == "post":
             return ["post", str(project), str(self.folder / f"{job['id']}.input.json")]
         raise ValueError(f"Unknown job {job['kind']}")
@@ -432,6 +436,21 @@ class Handler(BaseHTTPRequestHandler):
                 asked = next((j for j in jobs.recent(parts[1]) if j["kind"] == "live" and j["options"] == options
                               and j["state"] in ("queued", "running")), None)
                 return self.reply(202, asked or jobs.add(parts[1], "live", options))
+            if rest[2:] == ["reel"] and method == "POST":
+                given = self.body()
+                shape, pictures = given.get("shape", "3:4"), given.get("pictures")
+                if shape not in ("3:4", "9:16"):
+                    raise Refused(400, "shape is 3:4 or 9:16")
+                if (not isinstance(pictures, list) or not pictures or not all(isinstance(f, str) and SHARED.fullmatch(f) for f in pictures)
+                        or len(set(pictures)) < len(pictures)):
+                    raise Refused(400, "pictures lists the share's pictures once each in their order, such as posters/film.jpg and looks/film/01.jpg")
+                if not (project / "days" / rest[1] / "day.private.json").is_file():
+                    raise Refused(404, "make the day first")
+                # The same share asked for again while its movie is being made is the job already asked for.
+                options = dict(date=rest[1], shape=shape, pictures=pictures)
+                asked = next((j for j in jobs.recent(parts[1]) if j["kind"] == "reel" and j["options"] == options
+                              and j["state"] in ("queued", "running")), None)
+                return self.reply(202, asked or jobs.add(parts[1], "reel", options))
             if rest[2:] == ["choice"] and method == "GET":
                 return self.reply(200, read(folder / "choices" / f"{rest[1]}.json", {}))
             if rest[2:] == ["choice"] and method == "PUT":

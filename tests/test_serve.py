@@ -231,6 +231,39 @@ class Service(unittest.TestCase):
         self.assertEqual((status, body, response.getheader("Content-Type")), (200, b"moov", "video/quicktime"))
 
     @unittest.skipUnless(av, "needs PyAV (extra: video)")
+    def test_the_share_of_a_made_day_is_made_one_movie_by_a_job_of_its_own(self):
+        from PIL import Image
+        from sycamo.poster import SIZE
+        from sycamo.themes import resolve
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
+        days, cover = "/v1/trips/coast/days/2025-12-03/", ["posters/cover.jpg"]
+        self.assertEqual(self.call("POST", days + "reel", dict(pictures=cover))[:2], (404, dict(error="make the day first")))
+        for given in (dict(shape="1:1", pictures=cover), dict(), dict(pictures=[]), dict(pictures="posters/cover.jpg"),
+                      dict(pictures=["../day.private.json"]), dict(pictures=["--day"]), dict(pictures=cover * 2)):
+            self.assertEqual(self.call("POST", days + "reel", given)[0], 400, given)
+        trip = self.root / "trips" / "coast"
+        folder = trip / "project" / "days" / "2025-12-03"
+        (folder / "posters").mkdir(parents=True)
+        Image.new("RGB", SIZE, (230, 220, 200)).save(folder / "posters" / "cover.jpg")
+        (trip / "project" / "project.private.json").write_text(json.dumps(dict(id="t", settings=dict(photos=str(trip / "photos")))), encoding="utf8")
+        made = dict(started="2025-12-03T20:00:00+00:00", finished="2025-12-03T20:01:00+00:00")
+        (folder / "day.private.json").write_text(json.dumps(dict(
+            date="2025-12-03", picks=[], posters=[dict(template="cover", name="封面", file="posters/cover.jpg")], carousel=[], stops=[], moments=[],
+            hidden=[], design=resolve("catalogue"), made=made, looks=[dict(id="original", name="原图", files=[])])), encoding="utf8")
+        # The same share in the same shape asked for while its movie waits is the job asked for before.
+        waiting = dict(id="0123456789ab", trip="coast", kind="reel", options=dict(date="2025-12-03", shape="9:16", pictures=cover), state="queued", asked=S.now())
+        S.write(self.root / "jobs" / "0123456789ab.json", waiting)
+        self.assertEqual(self.call("POST", days + "reel", dict(shape="9:16", pictures=cover))[:2], (202, waiting))
+        S.write(self.root / "jobs" / "0123456789ab.json", dict(waiting, state="done"))
+        job = self.wait(self.call("POST", days + "reel", dict(shape="9:16", pictures=cover))[1])
+        self.assertEqual((job["state"], job["exit"], job["command"]),
+                         ("done", 0, ["reel", str(self.server.root / "trips" / "coast" / "project"), "2025-12-03", "--shape", "9:16", "posters/cover.jpg"]), job.get("log"))
+        movie = json.loads((folder / "day.private.json").read_text(encoding="utf8"))["reels"]["9:16"]
+        self.assertEqual([movie["pictures"], movie["seconds"], movie["sound"]], [cover, 3.0, False])
+        status, body, response = self.call("GET", days + movie["file"])
+        self.assertEqual((status, response.getheader("Content-Type"), body[4:8]), (200, "video/mp4", b"ftyp"))
+
+    @unittest.skipUnless(av, "needs PyAV (extra: video)")
     def test_the_frames_of_the_clips_a_trip_was_sent_are_prepared_as_one_more_roll(self):
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="walk", title="走", city="Coast", zone="Europe/Lisbon"))[0], 201)
         sent = Path(self.tmp.name) / "sent"

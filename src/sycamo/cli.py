@@ -21,6 +21,7 @@ COMMANDS = {
     "serve": ("serve", [], "Serve a household's trips to its devices on a private network: photos in, days and the book out."),
     "day": ("day", [], "Make one day of a project: its moments, best photographs, posters and 3:4 pictures for a post."),
     "live": ("looks", [], "Make a made day's share in one look a set of Live Photos, as the carousel's own pictures are (extra: video)."),
+    "reel": ("reels", [], "Make a made day's share one movie in its order and look, 3:4 for a post or 9:16 for a story (extra: video)."),
     "sample": ("sample", [], "Proof chosen photo ranges through the full engine."),
     "audit": ("audit", [], "Write book/audit.html: sources, swaps, similar pairs and excerpts."),
     "scorecard": ("scores", [], "Print every score of a project or an edition, step by step, with the budget and the product measures."),

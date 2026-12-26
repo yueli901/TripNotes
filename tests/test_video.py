@@ -135,7 +135,7 @@ class Notes(unittest.TestCase):
                 self.assertEqual((tags[271], tags[272], tags[305], tags[270]), ("Maker", "Phone 9 video", "Sycamo", "clip.mov at 1.2 s"))
 
     def test_the_command_is_listed(self):
-        self.assertEqual((COMMANDS["frames"][0], COMMANDS["live"][0]), ("video", "looks"))
+        self.assertEqual((COMMANDS["frames"][0], COMMANDS["live"][0], COMMANDS["reel"][0]), ("video", "looks", "reels"))
 
 
 def clip(path, parts, size=(96, 64), rate=20, stamp="2031-05-06T07:08:09.000000Z"):

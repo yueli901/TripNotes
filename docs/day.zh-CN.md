@@ -33,6 +33,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `live/01.mov` 起 | 分享里实况照片的动态部分，组图里每张有照片的图一个，编号和图相同，除非用 `--disable live` 关掉，见下文 |
 | `looks/样式/01.jpg` 起 | 组图在每种样式里重画一遍，图、顺序和编号都不变，除非用 `--disable looks` 关掉，见下文 |
 | `looks/样式/live/01.mov` 起 | 一种样式里实况照片的动态部分，用 `sycamo live` 要时才做，见“分享里的实况照片” |
+| `video/reel-3x4-哈希.mp4`、`video/reel-9x16-哈希.mp4` | 分享按顺序和样式连成的一段视频，3:4 或 9:16，用 `sycamo reel` 要时才做，见下文 |
 | `small/` | 每张海报、组图里每张图和每种样式里每一页的小图，边长是原图的三分之一，路径和原图相同，供挑选的界面用 |
 
 ## 精选照片
@@ -90,6 +91,10 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 做实况和做视频一样需要 PyAV，没有它时每张图的记录里写明。目前还没有哪个键能让某一张图不做成实况。
 
 样式里的页面要时才做成实况照片。`sycamo live 项目 日期 样式` 把这种样式里、组图中对应的图是实况照片的每一页，按那张图动态部分的每一帧重画一遍，家里的服务也替设备这样做（见 [serve.zh-CN.md](serve.zh-CN.md)）。照片在样式的画框里像在组图里一样移动或播放，页面其余部分不动。静态照片缓缓移动时，照片上每一部分都跟着组图显示的那一部分一起动，所以样式自己的裁切和组图里的图动得一样。动态部分在样式对这张照片的裁切里带原声播放。除主照片外，每一帧的颗粒都各不相同，主照片就是这一天画出的那一页。动态部分写成 `looks/样式/live/01.mov` 起，放在页面旁边，尺寸、帧率和编码和组图的相同，各页在手头的处理器核上同时画。记录把做出的东西记在这种样式下的 `live` 里。这一天做的时候没有这种样式，或者样式的版本已经变了，要先把这一天重做。组图里那张实况照片做于它记下自己播放什么之前的，那一页不动，并写明原因。
+
+## 分享连成一段视频
+
+`sycamo reel 项目 日期 [图 ...]` 把做好的一天的分享按发出去的样子连成一段视频，家里的服务也替设备这样做（见 [serve.zh-CN.md](serve.zh-CN.md)）。图就是分享里的图，按分享的顺序，封面和样式里的页面照记录里的写法，比如 `posters/film.jpg looks/film/01.jpg`，不写就是这一天自己的分享，先是第一张封面，再是组图。每张图和这一天的视频一样停一拍，再交叠到下一张，这一天做的时候关掉了 `motion` 的，每张图直接切到下一张。组图里对应的图是实况照片的页面，播放的长度和那张实况照片相同，像 `sycamo live` 那样按每一帧在样式里重画，照片移动或带原声播放。封面、路线卡、美食页和没有实况的页面不动，记录里写明原因。`--shape 3:4` 是默认，尺寸和海报相同，用来发帖。`--shape 9:16` 是 1080 × 1920 像素，用来发竖屏的短视频，页面按视频的宽度放在中间，上下是分享里第一种样式的底色，组图本身用这一天的纸色。视频分成几段，在手头的处理器核上同时画，每段从一次交叠的结尾到下一次交叠的结尾，再照编码好的样子接起来，帧率和编码与这一天的视频相同。文件是 `video/reel-3x4-哈希.mp4` 或 `video/reel-9x16-哈希.mp4`，哈希是由这组图算出的八位十六进制数，换一组图名字就不同。记录在 `reels` 下记着每种尺寸最近做的那一段，被替换的那一段会删掉。这一天做的时候样式是另一个版本的，要先把这一天重做，组图里那张实况照片做于它记下自己播放什么之前的，那一页不动，并写明原因。做视频和做这一天的视频一样需要 PyAV。
 
 ## 样式
 
@@ -204,6 +209,7 @@ sycamo day my-book 2025-12-03 --member b --templates magazine,frames --out b-031
 | `carousel` | 按顺序排的每张图。选中的照片裁掉不超过 18%、不切到人，而且人没有裁过时，直接裁成海报比例，带 `box` 和 `lost`。否则放在当天的纸色底上，印时间和停留点，记为 `mat`，照片在图上的位置记在 `rect` 里，依次是左、上、宽、高（像素），印上的文字记在 `words` 里。路线卡在 `route` 里列出各点的名字。美食页带列数 `columns`、行数 `rows`，以及 `food` 里的照片，每张带裁切框 `box` 和裁掉的比例 `lost`，或者整张放入的 `whole`。有照片的图在没关 `live` 时还带它的实况 `live`，包括动态部分的文件 `file`、长度 `seconds`、主照片所在的秒数 `key`、有没有声音 `sound`，以及和视频里那一拍一样的 `broken`，或者没有实况的原因 `skipped`（`its photograph stands still with motion off`、`its travellers fill the picture` 或 `its print is missing`，没有 PyAV 时写明需要它）。做出的动态部分还记下它播放什么，是像 `video` 里一拍那样写的 `movie`，或者是静态照片的 `motion`，带 `kind`、`first` 和 `last` |
 | `video` | 这一天的视频：文件 `file`、长度 `seconds`、每秒帧数 `rate`、有没有声音 `sound`，没关 `motion` 时还有每次交叠的秒数 `dissolve`，以及按顺序排的每一拍 `beats`。每一拍带它的图 `picture`、开始 `start` 和时长 `seconds`，选中的照片那一拍还带编号 `number`，以及它播放的动态部分 `movie` 或不播放的原因 `still`。`movie` 带类别 `kind`（`live` 或 `clip`）、在照片里的文件 `file`、播放的起止秒数 `start` 和 `end`、截自视频片段时拍下照片的那一秒 `moment`、有没有声音 `sound`，以及扫描时把照片转正的逆时针角度 `turn`，照片转过时才有。不播放的原因是 `it has no movie`、`its movie has another shape than the photograph`，或者带出错信息的 `its movie cannot be read`。没关 `motion` 时，这样的照片还带它的移动 `motion`：类别 `kind`（`push`、`pull` 或 `still`），推拉时先后显示的部分 `first` 和 `last`，写成占成片左、上、宽、高的比例，以及原因 `why`（`towards the travellers it shows`、`it shows no traveller`、`its travellers fill the picture` 或 `its print is missing`）。给出的帧不够一拍的动态部分记为 `broken`，写明给了多少帧，这一拍剩下的时间放这张图。没有 PyAV 时带没做的原因 `skipped`。关掉 `video` 时没有这一项 |
 | `looks` | 这一天的样式，`original` 在最前，其余按 `rank` 排，每种带 `id`、`name`，`looks/` 里的样式还带文件的 `version`，以及和组图顺序相同、每张图一个的文件 `files`。关掉 `looks` 时只有 `original`。用过 `sycamo live` 后，这种样式还带 `live`，按页面文件记下每页做出的动态部分，写法和组图的 `live` 一样，或者没做的原因（`its Live Photo was made before a look could play it: make the day again`，或者组图里那张的原因） |
+| `reels` | 用过 `sycamo reel` 后，按尺寸（`3:4` 或 `9:16`）记下每种尺寸最近做的那一段：文件 `file`、按顺序的图 `pictures`，以及和 `video` 写法相同的 `seconds`、`rate`、`sound`、`dissolve` 和 `beats`。页面的那一拍还带样式 `look` 和 `page`，即它的图在组图里的位置，播放的页面还带图的 `number`，以及它播放的 `movie` 或 `motion`，写法和组图的 `live` 一样，动态部分提前停了的带 `broken`。不动的那一拍在 `still` 里写明原因（`it is the cover`、`it shows no photograph of its own`、`its Live Photo was made before a share could play it: make the day again`，或者组图里那张的原因） |
 | `previews` | 小图所在的目录 `small` |
 | `story` | 这一天读到的故事内容的摘要，算进所有键，但 `days` 下只算这一天自己的那一项。家用服务拿它和现在的故事比，看后来的故事会不会改变这一天 |
 | `made` | 版本、精确到微秒的开始时间 `started`、完成时间 `finished`、用时 `seconds`、内存峰值 `peak_memory`（字节）和可用的核数 `cores` |
