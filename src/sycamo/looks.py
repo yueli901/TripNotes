@@ -3,15 +3,24 @@ type and page number on every page, as a series posted to 小红书 keeps them.
 
 A look is a JSON file in `looks/` in the vocabulary of the poster templates: its `id`, `version`, `name`,
 `rank`, `ground`, `grain` and `elements`. Its one `photo` element takes the page's photograph, cut to its
-box when that loses little and nobody, else set whole on its `mat`, which may be `blur`, the photograph
+box when that loses nobody and little, at most a share `loss` of it (0.18 unless the element says), else set
+whole on its `mat`, which may be `blur`, the photograph
 itself enlarged, blurred and darkened, and its tone and the date a film camera prints stay within the
-photograph. A landscape photograph takes the element's `wide` box instead when one is given, and a key of
+photograph. Marked `hug`, a photograph that its box would cut too much is set whole in the box's middle at the
+photograph's own shape, with no mat, so that its corners and shadow are its own. A landscape photograph takes the element's `wide` box instead when one is given, and a key of
 the other elements that puts `wide_` before another key's name, such as `wide_box` or `wide_from`, then
 stands in for that key. An element shown only on the first page, the pages after it or the last says so
 with `on`, and one marked `own` is left out of a page without a photograph of its own. `angles` turns the
 photograph of page k by the k-th angle, round again. `neighbours` fills the strip above and below a
 landscape with the frames before and after it, as on a roll of film. A page without a photograph of its
 own, the route card or the food page, is set in the photo element as it stands.
+
+The ground may be each page's own: `tone`, the colour its picture holds most, darkened until white words
+read on it, or `blur`, its picture enlarged over the page, blurred and darkened. Its picture's colours are
+then named for the elements to paint: `tone`, and `swatch1` on, the colours a median cut finds in it, the
+most of it first. `swatches` sets them out side by side with their codes, `progress` shows how far into the
+day the page's photograph was taken, as a player shows how far into a song, and `icon` draws a sign of a
+player.
 
 `sycamo live` makes the share in one look a set of Live Photos, on demand, as the carousel's own are: each
 page whose picture moves is drawn again for every frame of its movie, as its photograph moves or plays."""
@@ -23,18 +32,27 @@ import json
 import multiprocessing
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 from uuid import uuid4
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from .poster import LOSS, SIZE, badge, colour, cut, dots, fields, grained, guarded, impression, place, rule, shade, tape, window, write
+from .poster import BASE, LOSS, SIZE, badge, colour, cut, disc, dots, fields, grained, guarded, impression, place, rule, shade, tape, window, write
+from .themes import luminance
 
 LOOKS = Path(__file__).with_name("looks")
 # The pictures that screens show while a person chooses: a third of the side of the pictures to share.
 PREVIEW = 3
+# A ground that each page takes from its own picture, by the colour that stands in for it where the pages
+# share one, as in the bands of a movie taller than a page.
+OWN = {"tone": "dark", "blur": "black"}
+# White words read on a tone at the contrast a theme asks of ink on paper (themes.resolve).
+READ = 4.5
+# The colours of a colour card, as 小红书 posts show them under a photograph.
+SWATCHES = 5
 
 
 def looks(only=None):
@@ -69,19 +87,124 @@ def blurred(path, size):
     return Image.fromarray((np.asarray(ground, dtype=np.float32) * .62).astype(np.uint8))
 
 
+def hugged(box, width, height):
+    """The box of a picture of width by height set whole in box, as large as box holds it, in its middle."""
+    x, y, w, h = box
+    scale = min(w / width, h / height)
+    inner = max(1, round(width * scale)), max(1, round(height * scale))
+    return [x + (w - inner[0]) // 2, y + (h - inner[1]) // 2, *inner]
+
+
 def framed(path, width, height, size, mat, design):
     """The mat of size on which a picture of width by height is set whole, and the box of it the picture fills."""
-    scale = min(size[0] / width, size[1] / height)
-    w, h = max(1, round(width * scale)), max(1, round(height * scale))
+    left, top, w, h = hugged([0, 0, *size], width, height)
     tile = blurred(path, size) if mat == "blur" else Image.new("RGB", size, colour(mat, design))
-    left, top = (size[0] - w) // 2, (size[1] - h) // 2
     return tile, (left, top, left + w, top + h)
 
 
-def fits(pick, size):
-    """The cut of a photograph to size when it loses little and nobody and a person did not crop it, or None."""
+def hexed(rgb):
+    return "#" + "".join(f"{round(c):02x}" for c in rgb)
+
+
+def darkened(code):
+    """A colour as dark as it must be for white words to read on it: scaled towards black a level at a time,
+    keeping its hue, until the two meet the contrast that a theme asks of ink on paper."""
+    rgb = np.array([int(code[i:i + 2], 16) for i in (1, 3, 5)], dtype=float)
+    lit = luminance(BASE["white"]) + .05
+    top = int(rgb.max())
+    for level in range(top, -1, -1):
+        shown = hexed(rgb * level / max(top, 1))
+        if lit / (luminance(shown) + .05) >= READ:
+            return shown
+    return hexed((0, 0, 0))
+
+
+def tints(path, count=SWATCHES):
+    """The colours of a picture, named for a page to paint with: swatch1 to swatch<count>, the colours a median
+    cut finds in it at the size at which the day's palette reads a photograph, the most of it first, and tone,
+    the first of them darkened until white words read on it. A picture of fewer colours repeats its last."""
+    with Image.open(path) as image:
+        image.draft("RGB", (90, 90))
+        small = image.convert("RGB")
+    small.thumbnail((90, 90))
+    found = small.quantize(count, method=Image.Quantize.MEDIANCUT)
+    palette = found.getpalette()
+    codes = [hexed(palette[3 * i:3 * i + 3]) for _, i in sorted(found.getcolors(), reverse=True)]
+    codes += codes[-1:] * (count - len(codes))
+    return dict(tone=darkened(codes[0]), **{f"swatch{k}": code for k, code in enumerate(codes, 1)})
+
+
+def swatches(canvas, e, values, design):
+    """The colours of the page's picture side by side across the box, the most of it first, count of them, each
+    `height` tall in a `ring` of another colour when the look asks, so that a colour as dark as the ground still
+    shows, with its code written under it in the style `label` gives."""
+    x, y, w, h = e["box"]
+    count, gap = e.get("count", SWATCHES), e.get("gap", 0)
+    side, tall = (w - gap * (count - 1)) / count, e.get("height", h)
+    for i in range(count):
+        left, code = round(x + i * (side + gap)), design[f"swatch{i + 1}"]
+        if e.get("ring"):
+            k = e.get("ring_width", 6)
+            rule(canvas, dict(box=[left - k, y - k, round(side) + 2 * k, tall + 2 * k], radius=e.get("radius", 0) + k, colour=e["ring"]), design)
+        rule(canvas, dict(box=[left, y, round(side), tall], radius=e.get("radius", 0), colour=code), design)
+        if e.get("label"):
+            write(canvas, dict(e["label"], text=code.upper(), box=[left, y + tall, round(side), h - tall]), values, design)
+
+
+def progress(canvas, e, values, design):
+    """A bar of how far into the day the page's photograph was taken, as a player shows how far into a song it
+    is, from the time that start names to the one that end names, filled up to the time that at names, with a
+    knob there `knob` across. A page without the three times has no bar, and a day past midnight counts on."""
+    minutes = []
+    for key in ("at", "start", "end"):
+        t = values.get(e[key]) or ""
+        if not re.fullmatch(r"\d\d:\d\d", t):
+            return
+        minutes.append(int(t[:2]) * 60 + int(t[3:]))
+    at, start, end = minutes
+    end += 24 * 60 if end < start else 0
+    at += 24 * 60 if at < start else 0
+    share = min(1, (at - start) / (end - start)) if end > start else 1
+    x, y, w, h = e["box"]
+    rule(canvas, dict(box=[x, y, w, h], radius=h // 2, colour=e.get("rest", "paper")), design)
+    rule(canvas, dict(box=[x, y, max(h, round(w * share)), h], radius=h // 2, colour=e.get("colour", "ink")), design)
+    if e.get("knob"):
+        d = e["knob"]
+        disc(canvas, (x + w * share - d / 2, y + h / 2 - d / 2, d, d), "circle", colour(e.get("colour", "ink"), design))
+
+
+def icon(canvas, e, design):
+    """A sign of a player filling its box, drawn large and made small so that its edges are smooth: previous,
+    play, pause, next or heart."""
+    x, y, w, h = e["box"]
+    big = Image.new("L", (w * 4, h * 4), 0)
+    pen, W, H = ImageDraw.Draw(big), w * 4, h * 4
+    name = e["name"]
+    if name == "play":
+        pen.polygon([(0, 0), (0, H), (W, H / 2)], fill=255)
+    elif name == "pause":
+        pen.rounded_rectangle((0, 0, W * .36, H), W * .08, fill=255)
+        pen.rounded_rectangle((W * .64, 0, W, H), W * .08, fill=255)
+    elif name in ("previous", "next"):
+        for left in (0, W / 2):
+            pen.polygon([(left, 0), (left, H), (left + W / 2, H / 2)], fill=255)
+        big = ImageOps.mirror(big) if name == "previous" else big
+    elif name == "heart":
+        t = np.linspace(0, 2 * np.pi, 720)
+        px, py = 16 * np.sin(t) ** 3, -(13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t))
+        scale = min(W / np.ptp(px), H / np.ptp(py))
+        px, py = (px - px.min()) * scale + (W - np.ptp(px) * scale) / 2, (py - py.min()) * scale + (H - np.ptp(py) * scale) / 2
+        pen.polygon(list(zip(px, py)), fill=255)
+    else:
+        raise ValueError(f"No icon {name}. There are heart, next, pause, play and previous")
+    canvas.paste(colour(e.get("colour", "ink"), design), (x, y), big.resize((w, h), Image.Resampling.LANCZOS))
+
+
+def fits(pick, size, loss=LOSS):
+    """The cut of a photograph to size when it loses nobody and at most a share loss of it, and a person did not
+    crop it, or None."""
     found = window(pick["width"], pick["height"], guarded(pick), size[0] / size[1])
-    return found if found and found["lost"] <= LOSS and not pick.get("development", {}).get("crop") else None
+    return found if found and found["lost"] <= loss and not pick.get("development", {}).get("crop") else None
 
 
 def middle(pick, aspect):
@@ -100,7 +223,7 @@ def strip(canvas, e, beside, prints, design, seed, values):
     for pick, top, bottom in ((beside[0], spec["from"], y - spec["gap"]), (beside[1], y + h + spec["gap"], spec["to"])):
         if not pick or bottom <= top or not (prints / pick["print"]).is_file():
             continue
-        found = fits(pick, (w, h))
+        found = fits(pick, (w, h), e.get("loss", LOSS))
         image = cut(prints / pick["print"], found["box"] if found else middle(pick, w / h), (w, h))
         above = top < y
         part = image.crop((0, h - (bottom - top), w, h) if above else (0, 0, w, bottom - top))
@@ -119,10 +242,17 @@ class Page:
         photo = next(e for e in look["elements"] if e["kind"] == "photo" and shown_on(e, k, total))
         self.own = bool(pick) and (prints / pick["print"]).is_file()
         self.path = prints / pick["print"] if self.own else prints / entry["file"]
-        wide = self.own and bool(photo.get("wide")) and pick["width"] > pick["height"] and not fits(pick, tuple(photo["box"][2:]))
+        loss = photo.get("loss", LOSS)
+        wide = self.own and bool(photo.get("wide")) and pick["width"] > pick["height"] and not fits(pick, tuple(photo["box"][2:]), loss)
+        cards = [e.get("count", SWATCHES) for e in look["elements"] if e["kind"] == "swatches"]
+        if look.get("ground") == "tone" or cards:
+            design = {**design, **tints(self.path, max(cards, default=SWATCHES))}
         self.look, self.design = look, design
         self.values = dict(fields(day, dict(pick=pick, index=k - 1)) if pick else fields(day), n=k, total=total, page=f"{k:02} / {total:02}")
         self.seed = int(hashlib.sha256(f"{day['date']}{look['id']}{k}".encode()).hexdigest()[:8], 16)
+        if look.get("ground") in OWN:
+            own = blurred(self.path, SIZE) if look["ground"] == "blur" else Image.new("RGB", SIZE, colour("tone", design))
+            ground = grained(own, look["grain"], self.seed) if look.get("grain") else own
         elements = []
         for e in look["elements"]:
             if not shown_on(e, k, total) or (e.get("own") and not self.own):
@@ -140,16 +270,23 @@ class Page:
             strip(self.under, e, beside, prints, design, self.seed, self.values)
         self.size, self.share, self.tile = tuple(e["box"][2:]), None, None
         if self.own:
-            found = fits(pick, self.size)
+            found = fits(pick, self.size, loss)
             if found:
                 self.share = found["box"]
+            elif e.get("hug"):
+                e["box"] = hugged(e["box"], pick["width"], pick["height"])
+                self.size, self.share = tuple(e["box"][2:]), [0, 0, 1, 1]
             else:
                 self.tile, e["within"] = framed(self.path, pick["width"], pick["height"], self.size, e.get("mat", "paper"), design)
         else:
             with Image.open(self.path) as shown:
                 width, height = shown.size
-            self.tile, (left, top, right, bottom) = framed(self.path, width, height, self.size, e.get("mat", "paper"), design)
-            self.tile.paste(cut(self.path, [0, 0, 1, 1], (right - left, bottom - top)), (left, top))
+            if e.get("hug"):
+                e["box"] = hugged(e["box"], width, height)
+                self.size, self.share = tuple(e["box"][2:]), [0, 0, 1, 1]
+            else:
+                self.tile, (left, top, right, bottom) = framed(self.path, width, height, self.size, e.get("mat", "paper"), design)
+                self.tile.paste(cut(self.path, [0, 0, 1, 1], (right - left, bottom - top)), (left, top))
             e = {key: value for key, value in e.items() if key not in ("film", "stamp", "mono", "grade")}
         if "angles" in e:
             e["angle"] = e["angles"][(k - 1) % len(e["angles"])]
@@ -193,6 +330,12 @@ class Page:
             badge(canvas, e, values, design)
         elif kind == "dots":
             dots(canvas, e, design)
+        elif kind == "swatches":
+            swatches(canvas, e, values, design)
+        elif kind == "progress":
+            progress(canvas, e, values, design)
+        elif kind == "icon":
+            icon(canvas, e, design)
         elif kind == "photo":
             raise ValueError(f"A page of the look {self.look['id']} shows two photographs")
         else:
@@ -205,9 +348,11 @@ def page(look, day, prints, design, entry, pick, k, total, ground, beside=(None,
 
 
 def paper(look, day, design):
-    """The ground of every page of a look, with its grain."""
+    """The ground of every page of a look, with its grain. A ground that each page takes from its own picture
+    is the colour that stands in for it where the pages share one."""
     seed = int(hashlib.sha256(f"{day['date']}{look['id']}".encode()).hexdigest()[:8], 16)
-    ground = Image.new("RGB", SIZE, colour(look.get("ground", "paper"), design))
+    name = look.get("ground", "paper")
+    ground = Image.new("RGB", SIZE, colour(OWN.get(name, name), design))
     return grained(ground, look["grain"], seed) if look.get("grain") else ground
 
 

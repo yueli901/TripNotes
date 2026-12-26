@@ -1,0 +1,23 @@
+{
+  "id": "player",
+  "version": 1,
+  "name": "播放器",
+  "rank": 28,
+  "ground": "paper",
+  "grain": 0.012,
+  "elements": [
+    {"kind": "text", "text": "正在播放", "box": [144, 92, 600, 44], "font": "sans", "weight": 500, "size": 30, "tracking": 4, "lines": 1, "colour": "#8c867d"},
+    {"kind": "text", "text": "{page}", "box": [896, 92, 400, 44], "font": "geometric", "weight": 500, "size": 30, "tracking": 3, "lines": 1, "align": "right", "colour": "accent"},
+    {"kind": "photo", "box": [144, 180, 1152, 1152], "mat": "blur", "loss": 0.34, "radius": 44, "shadow": true},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [144, 1392, 1010, 96], "font": "sans", "weight": 700, "size": 72, "lines": 1, "least": 44, "colour": "ink"},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{place}", "{city}", "{title}"], "box": [144, 1392, 1010, 96], "font": "sans", "weight": 700, "size": 72, "lines": 1, "least": 44, "colour": "ink"},
+    {"kind": "icon", "name": "heart", "box": [1212, 1410, 84, 76], "colour": "accent"},
+    {"kind": "text", "text": ["{latin}  ·  {month:02}.{dayn:02}", "{city}  ·  {month:02}.{dayn:02}", "{month:02}.{dayn:02}"], "box": [144, 1496, 1152, 54], "font": "sans", "size": 38, "lines": 1, "colour": "#8c867d"},
+    {"kind": "progress", "box": [144, 1600, 1152, 10], "at": "time", "start": "first_time", "end": "last_time", "colour": "ink", "rest": "#ddd6ca", "knob": 30, "own": true},
+    {"kind": "text", "text": "{time}", "box": [144, 1630, 300, 40], "font": "geometric", "weight": 500, "size": 28, "lines": 1, "colour": "#8c867d", "own": true},
+    {"kind": "text", "text": "{last_time}", "box": [996, 1630, 300, 40], "font": "geometric", "weight": 500, "size": 28, "lines": 1, "align": "right", "colour": "#8c867d", "own": true},
+    {"kind": "icon", "name": "previous", "box": [452, 1716, 96, 80], "colour": "ink"},
+    {"kind": "icon", "name": "pause", "box": [672, 1700, 96, 112], "colour": "ink"},
+    {"kind": "icon", "name": "next", "box": [892, 1716, 96, 80], "colour": "ink"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "block",
+  "version": 1,
+  "name": "色卡",
+  "rank": 15,
+  "ground": "tone",
+  "grain": 0.012,
+  "elements": [
+    {"kind": "photo", "box": [0, 0, 1440, 1600], "wide": [0, 0, 1440, 960], "mat": "tone"},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [96, 1644, 820, 96], "wide_box": [96, 1056, 1248, 150], "font": "serif", "weight": 700, "size": 68, "wide_size": 116, "lines": 1, "least": 40, "colour": "white"},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{place}", "{city}", "{title}"], "box": [96, 1644, 820, 96], "wide_box": [96, 1056, 1248, 150], "font": "serif", "weight": 700, "size": 68, "wide_size": 116, "lines": 1, "least": 40, "colour": "white"},
+    {"kind": "text", "text": ["{latin}", "{city}"], "box": [96, 1752, 820, 56], "wide_box": [96, 1216, 1248, 76], "font": "display-italic", "size": 42, "wide_size": 60, "lines": 1, "colour": "foil"},
+    {"kind": "swatches", "box": [964, 1664, 380, 60], "wide_box": [96, 1392, 1248, 252], "gap": 14, "wide_gap": 24, "height": 60, "wide_height": 188, "radius": 4, "ring": "foil", "ring_width": 3,
+     "wide_label": {"font": "monospace", "size": 26, "tracking": 2, "lines": 1, "align": "center", "valign": "center", "colour": "foil"}},
+    {"kind": "text", "text": ["{month:02}.{dayn:02}  {time}", "{month:02}.{dayn:02}"], "box": [96, 1836, 700, 40], "wide_box": [96, 1796, 900, 44], "font": "bodoni", "weight": 500, "size": 26, "wide_size": 28, "tracking": 4, "lines": 1, "colour": "foil"},
+    {"kind": "text", "text": "{page}", "box": [1044, 1836, 300, 40], "wide_box": [1044, 1796, 300, 44], "font": "bodoni", "weight": 500, "size": 26, "wide_size": 28, "tracking": 3, "lines": 1, "align": "right", "colour": "foil"}
+  ]
+}

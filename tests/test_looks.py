@@ -18,7 +18,7 @@ from sycamo import looks as L
 from sycamo import reels as R
 from sycamo import video
 from sycamo.poster import BASE, SIZE, cut
-from sycamo.themes import resolve
+from sycamo.themes import luminance, resolve
 
 try:
     import av
@@ -288,7 +288,7 @@ class Looks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             prints, day, carousel = made_up(tmp)
             picks = [None, *day["picks"], None, None]
-            for name, grains in (("gallery", False), ("film", True), ("ccd", True)):
+            for name, grains in (("gallery", False), ("film", True), ("ccd", True), ("block", False), ("frost", False)):
                 look = L.looks([name])[0]
                 photo = next(e for e in look["elements"] if e["kind"] == "photo")
                 ground = L.paper(look, day, DESIGN)
@@ -527,6 +527,137 @@ class Looks(unittest.TestCase):
                 R.made(root, date(2026, 3, 12), ["looks/gallery/01.jpg"], "9:16", cores=1)
             with self.assertRaisesRegex(ValueError, "Make the day 2026-03-13 first"):
                 R.made(root, date(2026, 3, 13), None, "9:16", cores=1)
+
+    def test_a_ground_of_the_pages_own_is_its_tone_or_its_blur_and_another_stands_in_where_pages_share_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            for name in ("tone", "blur"):
+                look = dict(id=name, version=1, name=name, rank=1, ground=name, elements=[dict(kind="photo", box=[400, 400, 640, 640], mat="#ffffff")])
+                pages = [prints / f for f in L.dress(look, day, prints, DESIGN, carousel)]
+                for page, shade in zip(pages, (PORTRAIT, LANDSCAPE, ROUTE)):
+                    # Each page's own picture: its colour as dark as white words need, or itself enlarged over the page,
+                    # blurred and darkened.
+                    expected = (np.array([int(L.darkened("#%02x%02x%02x" % shade)[i:i + 2], 16) for i in (1, 3, 5)]) if name == "tone"
+                                else np.round(np.array(shade) * .62))
+                    self.assertTrue(near(at(page, 100, 100), expected, 6), (name, page.name, at(page, 100, 100), expected))
+            self.assertTrue(near(np.asarray(L.paper(dict(look, ground="tone"), day, DESIGN))[5, 5], L.colour("dark", DESIGN), 1))
+            self.assertTrue(near(np.asarray(L.paper(dict(look, ground="blur"), day, DESIGN))[5, 5], L.colour("black", DESIGN), 1))
+
+    def test_a_colour_is_darkened_in_its_hue_until_white_words_read_on_it(self):
+        lit = luminance(BASE["white"]) + .05
+        for code in ("#28965a", "#f0e6c8", "#ffffff", "#c82828", "#203040"):
+            dark = L.darkened(code)
+            self.assertGreaterEqual(lit / (luminance(dark) + .05), L.READ, code)
+            rgb, got = (np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], dtype=float) for c in (code, dark))
+            if dark == code:
+                continue
+            # The hue stays, each channel scaled alike, and a level lighter would not read.
+            self.assertLess(np.abs(got - rgb * got.max() / rgb.max()).max(), 1, code)
+            self.assertLess(lit / (luminance(L.hexed(rgb * (got.max() + 1) / rgb.max())) + .05), L.READ, code)
+        # A red and a navy read as they are.
+        self.assertEqual([L.darkened("#c82828"), L.darkened("#203040")], ["#c82828", "#203040"])
+
+    def test_the_colours_of_a_picture_are_its_swatches_the_most_of_it_first_and_its_tone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "two.png"
+            # Small enough that it is read as it is: 64 columns of red and 26 of blue.
+            image = Image.new("RGB", (90, 90), (200, 40, 40))
+            image.paste((40, 40, 200), (64, 0, 90, 90))
+            image.save(path)
+            found = L.tints(path)
+            self.assertEqual([found[f"swatch{k}"] for k in range(1, 6)], ["#c82828", "#2828c8", "#2828c8", "#2828c8", "#2828c8"])
+            self.assertEqual(found["tone"], L.darkened("#c82828"))
+            self.assertEqual(sorted(L.tints(path, 7)), ["swatch1", "swatch2", "swatch3", "swatch4", "swatch5", "swatch6", "swatch7", "tone"])
+
+    def test_a_photograph_that_hugs_its_box_is_set_whole_at_its_own_shape_in_the_middle(self):
+        look = dict(id="hug", version=1, name="hug", rank=1, ground="#ffffff",
+                    elements=[dict(kind="photo", box=[120, 120, 1200, 1200], mat="#000000", hug=True, radius=40)])
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            first, second, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
+            # The portrait of 300 by 400 stands 900 by 1200 from 270 across, the landscape of 640 by 360 lies 1200 by 675
+            # from 382 down, and the route card of 1440 by 1920 stands as the portrait does, each on the ground, not on the mat.
+            for page, shade, outside in ((first, PORTRAIT, (200, 720)), (second, LANDSCAPE, (720, 300)), (third, ROUTE, (200, 720))):
+                self.assertTrue(near(at(page, 720, 720), shade), (page.name, at(page, 720, 720)))
+                self.assertTrue(near(at(page, *outside), (255, 255, 255)), (page.name, at(page, *outside)))
+            # The round corners are the photograph's own.
+            self.assertTrue(near(at(first, 278, 128), (255, 255, 255), 24), at(first, 278, 128))
+            self.assertTrue(near(at(first, 290, 700), PORTRAIT), at(first, 290, 700))
+
+    def test_a_photo_element_may_let_a_cut_take_more_of_its_photograph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            # A landscape of 3:2 cut to a square loses a third of it.
+            Image.new("RGB", (600, 400), LANDSCAPE).save(prints / "picks" / "02.jpg")
+            day["picks"][1].update(width=600, height=400)
+            for loss, filled in ((None, False), (.34, True)):
+                photo = dict(kind="photo", box=[120, 120, 1200, 1200], mat="#000000", **({"loss": loss} if loss else {}))
+                second = prints / L.dress(dict(id="square", version=1, name="square", rank=1, ground="#ffffff", elements=[photo]),
+                                          day, prints, DESIGN, carousel)[1]
+                self.assertEqual(near(at(second, 720, 200), LANDSCAPE), filled, (loss, at(second, 720, 200)))
+
+    def test_swatches_set_out_the_colours_of_the_page_picture_in_rings_with_their_codes(self):
+        look = dict(id="card", version=1, name="card", rank=1, ground="#ffffff", elements=[
+            dict(kind="photo", box=[0, 0, 1440, 960], mat="#ffffff"),
+            dict(kind="swatches", box=[100, 1100, 1240, 300], gap=40, height=200, ring="#000000", ring_width=12,
+                 label=dict(font="monospace", size=40, lines=1, align="center", valign="center", colour="#000000"))])
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            image = Image.new("RGB", (68, 90), (200, 40, 40))
+            image.paste((40, 40, 200), (0, 63, 68, 90))
+            image.save(prints / "picks" / "01.png")
+            day["picks"][0].update(print="picks/01.png", width=68, height=90)
+            first, _, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
+            # Five swatches 216 wide, 40 apart from 100 across: red, then the blue it holds less of, repeated.
+            for k, shade in enumerate(((200, 40, 40), (40, 40, 200), (40, 40, 200), (40, 40, 200), (40, 40, 200))):
+                self.assertTrue(near(at(first, 208 + 256 * k, 1200), shade), (k, at(first, 208 + 256 * k, 1200)))
+            self.assertTrue(near(at(first, 94, 1200), (0, 0, 0), 16), at(first, 94, 1200))
+            with Image.open(first) as page:
+                # Under the ring, which ends at 1312.
+                code = np.asarray(page.convert("L"), dtype=int)[1320:1390, 100:316]
+            self.assertGreater((code < 100).sum(), 200)
+            self.assertTrue(near(at(third, 208, 1200), ROUTE), at(third, 208, 1200))
+
+    def test_progress_shows_how_far_into_the_day_a_photograph_was_taken(self):
+        look = dict(id="player", version=1, name="player", rank=1, ground="#ffffff", elements=[
+            dict(kind="photo", box=[0, 0, 1440, 960], mat="#ffffff"),
+            dict(kind="progress", box=[120, 1200, 1200, 40], at="time", start="first_time", end="last_time", colour="#000000", rest="#00c800")])
+        with tempfile.TemporaryDirectory() as tmp:
+            prints, day, carousel = made_up(tmp)
+            day["moments"] = [dict(start="2026-03-12T09:00:00", end="2026-03-12T10:00:00"), dict(start="2026-03-12T10:30:00", end="2026-03-12T13:00:00")]
+            first, second, third = (prints / f for f in L.dress(look, day, prints, DESIGN, carousel))
+            # 09:10 is a twenty-fourth of the way from 09:00 to 13:00, filled to the bar's height, and 11:20 seven twelfths.
+            for page, edge in ((first, 170), (second, 820)):
+                self.assertTrue(near(at(page, edge - 30, 1220), (0, 0, 0), 16), (page.name, at(page, edge - 30, 1220)))
+                self.assertTrue(near(at(page, edge + 30, 1220), (0, 200, 0), 16), (page.name, at(page, edge + 30, 1220)))
+            # The route card has no time of its own.
+            self.assertTrue(near(at(third, 720, 1220), (255, 255, 255)), at(third, 720, 1220))
+        bar = dict(box=[0, 10, 400, 20], at="time", start="first_time", end="last_time", colour="#000000", rest="#00c800", knob=36)
+        canvas = Image.new("RGB", (400, 40), "white")
+        L.progress(canvas, bar, dict(time="00:30", first_time="21:00", last_time="01:00"), DESIGN)
+        a = np.asarray(canvas, dtype=int)
+        # From 21:00 to 01:00 the next day is four hours, and 00:30 three and a half of them, where the knob stands.
+        self.assertTrue(near(a[20, 330], (0, 0, 0)) and near(a[20, 370], (0, 200, 0)) and near(a[6, 350], (0, 0, 0)), (a[20, 330], a[20, 370], a[6, 350]))
+        canvas = Image.new("RGB", (400, 40), "white")
+        L.progress(canvas, bar, dict(time="", first_time="21:00", last_time="01:00"), DESIGN)
+        self.assertEqual(np.asarray(canvas).min(), 255)
+
+    def test_icons_draw_the_signs_of_a_player_within_their_box(self):
+        drawn = {}
+        for name in ("previous", "play", "pause", "next", "heart"):
+            canvas = Image.new("RGB", (200, 200), "white")
+            L.icon(canvas, dict(name=name, box=[50, 50, 100, 100], colour="#000000"), DESIGN)
+            ink = np.asarray(canvas.convert("L"), dtype=int) < 128
+            self.assertEqual(ink.sum(), ink[50:150, 50:150].sum(), name)
+            self.assertGreater(ink.sum(), 100 * 100 * .3, name)
+            drawn[name] = ink[50:150, 50:150]
+        # previous is next turned about, play points right, pause leaves a gap down its middle, and a heart is alike on either side.
+        self.assertLess((drawn["previous"] != drawn["next"][:, ::-1]).sum(), 50)
+        self.assertGreater(drawn["play"][:, :50].sum(), drawn["play"][:, 50:].sum() * 2)
+        self.assertEqual(drawn["pause"][:, 50].sum(), 0)
+        self.assertLess((drawn["heart"] != drawn["heart"][:, ::-1]).sum(), 50)
+        with self.assertRaisesRegex(ValueError, "No icon spiral"):
+            L.icon(Image.new("RGB", (10, 10)), dict(name="spiral", box=[0, 0, 10, 10]), DESIGN)
 
     def test_a_look_names_what_it_draws(self):
         with self.assertRaisesRegex(ValueError, "No look nonesuch"):

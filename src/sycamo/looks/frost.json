@@ -1,0 +1,16 @@
+{
+  "id": "frost",
+  "version": 1,
+  "name": "毛玻璃",
+  "rank": 22,
+  "ground": "blur",
+  "grain": 0.01,
+  "elements": [
+    {"kind": "text", "text": ["{month:02}.{dayn:02}  {weekday}", "{month:02}.{dayn:02}"], "box": [180, 116, 800, 44], "wide_box": [120, 420, 800, 44], "font": "sans", "weight": 500, "size": 30, "tracking": 3, "lines": 1, "colour": "white", "glow": 0.45},
+    {"kind": "text", "on": "first", "text": ["{title}", "{city}"], "box": [180, 168, 1080, 100], "wide_box": [120, 472, 1200, 110], "font": "sans", "weight": 700, "size": 66, "wide_size": 74, "lines": 1, "least": 40, "colour": "white", "glow": 0.45},
+    {"kind": "text", "on": "rest", "text": ["{spot}", "{place}", "{city}", "{title}"], "box": [180, 168, 1080, 100], "wide_box": [120, 472, 1200, 110], "font": "sans", "weight": 700, "size": 66, "wide_size": 74, "lines": 1, "least": 40, "colour": "white", "glow": 0.45},
+    {"kind": "photo", "box": [180, 304, 1080, 1440], "wide": [120, 620, 1200, 800], "radius": 34, "shadow": true, "hug": true},
+    {"kind": "text", "text": ["{time}  ·  {latin}", "{latin}", "{time}"], "box": [180, 1790, 760, 44], "wide_box": [120, 1466, 1200, 44], "font": "sans", "size": 30, "tracking": 2, "lines": 1, "colour": "#ebe6dc", "glow": 0.45},
+    {"kind": "text", "text": "{page}", "box": [960, 1790, 300, 44], "wide_box": [1020, 1790, 300, 44], "font": "geometric", "weight": 500, "size": 28, "tracking": 3, "lines": 1, "align": "right", "colour": "#ebe6dc", "glow": 0.45}
+  ]
+}
