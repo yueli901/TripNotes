@@ -55,7 +55,7 @@ def made_up(folder, title="湖光山色", scores=(9, 8.9, 7, 6, 5, 4, 3, 2, 1), 
     for k in range(9):
         wide = k % 2 == 0
         Image.new("RGB", (400, 300) if wide else (300, 400), (30 + 24 * k, 140 - 10 * k, 90 + 15 * k)).save(folder / f"{k + 1}.jpg")
-        picks.append(dict(number=k + 1, score=scores[k], width=400 if wide else 300, height=300 if wide else 400, print=f"{k + 1}.jpg",
+        picks.append(dict(number=k + 1, sha256=f"{k + 1}" * 64, score=scores[k], width=400 if wide else 300, height=300 if wide else 400, print=f"{k + 1}.jpg",
                           time=f"2026-03-12T{9 + k:02}:{10 + k:02}:00", place=places[k], moment=moments[k],
                           exif=dict(SETTINGS) if settings and k % 3 == 0 else {}))
     found = [dict(moment=m, start=f"2026-03-12T{9 + k:02}:00:00", end=f"2026-03-12T{9 + k:02}:40:00", place=places[k],
@@ -191,13 +191,13 @@ class Posters(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name, shape in (("pick", (400, 300)), ("a", (300, 400)), ("b", (300, 400)), ("c", (300, 400))):
                 Image.new("RGB", shape, (200, 120, 60)).save(Path(tmp) / f"{name}.jpg")
-            pick = dict(number=1, time="2026-03-12T10:00:00", width=400, height=300, print="pick.jpg")
+            pick = dict(number=1, sha256="1" * 64, time="2026-03-12T10:00:00", width=400, height=300, print="pick.jpg")
             plates = [dict(number=k, width=300, height=400, print=f"{name}.jpg") for k, name in ((7, "a"), (5, "b"), (6, "c"))]
             plates[2]["faces"] = [[.1, 0, .9, 1]]
             day = dict(date="2026-03-12", stops=[], picks=[pick], food=dict(photos=plates, left=[]))
             design = dict(P.BASE, paper="#f3eee4", ink="#262320", accent="#a4553a")
             made = P.carousel(day, Path(tmp), design)
-            self.assertEqual([c["file"] for c in made], ["carousel/01.jpg", "carousel/02.jpg"])
+            self.assertEqual([(c["file"], c["id"]) for c in made], [("carousel/01.jpg", "1" * 64), ("carousel/02.jpg", "food")])
             self.assertEqual(([c["number"] for c in made[1]["food"]], made[1]["columns"], made[1]["rows"]), ([7, 5, 6], 2, 2))
             self.assertEqual([c.get("whole", False) for c in made[1]["food"]], [False, False, True])
             self.assertEqual(size(Path(tmp) / "carousel/02.jpg"), ((1440, 1920), "JPEG"))
@@ -607,6 +607,10 @@ class Day(unittest.TestCase):
                     self.assertEqual(size(out / p["file"]), ((1440, 1920), "JPEG"))
                     self.assertEqual(len(set(p["words"])), len(p["words"]))
             self.assertEqual(len(day["carousel"]), len(picks))
+            # Each page is named by its photograph's SHA-256, and each photograph passed over carries its own.
+            sha = {p["number"]: p["sha256"] for p in picks}
+            self.assertEqual([c["id"] for c in day["carousel"]], [sha[c["number"]] for c in day["carousel"]])
+            self.assertTrue(all(len(p["sha256"]) == 64 and p["sha256"] not in sha.values() for p in day["passed"]))
             names = {day["stops"][h["stop"]].get("name") for h in day["hidden"]} - {None, ""}
             self.assertFalse(any(n in w for n in names for p in [*made.values(), *day["carousel"]] for w in p.get("words", [])))
             for c in day["carousel"]:
@@ -765,6 +769,11 @@ class Day(unittest.TestCase):
             quiet(command, ["day", str(root), "2026-03-12", "--out", str(base / "camera"), "--disable", "video", "--disable", "live", "--disable", "looks"])
             later = record(base / "camera")
             self.assertIn((moved, "kept"), [(p["number"], p["rule"]) for p in later["picks"]])
+            # A page of a photograph shows it under the same id, its number and file moved by the photograph taken before.
+            last = hashlib.sha256((photos / "phone-a" / "IMG_0004.jpg").read_bytes()).hexdigest()
+            pages = [{c["id"]: (c.get("number"), c["file"]) for c in r["carousel"]}[last] for r in (first, later)]
+            self.assertEqual([n for n, _ in pages], [kept, moved])
+            self.assertEqual({c["id"] for c in first["carousel"]} - {c["id"] for c in later["carousel"]}, set())
             self.assertTrue(next(p["name"] for p in later["picks"] if p["rule"] == "kept").endswith("IMG_0004.jpg"))
             self.assertEqual(sum(m["photographs"].count(number("DSC_0099.jpg")) for m in later["moments"]), 1)
             # A moment keeps its identifier when an earlier one comes in, and when a person joins the next one to it.

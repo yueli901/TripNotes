@@ -178,4 +178,4 @@ def card(day, prints, design, k, total):
                         size=28, lines=2, colour="accent"), {}, design)
     name = f"carousel/{k:02}.jpg"
     picture.save(prints / name, quality=92, subsampling=0)
-    return dict(file=name, route=[" · ".join(m["names"]) for m in marks])
+    return dict(id="route", file=name, route=[" · ".join(m["names"]) for m in marks])

@@ -135,8 +135,8 @@ def test_the_carousel_sets_a_photograph_a_person_cropped_on_the_paper():
         prints = Path(tmp)
         (prints / "picks").mkdir()
         Image.new("RGB", (300, 400), (90, 120, 150)).save(prints / "picks" / "01.jpg")
-        pick = dict(number=1, print="picks/01.jpg", width=300, height=400, people=[], faces=[], time="2026-03-12T10:00:00")
-        day = dict(date="2026-03-12", stops=[], picks=[pick, dict(pick, number=2, development=dict(crop=[0, 0, .5, 1]))])
+        pick = dict(number=1, sha256="1" * 64, print="picks/01.jpg", width=300, height=400, people=[], faces=[], time="2026-03-12T10:00:00")
+        day = dict(date="2026-03-12", stops=[], picks=[pick, dict(pick, number=2, sha256="2" * 64, development=dict(crop=[0, 0, .5, 1]))])
         made = carousel(day, prints, dict(BASE, paper="#f4efe6", ink="#222627", accent="#b54121"))
     assert [("box" in m, m.get("mat")) for m in made] == [(True, None), (False, True)]
 

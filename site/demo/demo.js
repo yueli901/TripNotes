@@ -11,8 +11,17 @@
     const url = new URL(typeof input === "string" ? input : input.url, location.href);
     if (!url.href.startsWith(root.href)) return real(input, options);
     const path = url.pathname.slice(root.pathname.length), method = (options.method || "GET").toUpperCase(), last = path.split("/").pop();
-    if (last === "choice" && method === "PUT") { localStorage.setItem("demo:" + path, options.body); return reply(204); }
-    if (last === "choice" && localStorage.getItem("demo:" + path)) return reply(200, JSON.parse(localStorage.getItem("demo:" + path)));
+    // A choice is kept by page id with its revision, as the service keeps it. One kept by file before ids is let go.
+    if (last === "choice") localStorage.removeItem("demo:" + path);
+    const held = last === "choice" ? JSON.parse(localStorage.getItem("demo-choice:" + path) || "{}") : null;
+    if (last === "choice" && method === "PUT") {
+      const given = JSON.parse(options.body), revision = held.revision || 0;
+      if (given.base !== revision) return reply(409, {error: "another device saved this share since: open it again"});
+      const kept = {cover: given.cover, look: given.look, order: given.order, drop: given.drop, revision: revision + 1};
+      localStorage.setItem("demo-choice:" + path, JSON.stringify(kept));
+      return reply(200, kept);
+    }
+    if (last === "choice" && held.revision) return reply(200, held);
     if (path.startsWith("jobs/")) return reply(200, {id: last, kind: last, state: "failed", error: away});
     if (method !== "GET") return jobs[last] ? reply(202, {id: jobs[last], kind: jobs[last], state: "queued"}) : reply(403, {error: away});
     if (last === "story" || last === "files") return reply(403, {error: away});

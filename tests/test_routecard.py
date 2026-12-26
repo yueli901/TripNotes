@@ -75,13 +75,15 @@ def test_the_route_card_follows_the_first_picture_and_the_ending_closes_the_caro
     for k in (1, 2, 3):
         Image.new("RGB", (300, 400), (40 * k, 90, 120)).save(tmp_path / "picks" / f"0{k}.jpg")
     Image.new("RGB", (400, 300), (200, 120, 60)).save(tmp_path / "food" / "01.jpg")
-    picks = [dict(number=k, print=f"picks/0{k}.jpg", width=300, height=400, people=[], faces=[], time=f"2026-06-02T1{k}:00:00")
+    picks = [dict(number=k, sha256=f"{k}" * 64, print=f"picks/0{k}.jpg", width=300, height=400, people=[], faces=[], time=f"2026-06-02T1{k}:00:00")
              for k in (1, 2, 3)]
     halts, rows, photos = town()
     day = dict(date="2026-06-02", stops=halts, picks=picks, food=dict(photos=[dict(number=9, print="food/01.jpg", width=400, height=300)]),
                essay=dict(rule="essay", order=[2, 1, 3], lead=2, ending=3), route=route(halts, hidden(halts, rows, photos, "2026-06-02")))
     made = carousel(day, tmp_path, DESIGN)
     assert [m.get("number") for m in made] == [2, None, 1, None, 3]
+    # Each page is named by what it shows, wherever it stands: the route card, the food page, or the SHA-256 of its photograph.
+    assert [m["id"] for m in made] == ["2" * 64, "route", "1" * 64, "food", "3" * 64]
     assert made[1]["route"] == ["Museu Azul", "Mercado Verde", "Jardim Novo"] and "food" in made[3]
     assert [m["file"] for m in made] == [f"carousel/0{k}.jpg" for k in range(1, 6)]
     with Image.open(tmp_path / "carousel" / "02.jpg") as im:

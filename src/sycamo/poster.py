@@ -959,7 +959,7 @@ def food(day, prints, design, k, total):
             cells.append(dict(number=p["number"], whole=True))
     name = f"carousel/{k:02}.jpg"
     picture.save(prints / name, quality=92, subsampling=0)
-    return dict(file=name, food=cells, columns=columns, rows=rows)
+    return dict(id="food", file=name, food=cells, columns=columns, rows=rows)
 
 
 def still(day, p, prints, design, k, total):
@@ -970,7 +970,7 @@ def still(day, p, prints, design, k, total):
     found = window(p["width"], p["height"], guarded(p), SIZE[0] / SIZE[1])
     if found and found["lost"] <= LOSS and not p.get("development", {}).get("crop"):
         picture = cut(prints / p["print"], found["box"], SIZE)
-        made = dict(number=p["number"], file=name, **found)
+        made = dict(id=p["sha256"], number=p["number"], file=name, **found)
     else:
         scale = min(1296 / p["width"], 1540 / p["height"])
         shown = cut(prints / p["print"], [0, 0, 1, 1], (round(p["width"] * scale), round(p["height"] * scale)))
@@ -983,7 +983,7 @@ def still(day, p, prints, design, k, total):
                                       font="serif", weight=430, size=38, tracking=2, colour="ink"), values, design)
         write(picture, dict(text=f"{k:02} / {total:02}", box=[SIZE[0] - left - 300, below, 300, 70],
                             font="bodoni", weight=500, size=34, tracking=3, align="right", colour="accent"), values, design)
-        made = dict(number=p["number"], file=name, mat=True, rect=[left, top, shown.width, shown.height], words=[caption])
+        made = dict(id=p["sha256"], number=p["number"], file=name, mat=True, rect=[left, top, shown.width, shown.height], words=[caption])
     picture.save(prints / name, quality=92, subsampling=0)
     return made
 
@@ -992,7 +992,9 @@ def carousel(day, prints, design):
     """The day's pictures to share, in order: each chosen photograph as a picture of the posters' shape,
     the route card after the first picture when the day has one, and the food page when it has one. The
     essay of the day, when it has one, orders the photographs and its ending comes last, after the food
-    page. Without it they stand in the order taken and the food page comes last."""
+    page. Without it they stand in the order taken and the food page comes last. Each picture names its
+    page by an id that a day made again keeps, wherever the page stands: the SHA-256 of its photograph,
+    route for the route card and food for the food page."""
     from .routecard import card
     (prints / "carousel").mkdir(exist_ok=True)
     by_number = {p["number"]: p for p in day["picks"]}

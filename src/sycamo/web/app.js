@@ -43,7 +43,7 @@ async function api(path, options = {}) {
   if (r.status === 401) { signIn(); throw new Error("需要登录"); }
   const kind = r.headers.get("Content-Type") || "";
   const data = kind.startsWith("application/json") && r.status !== 204 ? await r.json() : null;
-  if (!r.ok) throw new Error((data && data.error) || String(r.status));
+  if (!r.ok) throw Object.assign(new Error((data && data.error) || String(r.status)), {status: r.status});
   return data;
 }
 const send = (path, method, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
@@ -280,6 +280,22 @@ function zip(files, when = new Date()) {
   return new Blob([...parts, ...central, end], {type: "application/zip"});
 }
 
+// The id of a page of a day's carousel, which a day made before pages had ids gives by what the page shows, or by
+// its file when its record keeps no SHA-256 of its photograph.
+const page = (record, c) => c.id || (c.number == null ? (c.route ? "route" : "food") : (record.picks.find(p => p.number === c.number) || {}).sha256 || c.file);
+
+// The pages of a share in the order chosen, of those the day as made holds, with each page the day gained since put
+// before the page that follows it in the day's own order, or last.
+function placed(chosen, own) {
+  const order = chosen.filter(id => own.includes(id));
+  for (let k = own.length - 1; k >= 0; k--) {
+    if (order.includes(own[k])) continue;
+    const next = own.slice(k + 1).find(id => order.includes(id));
+    order.splice(next ? order.indexOf(next) : order.length, 0, own[k]);
+  }
+  return order;
+}
+
 async function day(name, date) {
   const t = await api("trips/" + name);
   const made = t.days[date];
@@ -303,18 +319,28 @@ async function day(name, date) {
   const base = `${ROOT}trips/${encodeURIComponent(name)}/days/${date}/`;
   const full = f => base + f + v, small = f => record.previews ? base + "small/" + f + v : full(f);
   const posters = record.posters.filter(p => p.file), skipped = record.posters.filter(p => !p.file);
-  const pages = record.carousel.map(c => c.file);
-  const looks = record.looks || [{id: "original", name: "原图", files: pages}];
+  // The share chooses pages by id, which a day made again keeps wherever a page stands, and shows them by file.
+  const files = record.carousel.map(c => c.file), ids = record.carousel.map(c => page(record, c));
+  const looks = record.looks || [{id: "original", name: "原图", files}];
   const lives = record.carousel.filter(c => c.live && c.live.file).length;
-  const fresh = () => ({cover: (posters[0] || {}).file || null, look: "original", order: [...pages], drop: new Set()});
+  const fresh = () => ({cover: (posters[0] || {}).file || null, look: "original", order: [...ids], drop: new Set()});
   const state = fresh();
-  if ("cover" in choice && (choice.cover === null || posters.some(p => p.file === choice.cover))) state.cover = choice.cover;
-  if (looks.some(l => l.id === choice.look)) state.look = choice.look;
-  if (choice.order) state.order = [...choice.order.filter(f => pages.includes(f)), ...pages.filter(f => !choice.order.includes(f))];
-  if (choice.drop) state.drop = new Set(choice.drop.filter(f => pages.includes(f)));
+  // The pages left out that the day as made does not hold, which stay out if it holds them again, and the revision of
+  // the choice the share was opened with, which a save names so that it never replaces one saved since on another device.
+  let away = [], revision = 0;
+  const take = choice => {
+    Object.assign(state, fresh());
+    if ("cover" in choice && (choice.cover === null || posters.some(p => p.file === choice.cover))) state.cover = choice.cover;
+    if (looks.some(l => l.id === choice.look)) state.look = choice.look;
+    if (choice.order) state.order = placed(choice.order, ids);
+    state.drop = new Set((choice.drop || []).filter(id => ids.includes(id)));
+    away = (choice.drop || []).filter(id => !ids.includes(id));
+    revision = choice.revision || 0;
+  };
+  take(choice);
   const look = () => looks.find(l => l.id === state.look) || looks[0];
-  const shown = f => look().files[pages.indexOf(f)] || f;
-  const slides = () => [...(state.cover ? [state.cover] : []), ...state.order.filter(f => !state.drop.has(f)).map(shown)];
+  const shown = id => look().files[ids.indexOf(id)] || files[ids.indexOf(id)];
+  const slides = () => [...(state.cover ? [state.cover] : []), ...state.order.filter(id => !state.drop.has(id)).map(shown)];
   const reasons = {};
   for (const p of record.passed) reasons[p.reason] = (reasons[p.reason] || 0) + 1;
   const video = record.video && record.video.file;
@@ -330,7 +356,7 @@ async function day(name, date) {
   const lines = record.carousel.filter(c => said[c.number]).map((c, k) => {
     const p = said[c.number];
     return `<label class="caption"><i class="thumb" style="${esc(square(c))}"></i>
-      <input data-number="${p.number}" data-was="${esc(p.caption || "")}" value="${esc(p.caption || "")}" placeholder="${esc(p.place || "写一句")}"
+      <input data-sha="${esc(p.sha256)}" data-was="${esc(p.caption || "")}" value="${esc(p.caption || "")}" placeholder="${esc(p.place || "写一句")}"
         maxlength="40" enterkeyhint="done" aria-label="第 ${k + 1} 张照片的一句"></label>`;
   }).join("");
   view.innerHTML = `<nav class="crumbs"><a href="#/trip/${esc(name)}">‹ ${esc(t.title)}</a></nav>
@@ -399,7 +425,7 @@ async function day(name, date) {
   const movie = () => {
     const made = record.reels && record.reels[shape];
     if (made && same(made.pictures, slides())) return made;
-    const own = [...(posters[0] ? [posters[0].file] : []), ...pages];
+    const own = [...(posters[0] ? [posters[0].file] : []), ...files];
     return shape === "3:4" && video && same(slides(), own) ? record.video : null;
   };
   function paintFilm() {
@@ -415,34 +441,43 @@ async function day(name, date) {
   const label = () => { $("zip").textContent = `下载这一组 · ${slides().length} 张`; };
   // A page of the share whose photograph may be swapped for one the day passed over: the one in view, when it shows a
   // photograph of the day rather than a cover, the route card or the food page.
-  const choosable = record.passed.filter(p => p.small);
+  // A day made before the photographs passed over carried their SHA-256 has none to swap until it is made again.
+  const choosable = record.passed.filter(p => p.small && p.sha256);
   function photo() {
-    const k = at() - (state.cover ? 1 : 0), file = state.order.filter(f => !state.drop.has(f))[k];
-    return k >= 0 && record.carousel.find(c => c.file === file && c.number != null);
+    const k = at() - (state.cover ? 1 : 0), id = state.order.filter(i => !state.drop.has(i))[k];
+    return k >= 0 && record.carousel[ids.indexOf(id)] && record.carousel[ids.indexOf(id)].number != null ? id : null;
   }
   function paintPages() {
     let n = 0;
-    $("pages").innerHTML = state.order.map(f => `<button class="page${state.drop.has(f) ? " out" : ""}${drag && drag.file === f ? " hole" : ""}" data-file="${esc(f)}"
-      aria-pressed="${!state.drop.has(f)}" title="${state.drop.has(f) ? "放回这一页" : "去掉这一页"}"><img src="${esc(small(shown(f)))}" alt="" draggable="false">
-      <b>${state.drop.has(f) ? "×" : ++n}</b></button>`).join("");
+    $("pages").innerHTML = state.order.map(id => `<button class="page${state.drop.has(id) ? " out" : ""}${drag && drag.page === id ? " hole" : ""}" data-page="${esc(id)}"
+      aria-pressed="${!state.drop.has(id)}" title="${state.drop.has(id) ? "放回这一页" : "去掉这一页"}"><img src="${esc(small(shown(id)))}" alt="" draggable="false">
+      <b>${state.drop.has(id) ? "×" : ++n}</b></button>`).join("");
   }
   function paint(keep) {
     $("covers").innerHTML = posters.map(p => `<button class="tile${state.cover === p.file ? " on" : ""}" data-cover="${esc(p.file)}"><img src="${esc(small(p.file))}" alt="" loading="lazy"><span>${esc(p.name)}</span></button>`).join("") +
       `<button class="tile${state.cover ? "" : " on"}" data-cover=""><div class="none">∅</div><span>不加封面</span></button>`;
-    $("looks").innerHTML = looks.map(l => `<button class="tile${state.look === l.id ? " on" : ""}" data-look="${esc(l.id)}"><img src="${esc(small(l.files[pages.indexOf(state.order.find(f => !state.drop.has(f)) || pages[0])] || l.files[0]))}" alt="" loading="lazy"><span>${esc(l.name)}</span></button>`).join("");
+    $("looks").innerHTML = looks.map(l => `<button class="tile${state.look === l.id ? " on" : ""}" data-look="${esc(l.id)}"><img src="${esc(small(l.files[ids.indexOf(state.order.find(id => !state.drop.has(id)) || ids[0])] || l.files[0]))}" alt="" loading="lazy"><span>${esc(l.name)}</span></button>`).join("");
     paintPages();
     paintStage(keep);
   }
-  let timer;
+  // Each save waits for the one before, so that it names the revision that one returned. A save refused because
+  // another device saved the share since takes that device's share in place of this one, and says so.
+  let timer, saving = Promise.resolve();
+  const standing = () => ({cover: state.cover, look: state.look, order: state.order, drop: [...state.drop, ...away]});
+  const store = given => (saving = saving.then(async () => {
+    try {
+      revision = (await send(`trips/${name}/days/${date}/choice`, "PUT", {...given, base: revision})).revision;
+      if (!note.textContent) note.textContent = "已存下这一组，手机上打开也是这样。";
+    } catch (err) {
+      const theirs = err.status === 409 && await api(`trips/${name}/days/${date}/choice`).catch(() => null);
+      if (!theirs) { note.textContent = "没存上：" + err.message; return; }
+      take(theirs); paint(true);
+      note.textContent = "另一台设备刚存过这一组，这里换成了那边存的。";
+    }
+  }));
   const save = () => {
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      if (drag) return save();
-      try {
-        await send(`trips/${name}/days/${date}/choice`, "PUT", {cover: state.cover, look: state.look, order: state.order, drop: [...state.drop]});
-        if (!note.textContent) note.textContent = "已存下这一组，手机上打开也是这样。";
-      } catch (err) { note.textContent = "没存上：" + err.message; }
-    }, 450);
+    timer = setTimeout(() => (drag ? save() : store(standing())), 450);
   };
   $("covers").onclick = e => {
     const tile = e.target.closest("[data-cover]");
@@ -459,7 +494,7 @@ async function day(name, date) {
   $("dots").onclick = e => { if (e.target.dataset.i) go(+e.target.dataset.i); };
   $("prev").onclick = () => go(Math.max(0, at() - 1));
   $("next").onclick = () => go(Math.min(strip.children.length - 1, at() + 1));
-  $("reset").onclick = () => { Object.assign(state, fresh()); paint(false); save(); };
+  $("reset").onclick = () => { Object.assign(state, fresh()); away = []; paint(false); save(); };
   $("shapes").onclick = e => {
     const button = e.target.closest("[data-shape]");
     if (!button) return;
@@ -493,41 +528,32 @@ async function day(name, date) {
     if (!page) return;
     taking = null;
     $("swapwhat").textContent = `第 ${at() + 1} 张`;
-    $("passed").innerHTML = choosable.map(p => `<button data-n="${p.number}"><img src="${esc(full(p.small))}" alt="" loading="lazy">
+    $("passed").innerHTML = choosable.map(p => `<button data-id="${esc(p.sha256)}"><img src="${esc(full(p.small))}" alt="" loading="lazy">
       <span>${esc([(p.time || "").slice(11, 16), p.reason === "the day lists its own picks" ? "" : REASONS[p.reason] || p.reason].filter(Boolean).join(" · "))}</span></button>`).join("");
     $("swapgo").disabled = true;
-    swapper.dataset.page = page.number;
+    swapper.dataset.page = page;
     swapper.showModal();
   };
   $("passed").onclick = e => {
-    const tile = e.target.closest("[data-n]");
+    const tile = e.target.closest("[data-id]");
     if (!tile) return;
-    taking = Number(tile.dataset.n);
+    taking = tile.dataset.id;
     [...$("passed").children].forEach(b => b.classList.toggle("on", b === tile));
     $("swapgo").disabled = false;
   };
   $("swapno").onclick = () => swapper.close();
-  // The day is made again with these photographs as its picks, and the share keeps its order and its pages left out,
-  // each page found again by the photograph it shows, with the new photograph where the old one stood.
+  // The day is made again with these photographs as its picks, named by their SHA-256, and the share keeps its order
+  // and its pages left out, with the new photograph's page where the old one's stood.
   $("swapgo").onclick = async () => {
-    const out = Number(swapper.dataset.page), taken = taking;
+    const out = swapper.dataset.page, taken = taking;
     swapper.close();
+    clearTimeout(timer);
     try {
-      const story = await api(`trips/${name}/story`);
-      story.days = story.days || {};
-      story.days[date] = {...(story.days[date] || {}), picks: record.picks.map(p => p.number === out ? taken : p.number)};
-      await post(`trips/${name}/story`, story);
-      sessionStorage.setItem(`at:${name}/${date}`, String(taken));
-      await build(name, date, async () => {
-        const again = await api(`trips/${name}/days/${date}/day.private.json`);
-        const key = c => c.number ?? (c.route ? "route" : c.food ? "food" : c.file);
-        const was = Object.fromEntries(record.carousel.map(c => [c.file, key(c) === out ? taken : key(c)]));
-        const now = Object.fromEntries(again.carousel.map(c => [key(c), c.file]));
-        const order = state.order.map(f => now[was[f]]).filter(Boolean);
-        order.push(...again.carousel.map(c => c.file).filter(f => !order.includes(f)));
-        const drop = [...state.drop].map(f => now[was[f]]).filter(Boolean);
-        await send(`trips/${name}/days/${date}/choice`, "PUT", {cover: state.cover, look: state.look, order, drop});
-      });
+      await post(`trips/${name}/days/${date}/story`, {picks: record.picks.map(p => p.sha256 === out ? taken : p.sha256)});
+      const kept = standing();
+      await store({...kept, order: kept.order.map(id => (id === out ? taken : id)), drop: kept.drop.filter(id => id !== taken)});
+      sessionStorage.setItem(`at:${name}/${date}`, taken);
+      await build(name, date);
     } catch (err) { note.textContent = "没换成：" + err.message; }
   };
   $("zip").onclick = async () => {
@@ -537,6 +563,7 @@ async function day(name, date) {
       // Every picture or none, so that no post goes out with one missing.
       const files = await Promise.all(list.map(async (f, k) => {
         const r = await fetch(full(f), {credentials: "same-origin"});
+        if (r.status === 409) throw new Error("这一天在服务上重做过，刷新后再下载");
         if (!r.ok) throw new Error(`第 ${k + 1} 张没下载下来（${r.status}）`);
         return {name: `${String(k + 1).padStart(2, "0")}.jpg`, data: new Uint8Array(await r.arrayBuffer())};
       }));
@@ -553,7 +580,7 @@ async function day(name, date) {
   let drag = null, press = null;
   const tileAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest("#pages .page"); };
   function begin(tile, x, y) {
-    drag = {file: tile.dataset.file, ghost: tile.cloneNode(true)};
+    drag = {page: tile.dataset.page, ghost: tile.cloneNode(true)};
     drag.ghost.classList.add("ghost");
     document.body.append(drag.ghost);
     tile.classList.add("hole");
@@ -562,22 +589,22 @@ async function day(name, date) {
   function follow(x, y) {
     drag.ghost.style.left = x + "px"; drag.ghost.style.top = y + "px";
     const over = tileAt(x, y);
-    if (over && over.dataset.file !== drag.file) {
+    if (over && over.dataset.page !== drag.page) {
       // The page dragged takes the place of the page under it, which moves one place towards where the dragged page was.
       // The tiles move rather than being drawn again: a touch goes on reaching the page only while the tile it began on stays in it.
-      const from = state.order.indexOf(drag.file), to = state.order.indexOf(over.dataset.file);
-      const tile = pagesBox.querySelector(`[data-file="${CSS.escape(drag.file)}"]`);
+      const from = state.order.indexOf(drag.page), to = state.order.indexOf(over.dataset.page);
+      const tile = pagesBox.querySelector(`[data-page="${CSS.escape(drag.page)}"]`);
       state.order.splice(from, 1);
-      state.order.splice(to, 0, drag.file);
+      state.order.splice(to, 0, drag.page);
       if (to > from) over.after(tile); else over.before(tile);
       let n = 0;
-      for (const t of pagesBox.children) t.querySelector("b").textContent = state.drop.has(t.dataset.file) ? "×" : ++n;
+      for (const t of pagesBox.children) t.querySelector("b").textContent = state.drop.has(t.dataset.page) ? "×" : ++n;
     }
   }
   function finish(moved) {
     if (drag) { drag.ghost.remove(); drag = null; paint(true); save(); return; }
     if (!moved && press) {
-      const f = press.tile.dataset.file;
+      const f = press.tile.dataset.page;
       if (state.drop.has(f)) state.drop.delete(f); else if (state.order.length - state.drop.size > 1) state.drop.add(f);
       paint(true); save();
     }
@@ -587,15 +614,15 @@ async function day(name, date) {
   pagesBox.addEventListener("keydown", e => {
     const tile = e.target.closest(".page");
     if (!tile || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-    const f = tile.dataset.file, i = state.order.indexOf(f), j = i + (e.key === "ArrowLeft" ? -1 : 1);
+    const f = tile.dataset.page, i = state.order.indexOf(f), j = i + (e.key === "ArrowLeft" ? -1 : 1);
     if (j < 0 || j >= state.order.length) return;
     state.order.splice(i, 1); state.order.splice(j, 0, f);
     paint(true); save();
-    pagesBox.querySelector(`[data-file="${CSS.escape(f)}"]`).focus();
+    pagesBox.querySelector(`[data-page="${CSS.escape(f)}"]`).focus();
   });
   pagesBox.addEventListener("keyup", e => {
     const tile = e.target.closest(".page");
-    if (tile && (e.key === "Enter" || e.key === " ")) { press = {tile}; finish(false); press = null; pagesBox.querySelector(`[data-file="${CSS.escape(tile.dataset.file)}"]`).focus(); }
+    if (tile && (e.key === "Enter" || e.key === " ")) { press = {tile}; finish(false); press = null; pagesBox.querySelector(`[data-page="${CSS.escape(tile.dataset.page)}"]`).focus(); }
   });
   pagesBox.addEventListener("mousedown", e => {
     const tile = e.target.closest(".page");
@@ -635,7 +662,8 @@ async function day(name, date) {
   pagesBox.addEventListener("touchcancel", e => { if (press) { clearTimeout(press.timer); press.moved = true; lift(e); } });
 
   // The day's words: its title, its line in Latin letters, its city and a line for each photograph. Only the words
-  // changed are written into the day's entry of the story, so a key the book also reads is left as it was.
+  // changed are sent, a photograph's line by its SHA-256, and the service writes them into the day's entry of the
+  // story, so a key the book also reads is left as it was.
   const box = $("words"), retitle = $("retitle"), fields = [...box.querySelectorAll("[data-was]")];
   const changed = () => fields.filter(f => f.value.trim() !== f.dataset.was);
   box.oninput = () => { retitle.hidden = !changed().length; };
@@ -647,16 +675,11 @@ async function day(name, date) {
   retitle.onclick = async () => {
     retitle.disabled = true;
     try {
-      const story = await api(`trips/${name}/story`);
-      story.days = story.days || {};
-      const own = {...(story.days[date] || {})}, lines = {...(own.captions || {})};
+      const told = {}, lines = {};
       for (const f of changed()) {
-        const [into, key] = f.dataset.number ? [lines, f.dataset.number] : [own, f.dataset.key], words = f.value.trim();
-        if (words) into[key] = words; else delete into[key];
+        if (f.dataset.sha) lines[f.dataset.sha] = f.value.trim(); else told[f.dataset.key] = f.value.trim();
       }
-      if (Object.keys(lines).length) own.captions = lines; else delete own.captions;
-      story.days[date] = own;
-      await post(`trips/${name}/story`, story);
+      await post(`trips/${name}/days/${date}/story`, Object.keys(lines).length ? {...told, captions: lines} : told);
       await build(name, date);
     } catch (err) { note.textContent = "文字没存上：" + err.message; retitle.disabled = false; }
   };
@@ -674,25 +697,23 @@ async function day(name, date) {
   };
   track(t, wait);
   paint(false);
+  if (choice.recheck) note.textContent = "之前存的页面对不上重做后的这一天，请再看一遍要哪几页。";
   const landing = sessionStorage.getItem(`at:${name}/${date}`);
   if (landing) {
     sessionStorage.removeItem(`at:${name}/${date}`);
-    const page = record.carousel.find(c => String(c.number) === landing), i = page ? slides().indexOf(shown(page.file)) : -1;
+    const i = ids.includes(landing) ? slides().indexOf(shown(landing)) : -1;
     if (i > 0) { strip.scrollLeft = i * strip.clientWidth; mark(); }
   }
   window.onresize = () => { if (strip.isConnected) strip.scrollLeft = current * strip.clientWidth; };
 }
 
-async function build(name, date, after) {
+async function build(name, date) {
   const boxes = [...document.querySelectorAll("[data-rule]")];
   localStorage.setItem("switches:" + name, JSON.stringify(Object.fromEntries(boxes.map(b => [b.dataset.rule, b.checked]))));
   const off = boxes.filter(b => !b.checked && !ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
   const on = boxes.filter(b => b.checked && ASKED.includes(b.dataset.rule)).map(b => b.dataset.rule);
   const job = await post(`trips/${name}/days/${date}/build`, {off, on});
-  await watch(job, async j => {
-    if (after && j.state === "done") await after().catch(() => {});
-    route();
-  });
+  await watch(job, () => route());
 }
 
 let opened = "";

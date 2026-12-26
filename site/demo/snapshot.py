@@ -18,7 +18,7 @@ from PIL import Image
 FULL, SMALL = (720, 960), (360, 480)
 TRIP = ("trip", "title", "city", "zone", "country", "created", "photos", "devices", "prepared", "prepare_makes_days")
 CARD = ("picks", "food", "title", "off", "on", "made", "photos_since", "scan_since", "story_since", "previews", "posters", "carousel")
-PICK = ("number", "time", "rule", "lead", "caption")
+PICK = ("number", "sha256", "time", "rule", "lead", "caption")
 
 folder, trip, date, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3], Path(sys.argv[4])
 cover, look = (sys.argv[5], sys.argv[6]) if len(sys.argv) > 6 else (None, None)
@@ -77,10 +77,10 @@ write(day + "day.json", {
     **{k: record[k] for k in ("title", "latin", "city", "date", "previews") if k in record},
     "made": {"finished": record["made"]["finished"]},
     "posters": [{k: p[k] for k in ("file", "name", "skipped") if k in p} for p in record["posters"]],
-    "carousel": [{**{k: c[k] for k in ("number", "file", "rect", "route", "food") if k in c},
+    "carousel": [{**{k: c[k] for k in ("id", "number", "file", "rect", "route", "food") if k in c},
                   **({"live": {"file": c["live"]["file"]}} if c.get("live", {}).get("file") else {})} for c in record["carousel"]],
     "looks": [{k: v[k] for k in ("id", "name", "files")} for v in record.get("looks") or []],
-    "passed": [{k: p[k] for k in ("number", "time", "reason", "small") if k in p} for p in record["passed"]],
+    "passed": [{k: p[k] for k in ("number", "sha256", "time", "reason", "small") if k in p} for p in record["passed"]],
     "picks": [{k: p[k] for k in PICK if k in p} for p in record["picks"]],
     "food": {"photos": (record.get("food") or {}).get("photos", [])},
     "video": {k: record["video"][k] for k in ("file", "seconds", "sound")} if record.get("video") else None,

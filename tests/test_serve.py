@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from unittest import mock
+from urllib.parse import quote
 
 import numpy as np
 
@@ -249,24 +250,83 @@ class Service(unittest.TestCase):
         self.assertEqual(json.loads(stopped.read_text())["state"], "failed")
         self.assertEqual(self.wait(self.call("POST", "/v1/trips/coast/make")[1])["error"], "Prepare the trip first")
 
-    def test_a_choice_for_a_days_share_is_kept_for_every_device_of_the_trip(self):
+    def test_a_choice_for_a_days_share_is_kept_by_page_for_every_device_of_the_trip(self):
         self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
         choice = "/v1/trips/coast/days/2025-12-03/choice"
         self.assertEqual(self.call("GET", choice)[:2], (200, {}))
-        given = dict(cover="posters/film.jpg", look="gallery", order=["carousel/02.jpg", "carousel/01.jpg", "carousel/02.jpg"], drop=["carousel/03.jpg"])
+        a, b, c = (hashlib.sha256(bytes([k])).hexdigest() for k in range(3))
+        given = dict(cover="posters/film.jpg", look="gallery", order=[b, "route", a, b, c], drop=[b], base=0)
         status, kept, _ = self.call("PUT", choice, given)
-        self.assertEqual((status, kept["cover"], kept["look"], kept["order"], kept["drop"], kept["device"]),
-                         (200, "posters/film.jpg", "gallery", ["carousel/02.jpg", "carousel/01.jpg"], ["carousel/03.jpg"], "phone-a"))
+        self.assertEqual((status, kept["cover"], kept["look"], kept["order"], kept["drop"], kept["device"], kept["revision"]),
+                         (200, "posters/film.jpg", "gallery", [b, "route", a, c], [b], "phone-a", 1))
         other = S.add_device(self.root, "phone-b")
         self.assertEqual(self.call("GET", choice, token=other)[:2], (200, kept))
-        self.assertEqual(self.call("PUT", choice, dict(look="film"), token=other)[1], dict(cover=None, look="film", order=[], drop=[],
-                                                                                           saved=self.call("GET", choice)[1]["saved"], device="phone-b"))
-        for wrong in (dict(cover="../trip.json"), dict(cover="posters/film.png"), dict(look="Film!"), dict(look=3), dict(order="carousel/01.jpg"),
-                      dict(order=["carousel/1.jpg"]), dict(drop=["posters/film.jpg"]), dict(order=[f"carousel/{k:02}.jpg" for k in range(41)])):
-            self.assertEqual(self.call("PUT", choice, wrong)[0], 400, wrong)
+        # A device that opened the share before another saved it is refused, so nothing the other chose is lost unseen.
+        self.assertEqual(self.call("PUT", choice, dict(look="film", base=0), token=other)[:2],
+                         (409, dict(error="another device saved this share since: open it again")))
+        self.assertEqual(self.call("PUT", choice, dict(look="film", base=1), token=other)[1],
+                         dict(cover=None, look="film", order=[], drop=[], saved=self.call("GET", choice)[1]["saved"], device="phone-b", revision=2))
+        for wrong in (dict(cover="../trip.json"), dict(cover="posters/film.png"), dict(look="Film!"), dict(look=3), dict(order=a),
+                      dict(order=["carousel/01.jpg"]), dict(drop=[a.upper()]), dict(drop=["posters/film.jpg"]), dict(base=None),
+                      dict(base=-1), dict(base=True), dict(base="2")):
+            self.assertEqual(self.call("PUT", choice, {**dict(base=2), **wrong})[0], 400, wrong)
+        self.assertEqual(self.call("PUT", choice, dict(look="film"))[0], 400)
         self.assertEqual(self.call("PUT", choice, b"[]")[0], 400)
         self.assertEqual(self.call("PUT", "/v1/trips/coast/days/2025-13/choice", given)[0], 404)
         self.assertEqual(self.call("GET", choice)[1]["look"], "film")
+        # A choice saved before pages had ids is opened by page when it was saved after the day was last made, and
+        # otherwise without its pages, to be checked again. A day made before ids gives a page's by what it shows.
+        trip = self.root / "trips" / "coast"
+        (trip / "project" / "days" / "2025-12-03").mkdir(parents=True)
+        S.write(trip / "project" / "days" / "2025-12-03" / "day.private.json", dict(
+            made=dict(finished="2025-12-03T20:01:00+00:00"), picks=[dict(number=4, sha256=a), dict(number=9, sha256=c)],
+            carousel=[dict(number=4, file="carousel/01.jpg"), dict(file="carousel/02.jpg", route=["x"]), dict(id=c, number=9, file="carousel/03.jpg"),
+                      dict(file="carousel/04.jpg", food=[])]))
+        filed = dict(cover=None, look="film", order=["carousel/03.jpg", "carousel/01.jpg", "carousel/02.jpg", "carousel/04.jpg"],
+                     drop=["carousel/04.jpg"], device="phone-a")
+        for saved, pages in (("2025-12-03T20:05:00+00:00", ([c, a, "route", "food"], ["food"], None)), ("2025-12-03T20:01:00+00:00", ([], [], True))):
+            S.write(trip / "choices" / "2025-12-03.json", dict(filed, saved=saved))
+            got = self.call("GET", choice)[1]
+            self.assertEqual((got["order"], got["drop"], got.get("recheck"), got["revision"]), (*pages, 0), saved)
+        self.assertEqual(self.call("PUT", choice, dict(look="film", order=[c, a], base=0))[1]["revision"], 1)
+        self.assertNotIn("recheck", self.call("GET", choice)[1])
+
+    def test_a_days_words_and_picks_are_told_by_photograph_and_kept_by_their_numbers_now(self):
+        from sycamo.record import carry
+        self.assertEqual(self.call("POST", "/v1/trips", dict(trip="coast", title="海边", city="Coast"))[0], 201)
+        told = "/v1/trips/coast/days/2025-12-03/story"
+        self.assertEqual(self.call("POST", told, dict(title="海"))[:2], (404, dict(error="prepare the trip first")))
+        project = self.root / "trips" / "coast" / "project"
+        project.mkdir()
+        (project / "project.private.json").write_text("{}", encoding="utf8")
+        a, b, c, x = (hashlib.sha256(bytes([k])).hexdigest() for k in range(4))
+        story = project / "story.private.json"
+        S.write(story, dict(title="海边", keep=[2], sources=dict(photos=[a, b, c]),
+                            days={"2025-12-03": dict(title="旧的", city="Vila", captions={"1": "风", "3": "浪"}), "2025-12-04": dict(title="别的")}))
+        self.assertEqual(self.call("POST", told, dict(title=" 新的 ", city="", captions={a: " ", c: "雾散了"}, picks=[c, a]))[0], 200)
+        kept = S.read(story)
+        self.assertEqual((kept["keep"], kept["days"]), ([2], {"2025-12-03": dict(title="新的", captions={"3": "雾散了"}, picks=[3, 1]),
+                                                              "2025-12-04": dict(title="别的")}))
+        # A photograph taken before all the others is numbered first by the next prepare, and a photograph told by its
+        # SHA-256 is then kept by its number now, where the number of the day shown would name another.
+        rows = [dict(number=n, sha256=h) for n, h in enumerate([x, a, b, c], 1)]
+        S.write(story, carry(kept, rows))
+        self.assertEqual(self.call("POST", told, dict(captions={b: "灯下"}))[0], 200)
+        self.assertEqual(S.read(story)["days"]["2025-12-03"], dict(title="新的", captions={"4": "雾散了", "3": "灯下"}, picks=[4, 2]))
+        for wrong in (dict(), dict(note="x"), dict(title=3), dict(captions=[a]), dict(captions={"12": "x"}), dict(captions={a: 1}),
+                      dict(picks=[]), dict(picks=[a, a]), dict(picks=[3]), dict(picks=a), b"[]"):
+            self.assertEqual(self.call("POST", told, wrong)[0], 400, wrong)
+        gone = hashlib.sha256(b"gone").hexdigest()
+        self.assertEqual(self.call("POST", told, dict(picks=[a, gone]))[:2],
+                         (409, dict(error="a photograph named is no longer in the trip: open the day again")))
+        # Neither the day's entry nor the whole story is written while a job runs on the trip, as a prepare writes the story.
+        self.server.jobs.active = "coast"
+        refused = [self.call("POST", path, body)[0] for path, body in ((told, dict(title="海")), ("/v1/trips/coast/story", S.read(story)))]
+        self.server.jobs.active = "elsewhere"
+        self.assertEqual((refused, self.call("POST", told, dict(title="海"))[0]), ([409, 409], 200))
+        self.server.jobs.active = None
+        S.write(story, dict(S.read(story), sources={}))
+        self.assertEqual(self.call("POST", told, dict(title="海"))[:2], (409, dict(error="prepare the trip first")))
 
     def test_the_share_of_a_made_day_in_a_look_is_made_live_by_a_job_of_its_own(self):
         from sycamo.looks import looks
@@ -415,15 +475,19 @@ class Service(unittest.TestCase):
         self.assertEqual((day["picks"], day["off"], day["on"], day["photos_since"], day["scan_since"], day["story_since"], day["previews"], day["chosen"]),
                          (len(one["picks"]), ["food", "live", "video"], ["essay"], 0, False, False, True, None))
         cover = next(p["file"] for p in one["posters"] if "file" in p)
-        self.assertEqual(self.call("PUT", "/v1/trips/example/days/2025-12-03/choice", dict(cover=cover, look="film"))[0], 200)
+        self.assertEqual(self.call("PUT", "/v1/trips/example/days/2025-12-03/choice", dict(cover=cover, look="film", base=0))[0], 200)
         self.assertEqual(self.call("GET", "/v1/trips/example")[1]["days"]["2025-12-03"]["chosen"], cover)
         for name in [*one["looks"][1]["files"], "small/" + cover, "small/" + one["looks"][1]["files"][0], "small/carousel/01.jpg", one["passed"][0]["small"]]:
             status, picture, response = self.call("GET", f"/v1/trips/example/days/2025-12-03/{name}")
             self.assertEqual((status, response.getheader("Content-Type"), picture), (200, "image/jpeg", (served / name).read_bytes()), name)
         self.assertEqual(self.call("GET", "/v1/trips/example/days/2025-12-03/looks/film/../../day.private.json")[0], 404)
-        # A picture asked for by the version of its day may be kept, and one asked for without it is read anew.
-        kept = [self.call("GET", f"/v1/trips/example/days/2025-12-03/{cover}{query}")[2].getheader("Cache-Control") for query in ("?v=1", "")]
-        self.assertEqual(kept, ["private, max-age=31536000, immutable", "no-store"])
+        # A picture asked for by the version of its day may be kept and one asked for without it is read anew. One asked
+        # for by a version the day no longer has is refused, so that a share never mixes two versions of the day.
+        version = "?v=" + quote(one["made"]["finished"], safe="")
+        asked = [self.call("GET", f"/v1/trips/example/days/2025-12-03/{cover}{query}") for query in (version, "", "?v=2025-12-03T00%3A00%3A00%2B00%3A00")]
+        self.assertEqual([(status, response.getheader("Cache-Control")) for status, _, response in asked],
+                         [(200, "private, max-age=31536000, immutable"), (200, "no-store"), (409, "no-store")])
+        self.assertEqual((asked[0][1], asked[2][1]), ((served / cover).read_bytes(), dict(error="the day was made again since: open it again")))
         record = served / "day.private.json"
         kept = record.read_text(encoding="utf8")
         for given, on in ((dict(off=["food"]), ["essay"]), (dict(off=["essay", "food"]), []), (dict(off=["food"], on=["essay", "video"]), ["essay"])):
@@ -445,6 +509,8 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("GET", days + "video/day.mp4", headers={"Range": "bytes=0-1,4-5"})[:2], (200, bytes(range(10))))
         status, body, response = self.call("HEAD", days + "video/day.mp4", headers={"Range": "bytes=2-5"})
         self.assertEqual((status, body, response.getheader("Content-Length")), (206, b"", "4"))
+        self.assertEqual([self.call("GET", days + "video/day.mp4" + query, headers={"Range": "bytes=2-5"})[:2] for query in (version, "?v=1")],
+                         [(206, bytes(range(2, 6))), (409, dict(error="the day was made again since: open it again"))])
         # The movie of a Live Photo is served the same way, as QuickTime.
         self.assertEqual(self.call("GET", days + "live/01.mov")[:2], (404, dict(error="not made yet")))
         (served / "live").mkdir()

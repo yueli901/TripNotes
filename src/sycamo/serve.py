@@ -45,8 +45,10 @@ FRAMES = "frames"
 JOB = re.compile(r"[0-9a-f]{12}")
 OUTPUT = re.compile(r"day\.private\.json|(picks|food|carousel)/\d{2}\.jpg|posters/[a-z0-9-]+\.jpg|video/day\.mp4|video/reel-(3x4|9x16)-[0-9a-f]{8}\.mp4|live/\d{2}\.mov"
                     r"|looks/[a-z0-9-]+/\d{2}\.jpg|looks/[a-z0-9-]+/live/\d{2}\.mov|small/(carousel/\d{2}|posters/[a-z0-9-]+|looks/[a-z0-9-]+/\d{2}|passed/\d{1,6})\.jpg")
-# A device's choice for a day's share: a page of the carousel by its file.
-PAGE = re.compile(r"carousel/\d{2}\.jpg")
+# A device's choice for a day's share names a page of the carousel by its id: the SHA-256 of its photograph, route or food.
+PAGE = re.compile(r"[0-9a-f]{64}|route|food")
+# A choice saved before pages had ids named them by file.
+FILED = re.compile(r"carousel/\d{2}\.jpg")
 # A picture of a share, as a movie of it names them: a cover or a page of a look, the carousel's too.
 SHARED = re.compile(r"posters/[a-z0-9-]+\.jpg|carousel/\d{2}\.jpg|looks/[a-z0-9-]+/\d{2}\.jpg")
 BOOK = ("album.pdf", "spreads.pdf", "review.html", "adjustments.html")
@@ -141,6 +143,8 @@ class Jobs:
         self.folder = root / "jobs"
         self.folder.mkdir(parents=True, exist_ok=True)
         self.queue, self.order = PriorityQueue(), itertools.count()
+        # The trip of the job running. A story is written under the lock, so no job starts while one is.
+        self.lock, self.active = threading.Lock(), None
         for path in self.folder.glob("*.json"):
             job = read(path)
             if isinstance(job, dict) and job.get("state") in ("queued", "running"):
@@ -183,6 +187,8 @@ class Jobs:
     def run(self, name):
         path, log = self.folder / f"{name}.json", self.folder / f"{name}.log"
         job = dict(read(path), state="running", started=now())
+        with self.lock:
+            self.active = job["trip"]
         write(path, job)
         try:
             if "follows" in job["options"] and not due(detail(self.root / "trips" / job["trip"], []), job["options"]["date"]):
@@ -206,6 +212,8 @@ class Jobs:
                     job["receipts"] = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines() if line.startswith("{")]
         except Exception as err:
             job.update(state="failed", error=str(err))
+        with self.lock:
+            self.active = None
         job["finished"] = now()
         write(path, job)
         if job["kind"] == "prepare" and job["state"] == "done" and self.settings.get("days", True):
@@ -436,11 +444,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(latest(project))
         if rest == ["story"] and method == "POST":
             story = self.body()
-            if not (project / "project.private.json").is_file():
-                raise Refused(404, "prepare the trip first")
-            if (project / ".running").exists():
-                raise Refused(409, "a job is running on the trip, try again when it is done")
-            write(project / "story.private.json", story)
+            with jobs.lock:
+                self.idle(parts[1], project)
+                write(project / "story.private.json", story)
             return self.reply(200, dict(saved=now()))
         if rest[:1] == ["days"] and len(rest) >= 2 and DATE.fullmatch(rest[1]):
             if rest[2:] == ["build"] and method == "POST":
@@ -481,18 +487,36 @@ class Handler(BaseHTTPRequestHandler):
                 asked = next((j for j in jobs.recent(parts[1]) if j["kind"] == "reel" and j["options"] == options
                               and j["state"] in ("queued", "running")), None)
                 return self.reply(202, asked or jobs.add(parts[1], "reel", options))
+            if rest[2:] == ["story"] and method == "POST":
+                told = said(self.body())
+                from .project import latest
+                with jobs.lock:
+                    self.idle(parts[1], project)
+                    story = json.loads(latest(project).read_text(encoding="utf8"))
+                    write(project / "story.private.json", retold(story, rest[1], told))
+                return self.reply(200, dict(saved=now()))
             if rest[2:] == ["choice"] and method == "GET":
-                return self.reply(200, read(folder / "choices" / f"{rest[1]}.json", {}))
+                return self.reply(200, carried(read(folder / "choices" / f"{rest[1]}.json", {}), project / "days" / rest[1]))
             if rest[2:] == ["choice"] and method == "PUT":
-                choice = dict(chosen(self.body()), saved=now(), device=self.device)
-                (folder / "choices").mkdir(exist_ok=True)
-                write(folder / "choices" / f"{rest[1]}.json", choice)
+                choice, base = chosen(self.body())
+                path = folder / "choices" / f"{rest[1]}.json"
+                with self.server.lock:
+                    held = read(path, {}).get("revision", 0)
+                    if base != held:
+                        raise Refused(409, "another device saved this share since: open it again")
+                    choice = dict(choice, saved=now(), device=self.device, revision=held + 1)
+                    path.parent.mkdir(exist_ok=True)
+                    write(path, choice)
                 return self.reply(200, choice)
             if method in ("GET", "HEAD") and OUTPUT.fullmatch("/".join(rest[2:])):
                 # A request that names the version of the day it shows, as the pages and the phone do, may be kept,
-                # since a day made again has another version.
-                return self.send(project / "days" / rest[1] / "/".join(rest[2:]), head=method == "HEAD",
-                                 cache="private, max-age=31536000, immutable" if "v" in query else "no-store")
+                # since a day made again has another version, and once the day is made again it is refused, so that
+                # no share gathered from the version shown holds a picture of another.
+                day = project / "days" / rest[1]
+                if "v" in query:
+                    return self.send(day / "/".join(rest[2:]), head=method == "HEAD", cache="private, max-age=31536000, immutable",
+                                     version=(day, query["v"]))
+                return self.send(day / "/".join(rest[2:]), head=method == "HEAD")
         if rest[:1] == ["book"] and len(rest) == 2 and rest[1] in BOOK and method in ("GET", "HEAD"):
             path = project / "book" / rest[1]
             if rest[1] == "review.html" and path.is_file():
@@ -546,22 +570,40 @@ class Handler(BaseHTTPRequestHandler):
             if temp.exists():
                 temp.unlink()
 
-    def send(self, path, head=False, cache="no-store"):
-        """A file, or the one range of its bytes a request asks for, which a browser needs to play a video."""
-        if not path.is_file():
-            raise Refused(404, "not made yet")
-        size, kind = path.stat().st_size, TYPES.get(path.suffix, "application/octet-stream")
+    def send(self, path, head=False, cache="no-store", version=None):
+        """A file, or the one range of its bytes a request asks for, which a browser needs to play a video. With
+        version, a day's folder and the version a request names, the file is sent only while the day is that
+        version. The file is opened before the version is read, so what it holds is of the version read or of
+        an earlier one."""
+        kind = TYPES.get(path.suffix, "application/octet-stream")
         asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
-        if not asked or asked.groups() == ("", ""):
-            return self.reply(200, b"" if head else path.read_bytes(), kind=kind, length=size, more={"Accept-Ranges": "bytes"}, cache=cache)
-        first, last = asked.groups()
-        start, end = (max(0, size - int(last)), size - 1) if not first else (int(first), min(size - 1, int(last)) if last else size - 1)
-        if start > end:
-            raise Refused(416, "the range asked for lies outside the file")
-        with path.open("rb") as f:
-            f.seek(start)
-            data = b"" if head else f.read(end - start + 1)
+        whole = not asked or asked.groups() == ("", "")
+        try:
+            f = path.open("rb")
+        except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+            raise Refused(404, "not made yet") from None
+        with f:
+            if version and made(version[0]) != version[1]:
+                raise Refused(409, "the day was made again since: open it again")
+            size = os.fstat(f.fileno()).st_size
+            if not whole:
+                first, last = asked.groups()
+                start, end = (max(0, size - int(last)), size - 1) if not first else (int(first), min(size - 1, int(last)) if last else size - 1)
+                if start > end:
+                    raise Refused(416, "the range asked for lies outside the file")
+                f.seek(start)
+            data = b"" if head else f.read() if whole else f.read(end - start + 1)
+        if whole:
+            return self.reply(200, data, kind=kind, length=size, more={"Accept-Ranges": "bytes"}, cache=cache)
         self.reply(206, data, kind=kind, length=end - start + 1, more={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"}, cache=cache)
+
+    def idle(self, trip, project):
+        """Refuses a change to a prepared trip's story while a job runs on it, as the job may write the story or
+        have read it. A caller holds the jobs' lock, under which no job starts."""
+        if not (project / "project.private.json").is_file():
+            raise Refused(404, "prepare the trip first")
+        if self.server.jobs.active == trip or (project / ".running").exists():
+            raise Refused(409, "a job is running on the trip, try again when it is done")
 
     def reply(self, status, value, kind="application/json", cookie=None, length=None, more=None, cache="no-store"):
         data = value if isinstance(value, bytes) else b"" if value is None else json.dumps(value, ensure_ascii=False).encode()
@@ -619,19 +661,102 @@ def summary(folder):
 
 def chosen(given):
     """A device's choice for a day's share, which the service keeps beside the trip, so that a day made again
-    keeps it: the cover, the look, the order of the pages and the pages left out."""
-    cover, look = given.get("cover"), given.get("look", "original")
+    keeps it: the cover, the look, the order of the pages and the pages left out, each page by its id, and the
+    revision of the choice the device opened, 0 when there was none."""
+    cover, look, base = given.get("cover"), given.get("look", "original"), given.get("base")
     if cover is not None and not (isinstance(cover, str) and re.fullmatch(r"posters/[a-z0-9-]+\.jpg", cover)):
         raise Refused(400, "cover names a poster of the day, such as posters/film.jpg")
     if not isinstance(look, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", look):
         raise Refused(400, "look names a look of the day, such as gallery")
+    if not isinstance(base, int) or isinstance(base, bool) or base < 0:
+        raise Refused(400, "base is the revision of the choice the device opened, 0 when there was none")
     pages = {}
     for key in ("order", "drop"):
         value = given.get(key, [])
-        if not isinstance(value, list) or len(value) > 40 or not all(isinstance(f, str) and PAGE.fullmatch(f) for f in value):
-            raise Refused(400, f"{key} lists pages of the carousel, such as carousel/01.jpg")
+        if not isinstance(value, list) or not all(isinstance(f, str) and PAGE.fullmatch(f) for f in value):
+            raise Refused(400, f"{key} lists pages of the carousel by id: the SHA-256 of a photograph, route or food")
         pages[key] = list(dict.fromkeys(value))
-    return dict(cover=cover, look=look, **pages)
+    return dict(cover=cover, look=look, **pages), base
+
+
+def page(entry, record):
+    """The id of a page of a day's carousel, which a day made before pages had ids gives by what the page shows."""
+    if "id" in entry:
+        return entry["id"]
+    if entry.get("number") is not None:
+        return next((p["sha256"] for p in record["picks"] if p["number"] == entry["number"]), None)
+    return "route" if "route" in entry else "food"
+
+
+def carried(choice, day):
+    """A choice as a device opens it, with its revision. A choice saved before pages had ids names them by file,
+    which holds for the version of the day it was saved against. Its pages go to their ids through the record
+    of the day's folder when it was saved after the day was last made. Otherwise they go, and recheck asks the
+    device to have them checked again."""
+    if not choice:
+        return {}
+    found = dict(choice, revision=choice.get("revision", 0))
+    if not any(FILED.fullmatch(f) for key in ("order", "drop") for f in choice.get(key, [])):
+        return found
+    record = read(day / "day.private.json")
+    if record and datetime.fromisoformat(choice["saved"]) > datetime.fromisoformat(record["made"]["finished"]):
+        ids = {c["file"]: page(c, record) for c in record["carousel"]}
+        return dict(found, **{key: [ids[f] for f in choice.get(key, []) if ids.get(f)] for key in ("order", "drop")})
+    return dict(found, order=[], drop=[], recheck=True)
+
+
+def said(given):
+    """A device's change to a day's entry of the story: its title, line in Latin letters and city, each as
+    words, empty to take it away, the captions of its photographs as words by their SHA-256, and its picks as
+    SHA-256 in their order."""
+    if not given or set(given) - {"title", "latin", "city", "captions", "picks"}:
+        raise Refused(400, "a day's entry of the story takes title, latin, city, captions and picks")
+    if any(not isinstance(given[key], str) for key in ("title", "latin", "city") if key in given):
+        raise Refused(400, "title, latin and city are words")
+    captions = given.get("captions", {})
+    if not isinstance(captions, dict) or not all(SHA.fullmatch(h) and isinstance(v, str) for h, v in captions.items()):
+        raise Refused(400, "captions gives words for photographs by their SHA-256")
+    picks = given.get("picks", [])
+    if "picks" in given and (not isinstance(picks, list) or not picks or len(set(map(str, picks))) < len(picks)
+                             or not all(isinstance(h, str) and SHA.fullmatch(h) for h in picks)):
+        raise Refused(400, "picks lists photographs of the day by their SHA-256, each once")
+    return given
+
+
+def retold(story, date, told):
+    """The story with a day's entry changed as told: each of its words set, or taken away when empty, and so
+    each caption, and its picks. A photograph told by its SHA-256 is kept in the story by its number in the
+    story's own sources, which the next build carries to its photographs."""
+    known = story.get("sources", {}).get("photos")
+    if not known:
+        raise Refused(409, "prepare the trip first")
+    number = {h: n for n, h in enumerate(known, 1)}
+    if any(h not in number for h in [*told.get("captions", {}), *told.get("picks", [])]):
+        raise Refused(409, "a photograph named is no longer in the trip: open the day again")
+    own = dict(story.get("days", {}).get(date, {}))
+    for key in ("title", "latin", "city"):
+        if key in told:
+            own[key] = told[key].strip()
+            if not own[key]:
+                del own[key]
+    if "captions" in told:
+        lines = dict(own.get("captions", {}))
+        for h, words in told["captions"].items():
+            lines[str(number[h])] = words.strip()
+            if not lines[str(number[h])]:
+                del lines[str(number[h])]
+        own["captions"] = lines
+        if not lines:
+            del own["captions"]
+    if "picks" in told:
+        own["picks"] = [number[h] for h in told["picks"]]
+    return dict(story, days=dict(story.get("days", {}), **{date: own}))
+
+
+def made(day):
+    """The version of a day, the time it was last made, or None while it has none."""
+    record = read(day / "day.private.json")
+    return record["made"]["finished"] if record else None
 
 
 def detail(folder, jobs, active=()):

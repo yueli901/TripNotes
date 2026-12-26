@@ -203,7 +203,7 @@ def picks(rows, story, shown, vectors, most=MOST, share=SHARE, score=None, party
 
     timed = sorted(chosen.items(), key=lambda c: (by_number[c[0]].get("time") or "", c[0]))
     return ([entry(n, rule) for n, rule in timed],
-            [dict(number=n, time=by_number[n].get("time"), score=round(score(by_number[n]), 3), **why, **evidence(n))
+            [dict(number=n, sha256=by_number[n]["sha256"], time=by_number[n].get("time"), score=round(score(by_number[n]), 3), **why, **evidence(n))
              for n, why in sorted(passed.items())])
 
 
